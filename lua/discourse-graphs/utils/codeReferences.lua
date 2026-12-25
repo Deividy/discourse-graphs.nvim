@@ -359,6 +359,7 @@ function M.openConvertCodeToNodeModal(params)
     initialTitle = params.initialTitle or "",
     initialNodeType = params.initialNodeType,
     currentFile = M.getNodeAtCursor(plugin, params.editor, file),
+    codeContext = context,
     onSubmit = function(submitted)
       local note = submitted.selectedExistingNode
         or createNode.createDiscourseNode({

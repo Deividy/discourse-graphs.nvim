@@ -4,7 +4,8 @@ local errors = require("discourse-graphs.utils.errors")
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local jsString = require("discourse-graphs.utils.jsString")
 local notice = require("discourse-graphs.utils.notice").notice
-local picker = require("discourse-graphs.components.picker")
+local nodeTypeHighlights =
+  require("discourse-graphs.components.nodeTypeHighlights")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
 local workspace = require("discourse-graphs.utils.workspace")
 
@@ -19,8 +20,14 @@ local MIN_QUERY_LENGTH = 2
 local SEARCH_DELAY_MS = 250
 local ERROR_NOTICE_MS = 5000
 local NO_RELATION_KEY = ""
-local TYPE_PLACEHOLDER = "Select node type"
-local CONTENT_LABEL = "Content  "
+local NO_ACTIVE_RESULT = 0
+local SELECTED_MARK = "●"
+local UNSELECTED_MARK = "○"
+local OPTION_GAP = "  "
+local CONTENT_REQUIRED = "Write the content first"
+local TYPE_REQUIRED = "Choose a type with <Tab>"
+local WINDOW_HIGHLIGHTS =
+  "NormalFloat:Normal,FloatBorder:Comment,FloatTitle:Title,FloatFooter:Comment"
 local INSERT_MODE = "i"
 local MAX_WIDTH = 80
 local SCREEN_MARGIN = 4
@@ -31,7 +38,8 @@ local HIGHLIGHTS = {
   label = "Statement",
   placeholder = "Comment",
   error = "DiagnosticError",
-  focused = "PmenuSel",
+  selected = "PmenuSel",
+  source = "Visual",
 }
 
 ---@class AvailableRelationship
@@ -39,8 +47,6 @@ local HIGHLIGHTS = {
 ---@field label string
 ---@field isCurrentFileSource boolean
 ---@field uniqueKey string
-
----@alias ModifyNodeFormField "content" | "type" | "relationship" | "cancel" | "confirm"
 
 ---@class ModifyNodeFormState
 ---@field params ModifyNodeModalParams
@@ -50,10 +56,9 @@ local HIGHLIGHTS = {
 ---@field selectedExistingNode? TFile
 ---@field selectedRelationshipKey? string
 ---@field searchResults TFile[]
----@field isSearching boolean
 ---@field isSubmitting boolean
 ---@field activeIndex integer
----@field focus ModifyNodeFormField
+---@field message? string
 ---@field timer? uv.uv_timer_t
 ---@field bufnr integer
 ---@field winid integer
@@ -174,10 +179,10 @@ local getPlaceholder = function(state)
   end
   return selectedNodeType
       and string.format(
-        "Search for existing %s or enter new content",
+        "Write the %s, or search for an existing one",
         jsString.toLowerCase(selectedNodeType.name)
       )
-    or "Search for existing nodes or enter new content"
+    or "Write it, or search for an existing node"
 end
 
 local isFormOpen = function(state)
@@ -199,7 +204,6 @@ end
 local isResultListOpen = function(state)
   return isSearchable(state)
     and not state.selectedExistingNode
-    and state.focus == "content"
     and #state.searchResults > 0
 end
 
@@ -217,55 +221,92 @@ local refreshRelationship = function(state)
   return available
 end
 
-local listFields = function(state)
-  local fields = { "content" }
-  if not state.isEditMode then
-    table.insert(fields, "type")
-  end
-  if #refreshRelationship(state) > 0 then
-    table.insert(fields, "relationship")
-  end
-  vim.list_extend(fields, { "cancel", "confirm" })
-  return fields
-end
-
 local addResultRows = function(state, rows)
-  if state.isSearching then
-    table.insert(rows, { { "  Searching...", HIGHLIGHTS.placeholder } })
-    return
-  end
+  table.insert(rows, {
+    { "Already there, <Down> to use one:", HIGHLIGHTS.placeholder },
+  })
   local first = math.max(1, state.activeIndex - VISIBLE_RESULTS + 1)
   local last = math.min(#state.searchResults, first + VISIBLE_RESULTS - 1)
   for index = first, last do
     local isActive = index == state.activeIndex
     table.insert(rows, {
       {
-        string.format("  %s", state.searchResults[index].basename),
-        isActive and HIGHLIGHTS.focused or nil,
+        string.format("  %s  ", state.searchResults[index].basename),
+        isActive and HIGHLIGHTS.selected or nil,
       },
     })
   end
 end
 
-local makeFieldRow = function(state, field, label, value)
-  return {
-    { label .. "  ", HIGHLIGHTS.label },
-    { value, state.focus == field and HIGHLIGHTS.focused or nil },
-  }
+local getTypeHighlight = function(state, nodeType)
+  local settingsTypes = state.params.plugin.settings.nodeTypes
+  for nodeIndex, settingsType in ipairs(settingsTypes) do
+    local group = nodeTypeHighlights.getBadgeGroup(nodeIndex)
+    if settingsType.id == nodeType.id and vim.fn.hlexists(group) == 1 then
+      return group
+    end
+  end
+  return HIGHLIGHTS.selected
 end
 
-local getConfirmLabel = function(state)
-  if state.isSubmitting then
-    return state.isEditMode and "Modifying..." or "Creating..."
+local addTypeRows = function(state, rows)
+  local maxWidth = vim.api.nvim_win_get_width(state.winid) - 1
+  local row, width = {}, 0
+  local nodeTypes = state.isEditMode and { state.selectedNodeType }
+    or state.params.nodeTypes
+  for _, nodeType in ipairs(nodeTypes) do
+    local isSelected = nodeType.id == (state.selectedNodeType or {}).id
+    local mark = isSelected and SELECTED_MARK or UNSELECTED_MARK
+    local option = string.format(" %s %s ", mark, nodeType.name)
+    local optionWidth = vim.fn.strdisplaywidth(option .. OPTION_GAP)
+    if width > 0 and width + optionWidth > maxWidth then
+      table.insert(rows, row)
+      row, width = {}, 0
+    end
+    table.insert(
+      row,
+      { option, isSelected and getTypeHighlight(state, nodeType) or nil }
+    )
+    table.insert(row, { OPTION_GAP })
+    width = width + optionWidth
   end
-  return "Confirm"
+  table.insert(rows, row)
 end
 
-local getButtonHighlight = function(state, field, isEnabled)
-  if state.focus == field then
-    return HIGHLIGHTS.focused
+local addRelationshipRow = function(state, rows)
+  for _, relationship in ipairs(refreshRelationship(state)) do
+    if relationship.uniqueKey == state.selectedRelationshipKey then
+      local target = state.params.currentFile.basename
+      local isRelated = relationship.uniqueKey ~= NO_RELATION_KEY
+      table.insert(rows, { { "" } })
+      table.insert(rows, {
+        { "Relation  ", HIGHLIGHTS.label },
+        {
+          isRelated
+              and string.format('"%s" %s this node', target, relationship.label)
+            or string.format('none with "%s"', target),
+        },
+      })
+    end
   end
-  return not isEnabled and HIGHLIGHTS.placeholder or nil
+end
+
+local addCodeRow = function(state, rows)
+  local context = state.params.codeContext
+  if not context then
+    return
+  end
+  local location = context.path
+  if context.firstLine then
+    location =
+      string.format("%s:%d-%d", location, context.firstLine, context.lastLine)
+  end
+  table.insert(rows, { { "" } })
+  table.insert(rows, {
+    { "Code  ", HIGHLIGHTS.label },
+    { location },
+    { context.symbol and "  " .. context.symbol or "", HIGHLIGHTS.placeholder },
+  })
 end
 
 local makeRows = function(state)
@@ -276,55 +317,66 @@ local makeRows = function(state)
     table.insert(rows, { { "Character limit reached", HIGHLIGHTS.error } })
   end
   if state.selectedExistingNode then
-    table.insert(
-      rows,
-      { { "✕ Clear selection <Esc>", HIGHLIGHTS.placeholder } }
-    )
+    table.insert(rows, {
+      { "Existing node, <Esc> to write a new one", HIGHLIGHTS.placeholder },
+    })
   end
   if isResultListOpen(state) then
     addResultRows(state, rows)
   end
 
-  local selectedNodeType = state.selectedNodeType
   table.insert(rows, { { "" } })
-  table.insert(
-    rows,
-    makeFieldRow(
-      state,
-      "type",
-      "Type",
-      selectedNodeType and selectedNodeType.name or TYPE_PLACEHOLDER
-    )
-  )
-  for _, relationship in ipairs(refreshRelationship(state)) do
-    if relationship.uniqueKey == state.selectedRelationshipKey then
-      local label = string.format(
-        'Relationship with "%s"',
-        state.params.currentFile.basename
-      )
-      table.insert(
-        rows,
-        makeFieldRow(state, "relationship", label, relationship.label)
-      )
-    end
-  end
+  addTypeRows(state, rows)
+  addRelationshipRow(state, rows)
+  addCodeRow(state, rows)
   local description = isFormValid(state)
     and state.params.describeResult
     and state.params.describeResult(state.selectedNodeType, state.title)
   if description then
+    table.insert(rows, { { "" } })
     table.insert(rows, { { description, HIGHLIGHTS.placeholder } })
   end
-  table.insert(rows, { { "" } })
-  local canConfirm = isFormValid(state) and not state.isSubmitting
-  table.insert(rows, {
-    { "[Cancel]", getButtonHighlight(state, "cancel", true) },
-    { "  " },
-    {
-      string.format("[%s]", getConfirmLabel(state)),
-      getButtonHighlight(state, "confirm", canConfirm),
-    },
-  })
+  local message = state.message
+  if state.isSubmitting then
+    message = state.isEditMode and "Modifying..." or "Creating..."
+  end
+  if message then
+    table.insert(rows, { { "" } })
+    table.insert(rows, {
+      {
+        message,
+        state.isSubmitting and HIGHLIGHTS.placeholder or HIGHLIGHTS.error,
+      },
+    })
+  end
   return rows
+end
+
+local getEnterLabel = function(state)
+  if state.isEditMode then
+    return "save"
+  end
+  local picksResult = isResultListOpen(state)
+    and state.activeIndex ~= NO_ACTIVE_RESULT
+  if picksResult or state.selectedExistingNode then
+    return "use existing"
+  end
+  return "create"
+end
+
+local makeFooter = function(state)
+  local hints = { "<CR> " .. getEnterLabel(state) }
+  if not state.isEditMode then
+    table.insert(hints, "<Tab> type")
+  end
+  if #refreshRelationship(state) > 0 then
+    table.insert(hints, "<C-l> relation")
+  end
+  table.insert(
+    hints,
+    "<Esc> " .. (state.selectedExistingNode and "back" or "cancel")
+  )
+  return string.format(" %s ", table.concat(hints, "   "))
 end
 
 local render = function(state)
@@ -333,11 +385,6 @@ local render = function(state)
   end
   local bufnr = state.bufnr
   vim.api.nvim_buf_clear_namespace(bufnr, NAMESPACE, 0, -1)
-  vim.api.nvim_buf_set_extmark(bufnr, NAMESPACE, 0, 0, {
-    virt_text = { { CONTENT_LABEL, HIGHLIGHTS.label } },
-    virt_text_pos = "inline",
-    right_gravity = false,
-  })
   if state.title == "" then
     vim.api.nvim_buf_set_extmark(bufnr, NAMESPACE, 0, 0, {
       virt_text = { { getPlaceholder(state), HIGHLIGHTS.placeholder } },
@@ -353,6 +400,10 @@ local render = function(state)
     state.winid,
     math.max(1, math.min(height, vim.o.lines - SCREEN_MARGIN))
   )
+  vim.api.nvim_win_set_config(state.winid, {
+    footer = makeFooter(state),
+    footer_pos = "center",
+  })
 end
 
 local setContent = function(state, title)
@@ -390,18 +441,16 @@ local searchNodes = function(state)
     console.error("Error searching nodes:", results)
   end
   state.searchResults = ok and results or {}
-  state.activeIndex = 1
-  state.isSearching = false
+  state.activeIndex = NO_ACTIVE_RESULT
 end
 
 local startSearch = function(state)
   stopSearch(state)
   if not isSearchable(state) then
     state.searchResults = {}
-    state.activeIndex = 1
+    state.activeIndex = NO_ACTIVE_RESULT
     return
   end
-  state.isSearching = true
   state.timer = vim.defer_fn(function()
     state.timer = nil
     if isFormOpen(state) then
@@ -447,7 +496,10 @@ local submit = function(state)
 end
 
 local handleConfirm = function(state)
-  if not isFormValid(state) or state.isSubmitting then
+  if not isFormValid(state) then
+    local hasContent = jsString.trim(state.title) ~= ""
+    state.message = hasContent and TYPE_REQUIRED or CONTENT_REQUIRED
+    render(state)
     return
   end
   state.isSubmitting = true
@@ -482,20 +534,19 @@ local handleSelect = function(state, file)
   if detected then
     state.selectedNodeType = detected
   end
-  state.focus = "confirm"
   startSearch(state)
   render(state)
 end
 
 local handleClearSelection = function(state)
   state.selectedExistingNode = nil
-  state.focus = "content"
   setContent(state, "")
   startSearch(state)
   render(state)
 end
 
 local handleNodeTypeChange = function(state, nodeType)
+  state.message = nil
   state.selectedNodeType = nodeType
   if state.selectedExistingNode then
     state.selectedExistingNode = nil
@@ -523,101 +574,54 @@ local handleQueryChange = function(state)
     setContent(state, limited)
   end
   state.title = limited
-  state.focus = "content"
+  state.message = nil
   startSearch(state)
   render(state)
 end
 
-local listOptions = function(state)
-  if state.focus == "relationship" then
-    return M.getAvailableRelationships(state),
-      function(relationship)
-        return relationship.uniqueKey == state.selectedRelationshipKey
-      end
-  end
-  local options = { { name = TYPE_PLACEHOLDER } }
-  vim.list_extend(options, state.params.nodeTypes)
-  return options,
-    function(nodeType)
-      return nodeType.id == (state.selectedNodeType or {}).id
-    end
-end
-
-local selectOption = function(state, option)
-  if state.focus == "relationship" then
-    state.selectedRelationshipKey = option.uniqueKey
-    render(state)
-    return
-  end
-  handleNodeTypeChange(state, option.id and option or nil)
-end
-
-local moveOption = function(state, offset)
-  local options, isCurrent = listOptions(state)
+local findNext = function(options, offset, isCurrent)
   for index, option in ipairs(options) do
     if isCurrent(option) then
-      local wanted = options[index + offset]
-      if wanted then
-        selectOption(state, wanted)
-      end
-      return
+      return options[(index - 1 + offset) % #options + 1]
     end
   end
+  return offset > 0 and options[1] or options[#options]
 end
 
-local openOptions = function(state)
-  picker.select((listOptions(state)), {
-    prompt = state.focus == "type" and "Type" or string.format(
-      'Relationship with "%s"',
-      state.params.currentFile.basename
-    ),
-    formatItem = function(option)
-      return option.label or option.name
-    end,
-  }, function(option)
-    if not isFormOpen(state) then
-      return
-    end
-    vim.api.nvim_set_current_win(state.winid)
-    if option then
-      selectOption(state, option)
-    end
+local moveType = function(state, offset)
+  local nodeType = findNext(state.params.nodeTypes, offset, function(option)
+    return option.id == (state.selectedNodeType or {}).id
   end)
+  if nodeType and not state.isEditMode then
+    handleNodeTypeChange(state, nodeType)
+  end
 end
 
-local isSelectField = function(state)
-  return state.focus == "type" or state.focus == "relationship"
+local moveRelationship = function(state, offset)
+  local relationship = findNext(
+    refreshRelationship(state),
+    offset,
+    function(option)
+      return option.uniqueKey == state.selectedRelationshipKey
+    end
+  )
+  if relationship then
+    state.selectedRelationshipKey = relationship.uniqueKey
+    render(state)
+  end
 end
 
-local handleArrow = function(state, offset)
-  if isSelectField(state) then
-    moveOption(state, offset)
+local moveResult = function(state, offset)
+  if not isResultListOpen(state) then
     return
   end
-  if state.focus ~= "content" or state.selectedExistingNode then
-    return
-  end
-  local last = math.max(1, #state.searchResults)
-  state.activeIndex = math.max(1, math.min(state.activeIndex + offset, last))
+  local index = state.activeIndex + offset
+  state.activeIndex =
+    math.max(NO_ACTIVE_RESULT, math.min(index, #state.searchResults))
   render(state)
 end
 
 local handleEnter = function(state)
-  if state.focus == "cancel" then
-    closeForm(state)
-    return
-  end
-  if isSelectField(state) then
-    openOptions(state)
-    return
-  end
-  if state.focus == "confirm" then
-    handleConfirm(state)
-    return
-  end
-  if state.selectedExistingNode then
-    return
-  end
   local result = isResultListOpen(state)
     and state.searchResults[state.activeIndex]
   if result then
@@ -633,17 +637,6 @@ local handleEscape = function(state)
     return
   end
   closeForm(state)
-end
-
-local moveFocus = function(state, offset)
-  local fields = listFields(state)
-  for index, field in ipairs(fields) do
-    if field == state.focus then
-      state.focus = fields[(index - 1 + offset) % #fields + 1]
-      break
-    end
-  end
-  render(state)
 end
 
 local setMappings = function(state)
@@ -664,14 +657,16 @@ local setMappings = function(state)
       move(state, offset)
     end
   end
-  map("<CR>", "Select or confirm", handleEnter)
+  map("<CR>", "Create or use the existing node", handleEnter)
   map("<Esc>", "Clear selection or cancel", handleEscape)
-  map("<Down>", "Next option", moveWith(handleArrow, 1))
-  map("<C-n>", "Next option", moveWith(handleArrow, 1))
-  map("<Up>", "Previous option", moveWith(handleArrow, -1))
-  map("<C-p>", "Previous option", moveWith(handleArrow, -1))
-  map("<Tab>", "Next field", moveWith(moveFocus, 1))
-  map("<S-Tab>", "Previous field", moveWith(moveFocus, -1))
+  map("<C-c>", "Cancel", closeForm)
+  map("<Down>", "Next existing node", moveWith(moveResult, 1))
+  map("<C-n>", "Next existing node", moveWith(moveResult, 1))
+  map("<Up>", "Previous existing node", moveWith(moveResult, -1))
+  map("<C-p>", "Previous existing node", moveWith(moveResult, -1))
+  map("<Tab>", "Next type", moveWith(moveType, 1))
+  map("<S-Tab>", "Previous type", moveWith(moveType, -1))
+  map("<C-l>", "Next relation", moveWith(moveRelationship, 1))
 end
 
 local openWindow = function(state)
@@ -694,9 +689,33 @@ local openWindow = function(state)
     border = "rounded",
     title = string.format(" %s ", heading),
   })
+  vim.wo[state.winid][0].winhighlight = WINDOW_HIGHLIGHTS
+  vim.wo[state.winid][0].statuscolumn = " "
   vim.wo[state.winid][0].wrap = true
   vim.wo[state.winid][0].linebreak = true
   vim.bo[bufnr].filetype = M.FILETYPE
+end
+
+local highlightCode = function(state)
+  local context = state.params.codeContext
+  if not context or not context.firstLine then
+    return
+  end
+  local bufnr = vim.api.nvim_win_get_buf(state.sourceWinid)
+  vim.api.nvim_buf_set_extmark(bufnr, NAMESPACE, context.firstLine - 1, 0, {
+    end_row = context.lastLine,
+    hl_group = HIGHLIGHTS.source,
+    hl_eol = true,
+    strict = false,
+  })
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    buffer = state.bufnr,
+    callback = function()
+      if vim.api.nvim_buf_is_valid(bufnr) then
+        vim.api.nvim_buf_clear_namespace(bufnr, NAMESPACE, 0, -1)
+      end
+    end,
+  })
 end
 
 ---@param params ModifyNodeModalParams
@@ -708,15 +727,15 @@ function M.open(params)
     title = "",
     selectedNodeType = params.initialNodeType,
     searchResults = {},
-    isSearching = false,
     isSubmitting = false,
-    activeIndex = 1,
-    focus = "content",
+    activeIndex = NO_ACTIVE_RESULT,
     sourceWinid = vim.api.nvim_get_current_win(),
     wasInInsertMode = vim.api.nvim_get_mode().mode == INSERT_MODE,
   }
+  nodeTypeHighlights.define(params.plugin.settings.nodeTypes)
   openWindow(state)
   setMappings(state)
+  highlightCode(state)
   setContent(
     state,
     initialFile and initialFile.basename or params.initialTitle or ""

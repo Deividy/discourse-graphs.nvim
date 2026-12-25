@@ -60,7 +60,7 @@ T["convert image: a new node embeds the image"] = function()
     eq(nodeForm.read().placeholder, "Enter content")
     nodeForm.write("Swallow in flight")
     nodeForm.selectType("Claim")
-    nodeForm.press("<S-Tab><CR>")
+    nodeForm.press("<CR>")
   end)
   local content = helpers.readFile(
     workspacePath .. "/DiscourseGraph/CLM - Swallow in flight.md"
@@ -84,7 +84,7 @@ T["convert image: an existing node gets the image appended"] = function()
   })
   nodeForm.write("coconuts")
   eq(nodeForm.waitForRow(claim.basename), true)
-  nodeForm.press("<CR><CR>")
+  nodeForm.press("<Down><CR><CR>")
   eq(
     helpers.readFile(workspacePath .. "/" .. CLAIM_PATH),
     before .. "\n![[swallow in flight.png]]\n"
@@ -200,10 +200,7 @@ T["convert image: the embed under the cursor opens the form"] = function()
   convertAt(0)
   eq(nodeForm.findWindow(), nil)
   convertAt(5)
-  eq(
-    nodeForm.read().placeholder,
-    "Search for existing nodes or enter new content"
-  )
+  eq(nodeForm.read().placeholder, "Write it, or search for an existing node")
 end
 
 return T

@@ -30,7 +30,7 @@ local toText = function(chunks)
   return vim.trim(table.concat(parts))
 end
 
----@return { heading: string, content: string, placeholder?: string, rows: string[] }
+---@return { heading: string, content: string, placeholder?: string, rows: string[], footer: string }
 function M.read()
   local bufnr = getBuffer()
   local config = vim.api.nvim_win_get_config(M.findWindow())
@@ -38,12 +38,13 @@ function M.read()
     heading = vim.trim(config.title[1][1]),
     content = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)),
     rows = {},
+    footer = vim.trim(config.footer[1][1]),
   }
   local marks =
     vim.api.nvim_buf_get_extmarks(bufnr, -1, 0, -1, { details = true })
   for _, mark in ipairs(marks) do
     local details = mark[4]
-    if details.virt_text and details.right_gravity then
+    if details.virt_text then
       form.placeholder = toText(details.virt_text)
     end
     for _, chunks in ipairs(details.virt_lines or {}) do
@@ -82,13 +83,23 @@ function M.press(keys)
 end
 
 ---@param name string
+---@return boolean
+function M.isTypeSelected(name)
+  for _, row in ipairs(M.read().rows) do
+    if row:find("● " .. name, 1, true) then
+      return true
+    end
+  end
+  return false
+end
+
+---@param name string
 function M.selectType(name)
-  M.press("<Tab>")
   for _ = 1, MAX_OPTIONS do
-    if M.hasRow("Type  " .. name) then
+    if M.isTypeSelected(name) then
       return
     end
-    M.press("<Down>")
+    M.press("<Tab>")
   end
   error(string.format("No type is called %s", name))
 end

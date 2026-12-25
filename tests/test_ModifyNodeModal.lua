@@ -43,12 +43,16 @@ T["modal: content and type are submitted, the title trimmed"] = function()
   eq(nodeForm.read(), {
     heading = "Create discourse node",
     content = "",
-    placeholder = "Search for existing nodes or enter new content",
-    rows = { "", "Type  Select node type", "", "[Cancel]  [Confirm]" },
+    placeholder = "Write it, or search for an existing node",
+    rows = {
+      "",
+      "○ Question    ○ Claim    ○ Evidence    ○ Source    ○ Issue",
+    },
+    footer = "<CR> create   <Tab> type   <Esc> cancel",
   })
   nodeForm.write("  Swallows fly  ")
   nodeForm.selectType("Claim")
-  nodeForm.press("<Tab><Tab><CR>")
+  nodeForm.press("<CR>")
   eq(#submitted, 1)
   eq(submitted[1].title, "Swallows fly")
   eq(submitted[1].nodeType.name, "Claim")
@@ -66,7 +70,7 @@ T["modal: the initial type and title are prefilled"] = function()
     initialNodeType = plugin.settings.nodeTypes[EVIDENCE],
   })
   eq(nodeForm.read().content, "Seeded")
-  eq(nodeForm.hasRow("Type  Evidence"), true)
+  eq(nodeForm.isTypeSelected("Evidence"), true)
   nodeForm.press("<CR>")
   eq(submitted[1].title, "Seeded")
   eq(submitted[1].nodeType.name, "Evidence")
@@ -83,7 +87,7 @@ T["modal: the placeholder follows the mode and the type"] = function()
   local claim = plugin.settings.nodeTypes[CLAIM]
   eq(
     readPlaceholder({ initialNodeType = claim }),
-    "Search for existing claim or enter new content"
+    "Write the claim, or search for an existing one"
   )
   eq(readPlaceholder({ disableExistingNodeSearch = true }), "Enter content")
   eq(
@@ -95,24 +99,26 @@ T["modal: the placeholder follows the mode and the type"] = function()
   )
 end
 
-T["modal: an incomplete form is not submitted and says nothing"] = function()
+T["modal: an incomplete form says what is missing"] = function()
   local plugin = makePlugin()
   helpers.standInQueryEngine({})
   local submitted
   local notices = helpers.captureNotices(function()
     submitted = open(plugin, { initialTitle = "a" })
     nodeForm.press("<CR>")
+    eq(nodeForm.hasRow("Choose a type with <Tab>"), true)
     nodeForm.selectType("Claim")
-    nodeForm.press("<S-Tab>")
+    eq(nodeForm.hasRow("Choose a type with <Tab>"), false)
     nodeForm.write("   ")
     nodeForm.press("<CR>")
+    eq(nodeForm.hasRow("Write the content first"), true)
   end)
   eq(submitted, {})
   eq(notices, {})
   eq(nodeForm.findWindow() ~= nil, true)
 end
 
-T["modal: escape and cancel close the form"] = function()
+T["modal: escape and Ctrl-C close the form"] = function()
   local plugin = makePlugin()
   local sourceWinid = vim.api.nvim_get_current_win()
   local params = {
@@ -124,7 +130,7 @@ T["modal: escape and cancel close the form"] = function()
   eq(nodeForm.findWindow(), nil)
   eq(vim.api.nvim_get_current_win(), sourceWinid)
   local second = open(plugin, params)
-  nodeForm.press("<Tab><Tab><CR>")
+  nodeForm.press("<C-c>")
   eq(nodeForm.findWindow(), nil)
   eq({ first, second }, { {}, {} })
 end
@@ -149,16 +155,16 @@ T["modal: existing nodes are searched from two characters on"] = function()
   })
 end
 
-T["modal: enter picks the first suggestion with its own type"] = function()
+T["modal: a picked suggestion brings its own type"] = function()
   local plugin = makePlugin()
   local claim = workspace.getFileByPath(plugin, CLAIM_PATH)
   local question = workspace.getFileByPath(plugin, QUESTION_PATH)
   helpers.standInQueryEngine({ claim, question })
   local submitted = open(plugin, { initialTitle = "swallow" })
   eq(nodeForm.waitForRow(question.basename), true)
-  nodeForm.press("<CR>")
+  nodeForm.press("<Down><CR>")
   eq(nodeForm.read().content, claim.basename)
-  eq(nodeForm.hasRow("Type  Claim"), true)
+  eq(nodeForm.isTypeSelected("Claim"), true)
   nodeForm.press("<CR>")
   eq(submitted[1].selectedExistingNode, claim)
   eq(submitted[1].title, claim.basename)
@@ -176,7 +182,7 @@ T["modal: the arrows move through the suggestions"] = function()
   eq(submitted[1].selectedExistingNode, question)
 end
 
-T["modal: confirming with suggestions open keeps the new content"] = function()
+T["modal: enter with suggestions open creates the new content"] = function()
   local plugin = makePlugin()
   local claim = workspace.getFileByPath(plugin, CLAIM_PATH)
   helpers.standInQueryEngine({ claim })
@@ -185,7 +191,7 @@ T["modal: confirming with suggestions open keeps the new content"] = function()
     initialNodeType = plugin.settings.nodeTypes[EVIDENCE],
   })
   eq(nodeForm.waitForRow(claim.basename), true)
-  nodeForm.press("<S-Tab><CR>")
+  nodeForm.press("<CR>")
   eq(submitted[1].selectedExistingNode, nil)
   eq(submitted[1].title, "swallow")
   eq(submitted[1].nodeType.name, "Evidence")
@@ -198,7 +204,7 @@ T["modal: escape or another type clears the picked node"] = function()
   open(plugin, { initialTitle = "swallow" })
   local pick = function()
     eq(nodeForm.waitForRow(claim.basename), true)
-    nodeForm.press("<CR>")
+    nodeForm.press("<Down><CR>")
     eq(nodeForm.read().content, claim.basename)
   end
   pick()
@@ -206,16 +212,17 @@ T["modal: escape or another type clears the picked node"] = function()
   eq(nodeForm.read().content, "")
   nodeForm.write("swallow")
   pick()
-  nodeForm.press("<S-Tab><S-Tab><Down>")
+  nodeForm.press("<Tab>")
   eq(nodeForm.read().content, "")
-  eq(nodeForm.hasRow("Type  Evidence"), true)
+  eq(nodeForm.isTypeSelected("Evidence"), true)
 end
 
 T["modal: relationships list accepted triples, first by default"] = function()
   local plugin = makePlugin()
   local claim = workspace.getFileByPath(plugin, CLAIM_PATH)
   helpers.standInQueryEngine({})
-  local label = 'Relationship with "CLM - Swallows can carry coconuts"  %s'
+  local claimName = "CLM - Swallows can carry coconuts"
+  local label = string.format('Relation  "%s" %%s this node', claimName)
   local params = {
     initialTitle = "Birds are light",
     initialNodeType = plugin.settings.nodeTypes[EVIDENCE],
@@ -225,32 +232,58 @@ T["modal: relationships list accepted triples, first by default"] = function()
   eq(nodeForm.hasRow(label:format("is supported by")), true)
   nodeForm.press("<CR>")
   local last = open(plugin, params)
-  nodeForm.press("<Tab><Tab><Down>")
+  nodeForm.press("<C-l>")
   eq(nodeForm.hasRow(label:format("is opposed by")), true)
-  nodeForm.press("<Down>")
-  eq(nodeForm.hasRow(label:format("No relation")), true)
-  nodeForm.press("<S-Tab><S-Tab><CR>")
+  nodeForm.press("<C-l>")
+  eq(
+    nodeForm.hasRow(string.format('Relation  none with "%s"', claimName)),
+    true
+  )
+  nodeForm.press("<CR>")
   eq(first[1].relationshipId, "rel3_Fh3ZuN7wKj5YbQe0TkX4g")
   eq(first[1].relationshipTargetFile, claim)
   eq(last[1].relationshipId, nil)
   eq(last[1].relationshipTargetFile, claim)
 end
 
-T["modal: enter on a select offers its options in the picker"] = function()
+T["modal: Tab goes through the types and comes back around"] = function()
   local plugin = makePlugin()
   helpers.standInQueryEngine({})
-  local shown = helpers.answerSelectWith({ "Claim" })
   open(plugin, {})
-  nodeForm.press("<Tab><CR>")
-  eq(shown[1].labels, {
-    "Select node type",
-    "Question",
-    "Claim",
-    "Evidence",
-    "Source",
-    "Issue",
+  nodeForm.press("<S-Tab>")
+  eq(nodeForm.isTypeSelected("Issue"), true)
+  nodeForm.press("<Tab>")
+  eq(nodeForm.isTypeSelected("Question"), true)
+  nodeForm.press("<Tab>")
+  eq(nodeForm.isTypeSelected("Claim"), true)
+end
+
+T["modal: the code is named and marked while the form is open"] = function()
+  local plugin, workspacePath = makePlugin()
+  helpers.standInQueryEngine({})
+  helpers.writeFile(
+    workspacePath .. "/src/a.lua",
+    "local a\nlocal b\nlocal c\n"
+  )
+  helpers.editFile(workspacePath .. "/src/a.lua")
+  local bufnr = vim.api.nvim_get_current_buf()
+  local countMarks = function()
+    local namespace =
+      vim.api.nvim_get_namespaces()["discourse-graphs.node-form"]
+    return #vim.api.nvim_buf_get_extmarks(bufnr, namespace, 0, -1, {})
+  end
+  open(plugin, {
+    codeContext = {
+      path = "src/a.lua",
+      firstLine = 2,
+      lastLine = 3,
+      symbol = "M.a",
+    },
   })
-  eq(nodeForm.hasRow("Type  Claim"), true)
+  eq(nodeForm.hasRow("Code  src/a.lua:2-3  M.a"), true)
+  eq(countMarks(), 1)
+  nodeForm.press("<Esc>")
+  eq(countMarks(), 0)
 end
 
 T["modal: the label follows the direction of the triple"] = function()
@@ -263,7 +296,7 @@ T["modal: the label follows the direction of the triple"] = function()
   })
   eq(
     nodeForm.hasRow(
-      'Relationship with "CLM - Swallows can carry coconuts"  informs'
+      'Relation  "CLM - Swallows can carry coconuts" informs this node'
     ),
     true
   )
@@ -285,9 +318,7 @@ T["modal: provisional triples and relation types are not offered"] = function()
     currentFile = workspace.getFileByPath(plugin, CLAIM_PATH),
   })
   eq(
-    nodeForm.hasRow(
-      'Relationship with "CLM - Swallows can carry coconuts"  No relation'
-    ),
+    nodeForm.hasRow('Relation  none with "CLM - Swallows can carry coconuts"'),
     true
   )
   nodeForm.press("<CR>")
@@ -303,7 +334,7 @@ T["modal: no relationship is asked from a plain note"] = function()
     initialNodeType = plugin.settings.nodeTypes[EVIDENCE],
     currentFile = plain,
   })
-  eq(#nodeForm.read().rows, 4)
+  eq(#nodeForm.read().rows, 2)
   nodeForm.press("<CR>")
   eq(submitted[1].relationshipId, nil)
   eq(submitted[1].relationshipTargetFile, plain)
@@ -321,7 +352,8 @@ T["modal: edit mode starts from the file name and keeps its type"] = function()
   eq(nodeForm.read(), {
     heading = "Modify discourse node",
     content = evidence.basename,
-    rows = { "", "Type  Evidence", "", "[Cancel]  [Confirm]" },
+    rows = { "", "● Evidence" },
+    footer = "<CR> save   <Esc> cancel",
   })
   nodeForm.write("EVD - Lighter birds")
   nodeForm.press("<Tab><S-Tab><Down><CR>")
