@@ -94,7 +94,7 @@
 ---@class GroupWithNodes
 ---@field groupId string
 ---@field nodes ImportableNode[]
----@field authorIds table<string, boolean>
+---@field authorIds string[]
 ---@field spacePlatform string
 
 ---@class ImportFolderMetadata

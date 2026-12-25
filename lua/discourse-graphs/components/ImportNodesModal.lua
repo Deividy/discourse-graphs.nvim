@@ -19,22 +19,6 @@ local FEATURE = "Import nodes from another space"
 local FAILURE_NOTICE_MS = 5000
 local SUCCESS_NOTICE_MS = 3000
 
----@class ImportableNode
----@field nodeInstanceId string
----@field title string
----@field spaceId integer
----@field spaceName string
----@field groupId string
----@field createdAt? integer
----@field modifiedAt? integer
----@field authorId? string
-
----@class GroupWithNodes
----@field groupId string
----@field nodes ImportableNode[]
----@field authorIds string[]
----@field spacePlatform string
-
 local pluralize = function(count)
   return count ~= 1 and "s" or ""
 end
