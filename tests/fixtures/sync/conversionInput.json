@@ -1,0 +1,305 @@
+{
+  "accountLocalId": "FixtureVaultABC123",
+  "userId": 42,
+  "nodeTypes": [
+    {
+      "id": "node_fX2kQ9wLr7TzN0aVbY3cD",
+      "name": "Question",
+      "format": "QUE - {content}",
+      "color": "#F2C123",
+      "created": 1775758395954,
+      "modified": 1777371323875,
+      "description": "The unknown we wish to make known",
+      "template": "Question",
+      "tag": "que-candidate",
+      "keyImage": true
+    },
+    {
+      "id": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "name": "Claim",
+      "format": "CLM - {content}",
+      "color": "#7DA13E",
+      "tag": "clm-candidate",
+      "created": 1775758395954,
+      "modified": 1775758395954,
+      "template": "Claim"
+    },
+    {
+      "id": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+      "name": "Evidence",
+      "format": "EVD - {content}",
+      "color": "#DB134A",
+      "tag": "evd-candidate",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "node_M3vKj8Sx-QhP1uYbN6oCt",
+      "name": "Source",
+      "format": "@{content}",
+      "color": "#9E9E9E",
+      "tag": "src-candidate",
+      "created": 1775758395954,
+      "modified": 1775758395954,
+      "folderPath": "Sources"
+    },
+    {
+      "id": "node_Tg4Rb2Ne_9WxLd7ZkF0Hs",
+      "name": "Issue",
+      "format": "ISS - {content}",
+      "color": "#808080",
+      "created": 1776000000000,
+      "modified": 1776000000000,
+      "template": "",
+      "tag": ""
+    }
+  ],
+  "relationTypes": [
+    {
+      "id": "relation_Av7QpX2mKe9TzLw4NcR0b",
+      "label": "supports",
+      "complement": "is supported by",
+      "color": "green",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "relation_Bd3WnY8sJf1UxMv6PgT5c",
+      "label": "opposes",
+      "complement": "is opposed by",
+      "color": "red",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+      "label": "informs",
+      "complement": "is informed by",
+      "color": "grey",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "rel_Df1XsL5uIh3WzOc8RiV2e",
+      "label": "consistent with",
+      "complement": "consistent with",
+      "color": "light-blue",
+      "created": 1776100000000,
+      "modified": 1776100000000
+    }
+  ],
+  "discourseRelations": [
+    {
+      "id": "rel3_Eg2YtM6vJi4XaPd9SjW3f",
+      "sourceId": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+      "destinationId": "node_fX2kQ9wLr7TzN0aVbY3cD",
+      "relationshipTypeId": "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "rel3_Fh3ZuN7wKj5YbQe0TkX4g",
+      "sourceId": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+      "destinationId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "relationshipTypeId": "relation_Av7QpX2mKe9TzLw4NcR0b",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "rel3_Gi4AvO8xLk6ZcRf1UlY5h",
+      "sourceId": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+      "destinationId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "relationshipTypeId": "relation_Bd3WnY8sJf1UxMv6PgT5c",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "rel3_Hj5BwP9yMl7AdSg2VmZ6i",
+      "sourceId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "destinationId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "relationshipTypeId": "rel_Df1XsL5uIh3WzOc8RiV2e",
+      "created": 1776100000000,
+      "modified": 1776100000000
+    },
+    {
+      "id": "rel3_Ik6CxQ0zNm8BeTh3WnA7j",
+      "sourceId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "destinationId": "node_fX2kQ9wLr7TzN0aVbY3cD",
+      "relationshipTypeId": "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+      "created": 1776100000000,
+      "modified": 1776100000000
+    }
+  ],
+  "templateContentByNodeTypeId": {
+    "node_Hq8-mPz4RtUe1WsXoK6Jv": "## Reasoning\n"
+  },
+  "nodes": [
+    {
+      "path": "DiscourseGraph/CLM - Swallows can carry coconuts.md",
+      "basename": "CLM - Swallows can carry coconuts",
+      "frontmatter": {
+        "nodeTypeId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+        "nodeInstanceId": "019d7372-cace-7db2-ae9a-112f98f64454",
+        "source": "a user key that is not a relation",
+        "supports": "also a user key",
+        "relation_Ce9ZrK4tHg2VyNb7QhU1d": [
+          "[[QUE - What is the airspeed of an unladen swallow]]"
+        ]
+      },
+      "nodeTypeId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "nodeInstanceId": "019d7372-cace-7db2-ae9a-112f98f64454",
+      "created": 1798190000003,
+      "last_modified": 1798190003007,
+      "changeTypes": [
+        "content"
+      ],
+      "fullText": "---\nnodeTypeId: node_Hq8-mPz4RtUe1WsXoK6Jv\nnodeInstanceId: 019d7372-cace-7db2-ae9a-112f98f64454\nsource: a user key that is not a relation\nsupports: also a user key\nrelation_Ce9ZrK4tHg2VyNb7QhU1d:\n  - \"[[QUE - What is the airspeed of an unladen swallow]]\"\n---\nIt could grip it by the husk.\n"
+    },
+    {
+      "path": "DiscourseGraph/EVD - A five ounce bird cannot carry a one pound coconut.md",
+      "basename": "EVD - A five ounce bird cannot carry a one pound coconut",
+      "frontmatter": {
+        "nodeTypeId": "node_Zc5Lw_0yBnG7dTfAqE2Ri"
+      },
+      "nodeTypeId": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+      "nodeInstanceId": "generated-id-4",
+      "created": 1798190000004,
+      "last_modified": 1798190004007,
+      "changeTypes": [
+        "title",
+        "content"
+      ],
+      "fullText": "---\nnodeTypeId: node_Zc5Lw_0yBnG7dTfAqE2Ri\n---\n",
+      "sourceDocument": "019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f",
+      "titleEmbedding": [
+        0.25,
+        -0.5,
+        1
+      ]
+    },
+    {
+      "path": "DiscourseGraph/QUE - What is the airspeed of an unladen swallow.md",
+      "basename": "QUE - What is the airspeed of an unladen swallow",
+      "frontmatter": {
+        "nodeTypeId": "node_fX2kQ9wLr7TzN0aVbY3cD",
+        "project": "PRJ - Swallow cargo capacity",
+        "template": "[[Question]]",
+        "status": "in progress",
+        "tags": [
+          "avian_biomechanics",
+          "dg/question"
+        ],
+        "cssclasses": [
+          "dg-que",
+          "wide"
+        ],
+        "lead": null,
+        "aliases": [
+          "QUE - airspeed?"
+        ],
+        "nodeInstanceId": "019d7372-cabd-7711-9949-64e7118e47ba",
+        "keywords": "",
+        "rating": 3
+      },
+      "nodeTypeId": "node_fX2kQ9wLr7TzN0aVbY3cD",
+      "nodeInstanceId": "019d7372-cabd-7711-9949-64e7118e47ba",
+      "created": 1798190000005,
+      "last_modified": 1798190005007,
+      "changeTypes": [
+        "content"
+      ],
+      "fullText": "---\nnodeTypeId: node_fX2kQ9wLr7TzN0aVbY3cD\nproject: PRJ - Swallow cargo capacity\ntemplate: \"[[Question]]\"\nstatus: in progress\ntags:\n  - avian_biomechanics\n  - dg/question\ncssclasses: [dg-que, wide]\nlead:\n# kept by hand\naliases:\n  - \"QUE - airspeed?\"\nnodeInstanceId: 019d7372-cabd-7711-9949-64e7118e47ba\nkeywords: \"\"\nrating: 3\n---\n\n# Background\n\nAn African or a European swallow?\n"
+    },
+    {
+      "path": "Sources/@python1975Grail.md",
+      "basename": "@python1975Grail",
+      "frontmatter": {
+        "nodeTypeId": "node_M3vKj8Sx-QhP1uYbN6oCt",
+        "nodeInstanceId": "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1",
+        "citekey": "python1975Grail",
+        "abstract": "A king looks for a grail.\nSwallows are discussed: at length.\n\nTwice.",
+        "authors": [
+          "Chapman, G.",
+          "Cleese, J."
+        ],
+        "year": 1975
+      },
+      "nodeTypeId": "node_M3vKj8Sx-QhP1uYbN6oCt",
+      "nodeInstanceId": "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1",
+      "created": 1798190000011,
+      "last_modified": 1798190011007,
+      "changeTypes": [
+        "content"
+      ],
+      "fullText": "---\nnodeTypeId: node_M3vKj8Sx-QhP1uYbN6oCt\nnodeInstanceId: 019d7372-cae0-7c15-8f3e-5b2d9a40c7e1\ncitekey: python1975Grail\nabstract: |-\n  A king looks for a grail.\n  Swallows are discussed: at length.\n\n  Twice.\nauthors: [\"Chapman, G.\", \"Cleese, J.\"]\nyear: 1975\n---\n"
+    },
+    {
+      "path": "import/Other Vault/CLM - Imported claim.md",
+      "basename": "CLM - Imported claim",
+      "frontmatter": {
+        "nodeTypeId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+        "nodeInstanceId": "019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f",
+        "importedFromRid": "orn:obsidian.note:a1b2c3d4e5f60718/019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f",
+        "lastModified": 1775759000000,
+        "authorId": 12,
+        "importedAssets": {
+          "3f2a9c1b": "import/Other Vault/attachments/figure.png"
+        },
+        "publishedToGroups": [
+          "7d1e2f3a-4b5c-4d6e-8f70-112233445566"
+        ]
+      },
+      "nodeTypeId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "nodeInstanceId": "019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f",
+      "created": 1798190000012,
+      "last_modified": 1798190012007,
+      "changeTypes": [
+        "title",
+        "content"
+      ],
+      "fullText": "---\nnodeTypeId: node_Hq8-mPz4RtUe1WsXoK6Jv\nnodeInstanceId: 019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f\nimportedFromRid: orn:obsidian.note:a1b2c3d4e5f60718/019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f\nlastModified: 1775759000000\nauthorId: 12\nimportedAssets:\n  3f2a9c1b: import/Other Vault/attachments/figure.png\npublishedToGroups:\n  - 7d1e2f3a-4b5c-4d6e-8f70-112233445566\n---\nImported body.\n"
+    }
+  ],
+  "relations": {
+    "019d7372-cae5-7f83-a4dd-9394fac7757a": {
+      "id": "019d7372-cae5-7f83-a4dd-9394fac7757a",
+      "type": "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+      "source": "019d7372-cace-7db2-ae9a-112f98f64454",
+      "destination": "019d7372-cabd-7711-9949-64e7118e47ba",
+      "created": 1775758396133
+    },
+    "019d7373-0a10-7c22-b1aa-2f4e6d8c0b13": {
+      "id": "019d7373-0a10-7c22-b1aa-2f4e6d8c0b13",
+      "type": "relation_Av7QpX2mKe9TzLw4NcR0b",
+      "source": "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1",
+      "destination": "019d7372-cace-7db2-ae9a-112f98f64454",
+      "created": 1775758400000,
+      "author": "9f8e7d6c5b4a3921"
+    },
+    "019d7373-0b20-7d33-a2bb-3a5f7e9d1c24": {
+      "id": "019d7373-0b20-7d33-a2bb-3a5f7e9d1c24",
+      "type": "relation_Bd3WnY8sJf1UxMv6PgT5c",
+      "source": "019d7372-ffff-7000-8000-000000000001",
+      "destination": "019d7372-cace-7db2-ae9a-112f98f64454",
+      "created": 1775758500000
+    },
+    "019d7380-2a3b-7c4d-8e5f-1b2c3d4e5f60": {
+      "id": "019d7380-2a3b-7c4d-8e5f-1b2c3d4e5f60",
+      "type": "relation_Av7QpX2mKe9TzLw4NcR0b",
+      "source": "orn:obsidian.note:a1b2c3d4e5f60718/019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f",
+      "destination": "019d7372-cace-7db2-ae9a-112f98f64454",
+      "created": 1775760000000,
+      "authorId": 12,
+      "importedFromRid": "orn:obsidian.relation:a1b2c3d4e5f60718/019d7380-2a3b-7c4d-8e5f-1b2c3d4e5f60",
+      "tentative": false
+    },
+    "019d7381-3b4c-7d5e-9f60-2c3d4e5f6071": {
+      "id": "019d7381-3b4c-7d5e-9f60-2c3d4e5f6071",
+      "type": "rel_Df1XsL5uIh3WzOc8RiV2e",
+      "source": "019d7372-cace-7db2-ae9a-112f98f64454",
+      "destination": "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1",
+      "created": 1775761000000,
+      "publishedToGroupId": []
+    }
+  }
+}

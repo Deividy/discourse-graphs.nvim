@@ -1,0 +1,613 @@
+{
+  "nodeSchemas": [
+    {
+      "source_local_id": "node_fX2kQ9wLr7TzN0aVbY3cD",
+      "name": "Question",
+      "is_schema": true,
+      "literal_content": {
+        "label": "Question",
+        "template": "Question",
+        "format": "QUE - {content}",
+        "color": "#F2C123",
+        "template_content": null,
+        "source_data": {
+          "tag": "que-candidate",
+          "keyImage": true
+        }
+      },
+      "created": "2026-04-09T18:13:15.954Z",
+      "last_modified": "2026-04-28T10:15:23.875Z",
+      "author_id": 42,
+      "description": "The unknown we wish to make known"
+    },
+    {
+      "source_local_id": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "name": "Claim",
+      "is_schema": true,
+      "literal_content": {
+        "label": "Claim",
+        "template": "Claim",
+        "template_content": "## Reasoning\n",
+        "format": "CLM - {content}",
+        "color": "#7DA13E",
+        "source_data": {
+          "tag": "clm-candidate"
+        }
+      },
+      "created": "2026-04-09T18:13:15.954Z",
+      "last_modified": "2026-04-09T18:13:15.954Z",
+      "author_id": 42
+    },
+    {
+      "source_local_id": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+      "name": "Evidence",
+      "is_schema": true,
+      "literal_content": {
+        "label": "Evidence",
+        "format": "EVD - {content}",
+        "color": "#DB134A",
+        "template_content": null,
+        "source_data": {
+          "tag": "evd-candidate"
+        }
+      },
+      "created": "2026-04-09T18:13:15.954Z",
+      "last_modified": "2026-04-09T18:13:15.954Z",
+      "author_id": 42
+    },
+    {
+      "source_local_id": "node_M3vKj8Sx-QhP1uYbN6oCt",
+      "name": "Source",
+      "is_schema": true,
+      "literal_content": {
+        "label": "Source",
+        "format": "@{content}",
+        "color": "#9E9E9E",
+        "template_content": null,
+        "source_data": {
+          "tag": "src-candidate",
+          "folderPath": "Sources"
+        }
+      },
+      "created": "2026-04-09T18:13:15.954Z",
+      "last_modified": "2026-04-09T18:13:15.954Z",
+      "author_id": 42
+    },
+    {
+      "source_local_id": "node_Tg4Rb2Ne_9WxLd7ZkF0Hs",
+      "name": "Issue",
+      "is_schema": true,
+      "literal_content": {
+        "label": "Issue",
+        "format": "ISS - {content}",
+        "color": "#808080",
+        "template_content": null,
+        "source_data": {
+          "tag": ""
+        }
+      },
+      "created": "2026-04-12T13:20:00.000Z",
+      "last_modified": "2026-04-12T13:20:00.000Z",
+      "author_id": 42
+    }
+  ],
+  "relationTypeSchemas": [
+    {
+      "source_local_id": "relation_Av7QpX2mKe9TzLw4NcR0b",
+      "name": "supports",
+      "is_schema": true,
+      "literal_content": {
+        "roles": [
+          "source",
+          "destination"
+        ],
+        "label": "supports",
+        "complement": "is supported by",
+        "color": "green",
+        "source_data": {}
+      },
+      "created": "2026-04-09T18:13:15.954Z",
+      "last_modified": "2026-04-09T18:13:15.954Z",
+      "author_id": 42
+    },
+    {
+      "source_local_id": "relation_Bd3WnY8sJf1UxMv6PgT5c",
+      "name": "opposes",
+      "is_schema": true,
+      "literal_content": {
+        "roles": [
+          "source",
+          "destination"
+        ],
+        "label": "opposes",
+        "complement": "is opposed by",
+        "color": "red",
+        "source_data": {}
+      },
+      "created": "2026-04-09T18:13:15.954Z",
+      "last_modified": "2026-04-09T18:13:15.954Z",
+      "author_id": 42
+    },
+    {
+      "source_local_id": "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+      "name": "informs",
+      "is_schema": true,
+      "literal_content": {
+        "roles": [
+          "source",
+          "destination"
+        ],
+        "label": "informs",
+        "complement": "is informed by",
+        "color": "grey",
+        "source_data": {}
+      },
+      "created": "2026-04-09T18:13:15.954Z",
+      "last_modified": "2026-04-09T18:13:15.954Z",
+      "author_id": 42
+    },
+    {
+      "source_local_id": "rel_Df1XsL5uIh3WzOc8RiV2e",
+      "name": "consistent with",
+      "is_schema": true,
+      "literal_content": {
+        "roles": [
+          "source",
+          "destination"
+        ],
+        "label": "consistent with",
+        "complement": "consistent with",
+        "color": "light-blue",
+        "source_data": {}
+      },
+      "created": "2026-04-13T17:06:40.000Z",
+      "last_modified": "2026-04-13T17:06:40.000Z",
+      "author_id": 42
+    }
+  ],
+  "tripleSchemas": [
+    {
+      "source_local_id": "rel3_Eg2YtM6vJi4XaPd9SjW3f",
+      "name": "Evidence -informs-> Question",
+      "is_schema": true,
+      "literal_content": {
+        "roles": [
+          "source",
+          "destination"
+        ],
+        "label": "informs",
+        "complement": "is informed by"
+      },
+      "local_reference_content": {
+        "relation_type": "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+        "source": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+        "destination": "node_fX2kQ9wLr7TzN0aVbY3cD"
+      },
+      "created": "2026-04-09T18:13:15.954Z",
+      "last_modified": "2026-04-09T18:13:15.954Z",
+      "author_id": 42
+    },
+    {
+      "source_local_id": "rel3_Fh3ZuN7wKj5YbQe0TkX4g",
+      "name": "Evidence -supports-> Claim",
+      "is_schema": true,
+      "literal_content": {
+        "roles": [
+          "source",
+          "destination"
+        ],
+        "label": "supports",
+        "complement": "is supported by"
+      },
+      "local_reference_content": {
+        "relation_type": "relation_Av7QpX2mKe9TzLw4NcR0b",
+        "source": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+        "destination": "node_Hq8-mPz4RtUe1WsXoK6Jv"
+      },
+      "created": "2026-04-09T18:13:15.954Z",
+      "last_modified": "2026-04-09T18:13:15.954Z",
+      "author_id": 42
+    },
+    {
+      "source_local_id": "rel3_Gi4AvO8xLk6ZcRf1UlY5h",
+      "name": "Evidence -opposes-> Claim",
+      "is_schema": true,
+      "literal_content": {
+        "roles": [
+          "source",
+          "destination"
+        ],
+        "label": "opposes",
+        "complement": "is opposed by"
+      },
+      "local_reference_content": {
+        "relation_type": "relation_Bd3WnY8sJf1UxMv6PgT5c",
+        "source": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+        "destination": "node_Hq8-mPz4RtUe1WsXoK6Jv"
+      },
+      "created": "2026-04-09T18:13:15.954Z",
+      "last_modified": "2026-04-09T18:13:15.954Z",
+      "author_id": 42
+    },
+    {
+      "source_local_id": "rel3_Hj5BwP9yMl7AdSg2VmZ6i",
+      "name": "Claim -consistent with-> Claim",
+      "is_schema": true,
+      "literal_content": {
+        "roles": [
+          "source",
+          "destination"
+        ],
+        "label": "consistent with",
+        "complement": "consistent with"
+      },
+      "local_reference_content": {
+        "relation_type": "rel_Df1XsL5uIh3WzOc8RiV2e",
+        "source": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+        "destination": "node_Hq8-mPz4RtUe1WsXoK6Jv"
+      },
+      "created": "2026-04-13T17:06:40.000Z",
+      "last_modified": "2026-04-13T17:06:40.000Z",
+      "author_id": 42
+    },
+    {
+      "source_local_id": "rel3_Ik6CxQ0zNm8BeTh3WnA7j",
+      "name": "Claim -informs-> Question",
+      "is_schema": true,
+      "literal_content": {
+        "roles": [
+          "source",
+          "destination"
+        ],
+        "label": "informs",
+        "complement": "is informed by"
+      },
+      "local_reference_content": {
+        "relation_type": "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+        "source": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+        "destination": "node_fX2kQ9wLr7TzN0aVbY3cD"
+      },
+      "created": "2026-04-13T17:06:40.000Z",
+      "last_modified": "2026-04-13T17:06:40.000Z",
+      "author_id": 42
+    }
+  ],
+  "nodeInstances": [
+    {
+      "source_local_id": "019d7372-cace-7db2-ae9a-112f98f64454",
+      "name": "DiscourseGraph/CLM - Swallows can carry coconuts.md",
+      "schema_represented_by_local_id": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "literal_content": {
+        "core_title": "Swallows can carry coconuts",
+        "source_data": {
+          "source": "a user key that is not a relation",
+          "supports": "also a user key",
+          "relation_Ce9ZrK4tHg2VyNb7QhU1d": [
+            "[[QUE - What is the airspeed of an unladen swallow]]"
+          ]
+        },
+        "label": "CLM - Swallows can carry coconuts"
+      },
+      "created": "2026-12-25T09:13:20.003Z",
+      "last_modified": "2026-12-25T09:13:23.007Z",
+      "author_id": 42,
+      "contents_inline": [
+        {
+          "source_local_id": "019d7372-cace-7db2-ae9a-112f98f64454",
+          "text": "---\nnodeTypeId: node_Hq8-mPz4RtUe1WsXoK6Jv\nnodeInstanceId: 019d7372-cace-7db2-ae9a-112f98f64454\nsource: a user key that is not a relation\nsupports: also a user key\nrelation_Ce9ZrK4tHg2VyNb7QhU1d:\n  - \"[[QUE - What is the airspeed of an unladen swallow]]\"\n---\nIt could grip it by the husk.\n",
+          "scale": "document",
+          "content_type": "text/obsidian+markdown",
+          "variant": "full",
+          "created": "2026-12-25T09:13:20.003Z",
+          "last_modified": "2026-12-25T09:13:23.007Z",
+          "author_local_id": "FixtureVaultABC123",
+          "creator_local_id": "FixtureVaultABC123",
+          "metadata": {
+            "nodeTypeId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+            "nodeInstanceId": "019d7372-cace-7db2-ae9a-112f98f64454",
+            "source": "a user key that is not a relation",
+            "supports": "also a user key",
+            "relation_Ce9ZrK4tHg2VyNb7QhU1d": [
+              "[[QUE - What is the airspeed of an unladen swallow]]"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "source_local_id": "generated-id-4",
+      "name": "DiscourseGraph/EVD - A five ounce bird cannot carry a one pound coconut.md",
+      "schema_represented_by_local_id": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+      "literal_content": {
+        "core_title": "A five ounce bird cannot carry a one pound coconut",
+        "source_data": {},
+        "label": "EVD - A five ounce bird cannot carry a one pound coconut"
+      },
+      "created": "2026-12-25T09:13:20.004Z",
+      "last_modified": "2026-12-25T09:13:24.007Z",
+      "local_reference_content": {
+        "sourceDocument": "019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f"
+      },
+      "author_id": 42,
+      "contents_inline": [
+        {
+          "source_local_id": "generated-id-4",
+          "text": "EVD - A five ounce bird cannot carry a one pound coconut",
+          "scale": "document",
+          "content_type": "text/plain",
+          "variant": "direct",
+          "created": "2026-12-25T09:13:20.004Z",
+          "last_modified": "2026-12-25T09:13:24.007Z",
+          "author_local_id": "FixtureVaultABC123",
+          "embedding_inline": {
+            "vector": [
+              0.25,
+              -0.5,
+              1
+            ],
+            "model": "openai_text_embedding_3_small_1536"
+          },
+          "creator_local_id": "FixtureVaultABC123",
+          "metadata": {
+            "filePath": "DiscourseGraph/EVD - A five ounce bird cannot carry a one pound coconut.md"
+          }
+        },
+        {
+          "source_local_id": "generated-id-4",
+          "text": "---\nnodeTypeId: node_Zc5Lw_0yBnG7dTfAqE2Ri\n---\n",
+          "scale": "document",
+          "content_type": "text/obsidian+markdown",
+          "variant": "full",
+          "created": "2026-12-25T09:13:20.004Z",
+          "last_modified": "2026-12-25T09:13:24.007Z",
+          "author_local_id": "FixtureVaultABC123",
+          "creator_local_id": "FixtureVaultABC123",
+          "metadata": {
+            "nodeTypeId": "node_Zc5Lw_0yBnG7dTfAqE2Ri"
+          }
+        }
+      ]
+    },
+    {
+      "source_local_id": "019d7372-cabd-7711-9949-64e7118e47ba",
+      "name": "DiscourseGraph/QUE - What is the airspeed of an unladen swallow.md",
+      "schema_represented_by_local_id": "node_fX2kQ9wLr7TzN0aVbY3cD",
+      "literal_content": {
+        "core_title": "What is the airspeed of an unladen swallow",
+        "source_data": {
+          "project": "PRJ - Swallow cargo capacity",
+          "template": "[[Question]]",
+          "status": "in progress",
+          "tags": [
+            "avian_biomechanics",
+            "dg/question"
+          ],
+          "cssclasses": [
+            "dg-que",
+            "wide"
+          ],
+          "lead": null,
+          "aliases": [
+            "QUE - airspeed?"
+          ],
+          "keywords": "",
+          "rating": 3
+        },
+        "label": "QUE - What is the airspeed of an unladen swallow"
+      },
+      "created": "2026-12-25T09:13:20.005Z",
+      "last_modified": "2026-12-25T09:13:25.007Z",
+      "author_id": 42,
+      "contents_inline": [
+        {
+          "source_local_id": "019d7372-cabd-7711-9949-64e7118e47ba",
+          "text": "---\nnodeTypeId: node_fX2kQ9wLr7TzN0aVbY3cD\nproject: PRJ - Swallow cargo capacity\ntemplate: \"[[Question]]\"\nstatus: in progress\ntags:\n  - avian_biomechanics\n  - dg/question\ncssclasses: [dg-que, wide]\nlead:\n# kept by hand\naliases:\n  - \"QUE - airspeed?\"\nnodeInstanceId: 019d7372-cabd-7711-9949-64e7118e47ba\nkeywords: \"\"\nrating: 3\n---\n\n# Background\n\nAn African or a European swallow?\n",
+          "scale": "document",
+          "content_type": "text/obsidian+markdown",
+          "variant": "full",
+          "created": "2026-12-25T09:13:20.005Z",
+          "last_modified": "2026-12-25T09:13:25.007Z",
+          "author_local_id": "FixtureVaultABC123",
+          "creator_local_id": "FixtureVaultABC123",
+          "metadata": {
+            "nodeTypeId": "node_fX2kQ9wLr7TzN0aVbY3cD",
+            "project": "PRJ - Swallow cargo capacity",
+            "template": "[[Question]]",
+            "status": "in progress",
+            "tags": [
+              "avian_biomechanics",
+              "dg/question"
+            ],
+            "cssclasses": [
+              "dg-que",
+              "wide"
+            ],
+            "lead": null,
+            "aliases": [
+              "QUE - airspeed?"
+            ],
+            "nodeInstanceId": "019d7372-cabd-7711-9949-64e7118e47ba",
+            "keywords": "",
+            "rating": 3
+          }
+        }
+      ]
+    },
+    {
+      "source_local_id": "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1",
+      "name": "Sources/@python1975Grail.md",
+      "schema_represented_by_local_id": "node_M3vKj8Sx-QhP1uYbN6oCt",
+      "literal_content": {
+        "core_title": "python1975Grail",
+        "source_data": {
+          "citekey": "python1975Grail",
+          "abstract": "A king looks for a grail.\nSwallows are discussed: at length.\n\nTwice.",
+          "authors": [
+            "Chapman, G.",
+            "Cleese, J."
+          ],
+          "year": 1975
+        },
+        "label": "@python1975Grail"
+      },
+      "created": "2026-12-25T09:13:20.011Z",
+      "last_modified": "2026-12-25T09:13:31.007Z",
+      "author_id": 42,
+      "contents_inline": [
+        {
+          "source_local_id": "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1",
+          "text": "---\nnodeTypeId: node_M3vKj8Sx-QhP1uYbN6oCt\nnodeInstanceId: 019d7372-cae0-7c15-8f3e-5b2d9a40c7e1\ncitekey: python1975Grail\nabstract: |-\n  A king looks for a grail.\n  Swallows are discussed: at length.\n\n  Twice.\nauthors: [\"Chapman, G.\", \"Cleese, J.\"]\nyear: 1975\n---\n",
+          "scale": "document",
+          "content_type": "text/obsidian+markdown",
+          "variant": "full",
+          "created": "2026-12-25T09:13:20.011Z",
+          "last_modified": "2026-12-25T09:13:31.007Z",
+          "author_local_id": "FixtureVaultABC123",
+          "creator_local_id": "FixtureVaultABC123",
+          "metadata": {
+            "nodeTypeId": "node_M3vKj8Sx-QhP1uYbN6oCt",
+            "nodeInstanceId": "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1",
+            "citekey": "python1975Grail",
+            "abstract": "A king looks for a grail.\nSwallows are discussed: at length.\n\nTwice.",
+            "authors": [
+              "Chapman, G.",
+              "Cleese, J."
+            ],
+            "year": 1975
+          }
+        }
+      ]
+    },
+    {
+      "source_local_id": "019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f",
+      "name": "import/Other Vault/CLM - Imported claim.md",
+      "schema_represented_by_local_id": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "literal_content": {
+        "core_title": "Imported claim",
+        "source_data": {
+          "importedFromRid": "orn:obsidian.note:a1b2c3d4e5f60718/019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f",
+          "lastModified": 1775759000000,
+          "authorId": 12,
+          "importedAssets": {
+            "3f2a9c1b": "import/Other Vault/attachments/figure.png"
+          },
+          "publishedToGroups": [
+            "7d1e2f3a-4b5c-4d6e-8f70-112233445566"
+          ]
+        },
+        "label": "CLM - Imported claim"
+      },
+      "created": "2026-12-25T09:13:20.012Z",
+      "last_modified": "2026-12-25T09:13:32.007Z",
+      "author_id": 42,
+      "contents_inline": [
+        {
+          "source_local_id": "019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f",
+          "text": "CLM - Imported claim",
+          "scale": "document",
+          "content_type": "text/plain",
+          "variant": "direct",
+          "created": "2026-12-25T09:13:20.012Z",
+          "last_modified": "2026-12-25T09:13:32.007Z",
+          "author_local_id": "FixtureVaultABC123",
+          "creator_local_id": "FixtureVaultABC123",
+          "metadata": {
+            "filePath": "import/Other Vault/CLM - Imported claim.md"
+          }
+        },
+        {
+          "source_local_id": "019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f",
+          "text": "---\nnodeTypeId: node_Hq8-mPz4RtUe1WsXoK6Jv\nnodeInstanceId: 019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f\nimportedFromRid: orn:obsidian.note:a1b2c3d4e5f60718/019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f\nlastModified: 1775759000000\nauthorId: 12\nimportedAssets:\n  3f2a9c1b: import/Other Vault/attachments/figure.png\npublishedToGroups:\n  - 7d1e2f3a-4b5c-4d6e-8f70-112233445566\n---\nImported body.\n",
+          "scale": "document",
+          "content_type": "text/obsidian+markdown",
+          "variant": "full",
+          "created": "2026-12-25T09:13:20.012Z",
+          "last_modified": "2026-12-25T09:13:32.007Z",
+          "author_local_id": "FixtureVaultABC123",
+          "creator_local_id": "FixtureVaultABC123",
+          "metadata": {
+            "nodeTypeId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+            "nodeInstanceId": "019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f",
+            "importedFromRid": "orn:obsidian.note:a1b2c3d4e5f60718/019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f",
+            "lastModified": 1775759000000,
+            "authorId": 12,
+            "importedAssets": {
+              "3f2a9c1b": "import/Other Vault/attachments/figure.png"
+            },
+            "publishedToGroups": [
+              "7d1e2f3a-4b5c-4d6e-8f70-112233445566"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "relationInstances": [
+    {
+      "name": "[[CLM - Swallows can carry coconuts]] -informs-> [[QUE - What is the airspeed of an unladen swallow]]",
+      "source_local_id": "019d7372-cae5-7f83-a4dd-9394fac7757a",
+      "schema_represented_by_local_id": "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+      "local_reference_content": {
+        "source": "019d7372-cace-7db2-ae9a-112f98f64454",
+        "destination": "019d7372-cabd-7711-9949-64e7118e47ba"
+      },
+      "created": "2026-04-09T18:13:16.133Z",
+      "last_modified": "2026-04-09T18:13:16.133Z",
+      "author_id": 42
+    },
+    {
+      "name": "[[@python1975Grail]] -supports-> [[CLM - Swallows can carry coconuts]]",
+      "source_local_id": "019d7373-0a10-7c22-b1aa-2f4e6d8c0b13",
+      "schema_represented_by_local_id": "relation_Av7QpX2mKe9TzLw4NcR0b",
+      "local_reference_content": {
+        "source": "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1",
+        "destination": "019d7372-cace-7db2-ae9a-112f98f64454"
+      },
+      "created": "2026-04-09T18:13:20.000Z",
+      "last_modified": "2026-04-09T18:13:20.000Z",
+      "author_id": 42
+    },
+    null,
+    null,
+    {
+      "name": "[[CLM - Swallows can carry coconuts]] -consistent with-> [[@python1975Grail]]",
+      "source_local_id": "019d7381-3b4c-7d5e-9f60-2c3d4e5f6071",
+      "schema_represented_by_local_id": "rel_Df1XsL5uIh3WzOc8RiV2e",
+      "local_reference_content": {
+        "source": "019d7372-cace-7db2-ae9a-112f98f64454",
+        "destination": "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1"
+      },
+      "created": "2026-04-09T18:56:40.000Z",
+      "last_modified": "2026-04-09T18:56:40.000Z",
+      "author_id": 42
+    }
+  ],
+  "orderedIds": [
+    "node_fX2kQ9wLr7TzN0aVbY3cD",
+    "node_Hq8-mPz4RtUe1WsXoK6Jv",
+    "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+    "node_M3vKj8Sx-QhP1uYbN6oCt",
+    "node_Tg4Rb2Ne_9WxLd7ZkF0Hs",
+    "relation_Av7QpX2mKe9TzLw4NcR0b",
+    "relation_Bd3WnY8sJf1UxMv6PgT5c",
+    "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+    "rel_Df1XsL5uIh3WzOc8RiV2e",
+    "rel3_Eg2YtM6vJi4XaPd9SjW3f",
+    "rel3_Fh3ZuN7wKj5YbQe0TkX4g",
+    "rel3_Gi4AvO8xLk6ZcRf1UlY5h",
+    "rel3_Hj5BwP9yMl7AdSg2VmZ6i",
+    "rel3_Ik6CxQ0zNm8BeTh3WnA7j",
+    "019d7372-cace-7db2-ae9a-112f98f64454",
+    "019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f",
+    "generated-id-4",
+    "019d7372-cabd-7711-9949-64e7118e47ba",
+    "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1",
+    "019d7372-cae5-7f83-a4dd-9394fac7757a",
+    "019d7373-0a10-7c22-b1aa-2f4e6d8c0b13",
+    "019d7381-3b4c-7d5e-9f60-2c3d4e5f6071"
+  ],
+  "missing": [],
+  "sourceSlotByNodeId": {
+    "019d7372-cace-7db2-ae9a-112f98f64454": "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1"
+  }
+}
