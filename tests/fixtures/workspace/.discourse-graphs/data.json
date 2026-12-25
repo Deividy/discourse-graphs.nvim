@@ -1,0 +1,140 @@
+{
+  "nodeTypes": [
+    {
+      "id": "node_fX2kQ9wLr7TzN0aVbY3cD",
+      "name": "Question",
+      "format": "QUE - {content}",
+      "color": "#F2C123",
+      "created": 1775758395954,
+      "modified": 1777371323875,
+      "description": "The unknown we wish to make known",
+      "template": "Question",
+      "tag": "que-candidate",
+      "keyImage": true
+    },
+    {
+      "id": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "name": "Claim",
+      "format": "CLM - {content}",
+      "color": "#7DA13E",
+      "tag": "clm-candidate",
+      "created": 1775758395954,
+      "modified": 1775758395954,
+      "template": "Claim"
+    },
+    {
+      "id": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+      "name": "Evidence",
+      "format": "EVD - {content}",
+      "color": "#DB134A",
+      "tag": "evd-candidate",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "node_M3vKj8Sx-QhP1uYbN6oCt",
+      "name": "Source",
+      "format": "@{content}",
+      "color": "#9E9E9E",
+      "tag": "src-candidate",
+      "created": 1775758395954,
+      "modified": 1775758395954,
+      "folderPath": "Sources"
+    },
+    {
+      "id": "node_Tg4Rb2Ne_9WxLd7ZkF0Hs",
+      "name": "Issue",
+      "format": "ISS - {content}",
+      "color": "#808080",
+      "created": 1776000000000,
+      "modified": 1776000000000,
+      "template": "",
+      "tag": ""
+    }
+  ],
+  "relationTypes": [
+    {
+      "id": "relation_Av7QpX2mKe9TzLw4NcR0b",
+      "label": "supports",
+      "complement": "is supported by",
+      "color": "green",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "relation_Bd3WnY8sJf1UxMv6PgT5c",
+      "label": "opposes",
+      "complement": "is opposed by",
+      "color": "red",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+      "label": "informs",
+      "complement": "is informed by",
+      "color": "grey",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "rel_Df1XsL5uIh3WzOc8RiV2e",
+      "label": "consistent with",
+      "complement": "consistent with",
+      "color": "light-blue",
+      "created": 1776100000000,
+      "modified": 1776100000000
+    }
+  ],
+  "discourseRelations": [
+    {
+      "id": "rel3_Eg2YtM6vJi4XaPd9SjW3f",
+      "sourceId": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+      "destinationId": "node_fX2kQ9wLr7TzN0aVbY3cD",
+      "relationshipTypeId": "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "rel3_Fh3ZuN7wKj5YbQe0TkX4g",
+      "sourceId": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+      "destinationId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "relationshipTypeId": "relation_Av7QpX2mKe9TzLw4NcR0b",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "rel3_Gi4AvO8xLk6ZcRf1UlY5h",
+      "sourceId": "node_Zc5Lw_0yBnG7dTfAqE2Ri",
+      "destinationId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "relationshipTypeId": "relation_Bd3WnY8sJf1UxMv6PgT5c",
+      "created": 1775758395954,
+      "modified": 1775758395954
+    },
+    {
+      "id": "rel3_Hj5BwP9yMl7AdSg2VmZ6i",
+      "sourceId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "destinationId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "relationshipTypeId": "rel_Df1XsL5uIh3WzOc8RiV2e",
+      "created": 1776100000000,
+      "modified": 1776100000000
+    },
+    {
+      "id": "rel3_Ik6CxQ0zNm8BeTh3WnA7j",
+      "sourceId": "node_Hq8-mPz4RtUe1WsXoK6Jv",
+      "destinationId": "node_fX2kQ9wLr7TzN0aVbY3cD",
+      "relationshipTypeId": "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+      "created": 1776100000000,
+      "modified": 1776100000000
+    }
+  ],
+  "nodesFolderPath": "DiscourseGraph",
+  "canvasFolderPath": "Discourse Canvas",
+  "spacePassword": "00000000-0000-4000-8000-000000000000",
+  "futureSetting": {
+    "nested": [],
+    "note": "é \"   \t tab",
+    "ratio": 0.25,
+    "nothing": null
+  }
+}

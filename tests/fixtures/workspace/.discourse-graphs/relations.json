@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "lastModified": 1782377302638,
+  "relations": {
+    "019d7372-cae5-7f83-a4dd-9394fac7757a": {
+      "id": "019d7372-cae5-7f83-a4dd-9394fac7757a",
+      "type": "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+      "source": "019d7372-cace-7db2-ae9a-112f98f64454",
+      "destination": "019d7372-cabd-7711-9949-64e7118e47ba",
+      "created": 1775758396133
+    },
+    "019d7373-0a10-7c22-b1aa-2f4e6d8c0b13": {
+      "id": "019d7373-0a10-7c22-b1aa-2f4e6d8c0b13",
+      "type": "relation_Av7QpX2mKe9TzLw4NcR0b",
+      "source": "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1",
+      "destination": "019d7372-cace-7db2-ae9a-112f98f64454",
+      "created": 1775758400000,
+      "author": "9f8e7d6c5b4a3921"
+    },
+    "019d7373-0b20-7d33-a2bb-3a5f7e9d1c24": {
+      "id": "019d7373-0b20-7d33-a2bb-3a5f7e9d1c24",
+      "type": "relation_Bd3WnY8sJf1UxMv6PgT5c",
+      "source": "019d7372-ffff-7000-8000-000000000001",
+      "destination": "019d7372-cace-7db2-ae9a-112f98f64454",
+      "created": 1775758500000
+    },
+    "019d7380-2a3b-7c4d-8e5f-1b2c3d4e5f60": {
+      "id": "019d7380-2a3b-7c4d-8e5f-1b2c3d4e5f60",
+      "type": "relation_Av7QpX2mKe9TzLw4NcR0b",
+      "source": "orn:obsidian.note:a1b2c3d4e5f60718/019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f",
+      "destination": "019d7372-cace-7db2-ae9a-112f98f64454",
+      "created": 1775760000000,
+      "authorId": 12,
+      "importedFromRid": "orn:obsidian.relation:a1b2c3d4e5f60718/019d7380-2a3b-7c4d-8e5f-1b2c3d4e5f60",
+      "tentative": false
+    },
+    "019d7381-3b4c-7d5e-9f60-2c3d4e5f6071": {
+      "id": "019d7381-3b4c-7d5e-9f60-2c3d4e5f6071",
+      "type": "rel_Df1XsL5uIh3WzOc8RiV2e",
+      "source": "019d7372-cace-7db2-ae9a-112f98f64454",
+      "destination": "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1",
+      "created": 1775761000000,
+      "publishedToGroupId": []
+    }
+  }
+}

@@ -1,0 +1,26 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# Dependencies
+deps/
+
+# Local env files
+.env
+.env.*
+
+# Testing
+coverage
+
+# Debug
+*.log
+
+# Misc
+.DS_Store
+*.pem
+
+# Local development files
+local/*
+.worktrees/*
+
+# Local Agent Files
+.claude/*
+.codex/*
