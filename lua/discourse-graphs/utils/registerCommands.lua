@@ -708,6 +708,11 @@ M.COMMANDS = {
     name = "Open graph view",
     callback = callWithPlugin("components.graphView", "open"),
   },
+  {
+    id = "export-json-ld",
+    name = "Export JSON-LD (Experimental)",
+    callback = callWithPlugin("utils.jsonld", "exportJsonLd"),
+  },
 }
 
 ---@param id string

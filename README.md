@@ -110,6 +110,7 @@ No need to memorize anything: type `:DG ` and press `<Tab>`.
 | `:DG open-discourse-graph-settings` | Change types, colors, relations and folders |
 | `:DG export-dg-schema` | Save your types and relations to a file |
 | `:DG import-dg-schema` | Load them from a file |
+| `:DG export-json-ld` | Export all nodes and relations, to open them in other tools |
 | `:DG show-help-menu` | Docs, community, feedback and settings |
 | `:DG send-feedback` | Send feedback, needs a backend |
 

@@ -39,6 +39,7 @@ local COMMAND_IDS = {
   "add-discourse-relation-to-canvas",
   "open-canvas-visual-view",
   "open-graph-view",
+  "export-json-ld",
 }
 
 local runCommand = function(commandOptions)

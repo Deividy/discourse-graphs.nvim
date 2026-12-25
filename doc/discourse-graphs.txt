@@ -165,6 +165,7 @@ These act on the text, link, code or canvas at the cursor, or open a view:
   add-discourse-relation-to-canvas   Add discourse relation to canvas
   open-canvas-visual-view            Open canvas visual view
   open-graph-view                    Open graph view
+  export-json-ld                     Export JSON-LD (Experimental)
 
 A command that does not apply to the current buffer does nothing or says why
 in a notice.
@@ -215,6 +216,10 @@ all types.
 `:DG open-graph-view` opens every node and relation as a graph in the
 browser. The page is a local file that loads nothing from the network. Run
 the command again after a change.
+
+`:DG export-json-ld` writes every node, with its text, and every relation to a
+JSON-LD file in the vocabulary of https://discoursegraphs.com/schema/dg_base.
+Links between nodes point to the nodes in the file.
 
 ==============================================================================
 4. MAPPINGS                                        *discourse-graphs-mappings*
