@@ -11,7 +11,7 @@
 
 - Write one paragraph per line, without hard wrapping.
 - Write it for someone who has never heard of the plugin, the way you would explain it to a colleague. Show the thing, then how to do it.
-- Keep it short. The full lists of commands, keys, options, and limits are in the help file only.
+- Keep it short and informal. List every command, one line each, grouped by what people do. The keys of each screen, options, and limits are in the help file only.
 - Screenshots are in `assets/images/`. Take a new one when the screen it shows changes. Use a sample project, never a real one.
 
 ## doc/discourse-graphs.txt
