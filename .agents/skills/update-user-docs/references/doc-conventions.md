@@ -10,8 +10,9 @@
 ## README.md
 
 - Write one paragraph per line, without hard wrapping.
-- Use a table for commands, options, and keys. Keep the order of `COMMANDS` in `lua/discourse-graphs/utils/registerCommands.lua`.
-- Put a new command under "Commands" when the Obsidian plugin has it, and under "Neovim-only entry points" otherwise.
+- Write it for someone who has never heard of the plugin, the way you would explain it to a colleague. Show the thing, then how to do it.
+- Keep it short. The full lists of commands, keys, options, and limits are in the help file only.
+- Screenshots are in `assets/images/`. Take a new one when the screen it shows changes. Use a sample project, never a real one.
 
 ## doc/discourse-graphs.txt
 

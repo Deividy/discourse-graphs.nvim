@@ -17,6 +17,7 @@ CONTENTS                        *discourse-graphs* *discourse-graphs-contents*
   10. Lua API ......................................... |discourse-graphs-api|
   11. Health ....................................... |discourse-graphs-health|
   12. Code references ................................ |discourse-graphs-code|
+  13. Files and known limits ........................ |discourse-graphs-files|
 
 ==============================================================================
 1. REQUIREMENTS                                *discourse-graphs-requirements*
@@ -128,7 +129,7 @@ nextApiRoot                              *discourse-graphs-config-nextApiRoot*
                                            view
   create-discourse-graph-canvas            Create new Discourse Graph canvas
   sync-discourse-nodes-to-supabase         Sync discourse nodes to Supabase
-  create-base-for-node-type          Create Base view for node type
+  create-base-for-node-type                Create Base view for node type
   publish-discourse-node                   Publish current node to lab space
 
   Id                                 What it does ~
@@ -387,5 +388,25 @@ the node of the code at the cursor.
 A reference is found again by its text, so it follows the code when it
 moves. It is marked "(changed)" when the code was edited or the file is
 gone. With sync mode on, the code is uploaded with the node.
+
+==============================================================================
+13. FILES AND KNOWN LIMITS                            *discourse-graphs-files*
+
+  .discourse-graphs/data.json        Settings of the project
+  .discourse-graphs/local.json       Your own settings, ignored by git
+  .discourse-graphs/relations.json   Relations between nodes
+  {node name}.md                     A node
+
+- `relations.json` is read, changed and written whole each time.
+- Changing a note's frontmatter rewrites the frontmatter block, without its
+  comments.
+- A note that is open in a modified buffer is changed in the buffer.
+- The canvas is shown as text. The width of text is estimated, so the size of
+  a new node can differ.
+- A link added to a canvas has no fetched title or image, and images cannot
+  be dropped on a canvas.
+- Renaming a code file does not update the nodes that reference it: they say
+  "(changed)" until the path in `codeReferences` is corrected.
+- On Linux the creation time of an imported file cannot be set.
 
  vim:tw=78:ts=8:et:ft=help:norl:
