@@ -128,6 +128,7 @@ nextApiRoot                              *discourse-graphs-config-nextApiRoot*
                                            view
   create-discourse-graph-canvas            Create new Discourse Graph canvas
   sync-discourse-nodes-to-supabase         Sync discourse nodes to Supabase
+  create-base-for-node-type          Create Base view for node type
   publish-discourse-node                   Publish current node to lab space
 
   Id                                 What it does ~
@@ -147,6 +148,7 @@ nextApiRoot                              *discourse-graphs-config-nextApiRoot*
   add-discourse-node-to-canvas       Add discourse node to canvas
   add-discourse-relation-to-canvas   Add discourse relation to canvas
   open-canvas-visual-view            Open canvas visual view
+  open-graph-view                    Open graph view
 
 A command that does not apply to the current buffer does nothing or says why
 in a notice.
@@ -172,6 +174,32 @@ Markdown and `:ViewAsCanvas` goes back.
   e             Switch to Markdown
   R             Refresh
 
+NODE FORM                                         *discourse-graphs-node-form*
+
+  Key           Action ~
+  <CR>          Create the node, or use the existing node that is chosen
+  <Tab> <S-Tab> Next and previous type
+  <Down> <Up>   Choose one of the existing nodes that match
+  <C-l>         Next relation to the current node, when there is one
+  <Esc>         Back to writing, or cancel
+
+BASE VIEW AND GRAPH VIEW                             *discourse-graphs-views*
+
+`:DG create-base-for-node-type` opens a table of the nodes of a type, or of
+all types.
+
+  Key           Action ~
+  <CR>          Open the node
+  s S           Sort by the next column, reverse the order
+  f             Choose the node type
+  g             Open the graph view
+  R             Refresh
+  q             Close
+
+`:DG open-graph-view` opens every node and relation as a graph in the
+browser. The page is a local file that loads nothing from the network. Run
+the command again after a change.
+
 ==============================================================================
 4. MAPPINGS                                        *discourse-graphs-mappings*
 
@@ -185,10 +213,13 @@ Markdown and `:ViewAsCanvas` goes back.
 
 No key is mapped globally. Example: >lua
 
-  vim.keymap.set("n", "<Leader>dn", "<Plug>(dg-open-node-search)")
-  vim.keymap.set({ "n", "x" }, "<Leader>dc",
+  vim.keymap.set({ "n", "x" }, "<Leader>nn",
     "<Plug>(dg-create-discourse-node)")
-  vim.keymap.set("n", "<Leader>dd", "<Plug>(dg-toggle-discourse-context)")
+  vim.keymap.set("n", "<Leader>ns", "<Plug>(dg-open-node-search)")
+  vim.keymap.set("n", "<Leader>nc", "<Plug>(dg-toggle-discourse-context)")
+  vim.keymap.set("n", "<Leader>nr", "<Plug>(dg-add-relation)")
+  vim.keymap.set("n", "<Leader>nb", "<Plug>(dg-create-base-for-node-type)")
+  vim.keymap.set("n", "<Leader>ng", "<Plug>(dg-open-graph-view)")
 <
 In Markdown buffers the node tag hotkey (setting "Node tag
 hotkey", `\` by default) and the node search trigger (setting "Node search

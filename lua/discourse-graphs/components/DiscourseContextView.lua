@@ -36,6 +36,7 @@ local PUBLISH_LABEL = "Publish"
 local SPLIT_COMMANDS = { left = "topleft vsplit", right = "botright vsplit" }
 
 M.KEYMAPS = {
+  createBase = "b",
   refresh = "r",
   publish = "p",
   close = "q",
@@ -133,6 +134,11 @@ local addHeader = function(content, state, frontmatter)
   else
     addLine(content, name)
   end
+  addLine(
+    content,
+    string.format("[Create Base view for %s nodes]", name),
+    { kind = "createBase" }
+  )
 
   if isImported then
     local label = state.isRefreshing and REFRESHING_LABEL or REFRESH_LABEL
@@ -375,6 +381,11 @@ local handleRefresh = function()
 end
 
 local HEADER_ACTIONS = {
+  createBase = function()
+    lazyRequire
+      .need("utils.baseForNodeType")
+      .createBaseForNodeType(view.plugin, view.nodeType)
+  end,
   refresh = handleRefresh,
   publish = function()
     lazyRequire
@@ -482,7 +493,7 @@ local setKeymaps = function(bufnr)
     end
     RelationshipSection.runAction("open", getSectionContext())
   end)
-  for _, kind in ipairs({ "refresh", "publish" }) do
+  for _, kind in ipairs({ "createBase", "refresh", "publish" }) do
     map(M.KEYMAPS[kind], kind, function()
       runHeaderAction(kind)
     end)

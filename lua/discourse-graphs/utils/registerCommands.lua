@@ -38,6 +38,7 @@ local CONVERT_INTO_ID = "convert-into"
 ---@field initialFile? TFile
 ---@field currentFile? TFile
 ---@field disableExistingNodeSearch? boolean
+---@field codeContext? CodeContext
 
 ---@class DiscourseGraphsCommand
 ---@field id string
@@ -514,6 +515,13 @@ local addRelation = function(plugin, editor)
   })
 end
 
+local createBaseForNodeType = function(plugin)
+  local baseForNodeType = lazyRequire.need("utils.baseForNodeType")
+  baseForNodeType.selectNodeType(plugin, function(nodeType)
+    baseForNodeType.createBaseForNodeType(plugin, nodeType)
+  end)
+end
+
 ---@type DiscourseGraphsCommand[]
 M.COMMANDS = {
   {
@@ -609,6 +617,11 @@ M.COMMANDS = {
     callback = syncDiscourseNodesToSupabase,
   },
   {
+    id = "create-base-for-node-type",
+    name = "Create Base view for node type",
+    callback = createBaseForNodeType,
+  },
+  {
     id = "publish-discourse-node",
     name = "Publish current node to lab space",
     callback = publishDiscourseNode,
@@ -689,6 +702,11 @@ M.COMMANDS = {
     id = "open-canvas-visual-view",
     name = "Open canvas visual view",
     callback = callWithEditor("components.canvas.TldrawView", "openVisualView"),
+  },
+  {
+    id = "open-graph-view",
+    name = "Open graph view",
+    callback = callWithPlugin("components.graphView", "open"),
   },
 }
 

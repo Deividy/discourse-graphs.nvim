@@ -620,6 +620,32 @@ local addField = function(rows, context, editing, fieldConfig)
   end
 end
 
+local addBaseView = function(rows, context, nodeType)
+  if not findById(context.plugin.settings.nodeTypes, nodeType.id) then
+    return
+  end
+  local data = {
+    activate = function()
+      lazyRequire
+        .need("utils.baseForNodeType")
+        .createBaseForNodeType(context.plugin, nodeType)
+    end,
+  }
+  table.insert(rows, {
+    text = scratchView.formatField({
+      label = "Base view",
+      value = "<Create new Base view>",
+      indent = 6,
+    }),
+    data = data,
+  })
+  scratchView.addText(
+    rows,
+    "Create a new Base view filtered to this node type",
+    { indent = 10, highlight = scratchView.HIGHLIGHTS.muted, data = data }
+  )
+end
+
 local addEditForm = function(rows, context, editing)
   local nodeType = editing.nodeType
   table.insert(rows, {
@@ -632,6 +658,7 @@ local addEditForm = function(rows, context, editing)
   for _, fieldConfig in ipairs(M.FIELD_CONFIG_ARRAY) do
     addField(rows, context, editing, fieldConfig)
   end
+  addBaseView(rows, context, nodeType)
   table.insert(rows, { text = "" })
 end
 

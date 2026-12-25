@@ -26,6 +26,7 @@ local OBSIDIAN_COMMANDS = {
   { "switch-to-tldraw-preview", "Switch to Discourse Graph canvas view" },
   { "create-discourse-graph-canvas", "Create new Discourse Graph canvas" },
   { "sync-discourse-nodes-to-supabase", "Sync discourse nodes to Supabase" },
+  { "create-base-for-node-type", "Create Base view for node type" },
   { "publish-discourse-node", "Publish current node to lab space" },
 }
 
@@ -67,7 +68,7 @@ local run = function(command)
   end)
 end
 
-T["commands: the seventeen Obsidian commands keep id and name"] = function()
+T["commands: the Obsidian commands keep id and name"] = function()
   for index, wanted in ipairs(OBSIDIAN_COMMANDS) do
     local command = registerCommands.COMMANDS[index]
     eq({ command.id, command.name }, wanted)
@@ -95,6 +96,13 @@ end
 
 T["commands: each one runs on the real modules without waiting"] = function()
   local workspacePath = helpers.makeWorkspace()
+  local openUrl = vim.ui.open
+  MiniTest.finally(function()
+    vim.ui.open = openUrl
+  end)
+  vim.ui.open = function()
+    return {}, nil
+  end
   for _, command in ipairs(registerCommands.COMMANDS) do
     vim.cmd("silent! tabonly | silent! only")
     helpers.editFile(workspacePath .. PLAIN_NOTE)
@@ -491,7 +499,7 @@ T["commands: a refused title keeps the form open"] = function()
     vim.cmd("DG create-discourse-node")
     nodeForm.write("get/set race")
     nodeForm.selectType("Claim")
-    nodeForm.press("<S-Tab><CR>")
+    nodeForm.press("<CR>")
   end)
   eq(#notices, 1)
   eq(notices[1]:find("invalid character: /", 1, true) ~= nil, true)

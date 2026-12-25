@@ -80,6 +80,25 @@ A reference is found again by its text, so it follows the code when lines are ad
 
 A node's content includes the code. With sync mode on, it is uploaded with the node, and publishing the node shares the code with the group.
 
+## Node form
+
+`:DG create-discourse-node` opens a form. Write the content, choose the type and press `<CR>`.
+
+| Key | Action |
+|---|---|
+| `<CR>` | Create the node, or use the existing node that is chosen |
+| `<Tab>`, `<S-Tab>` | Next and previous type |
+| `<Down>`, `<Up>` | Choose one of the existing nodes that match |
+| `<C-l>` | Next relation to the current node, when there is one |
+| `<Esc>` | Back to writing, or cancel |
+
+## See all nodes
+
+- `:DG create-base-for-node-type` opens a table of the nodes of a type, or of all: name, type, number of relations, date and code. `<CR>` opens the node, `s` sorts by the next column, `S` reverses, `f` changes the type, `g` opens the graph.
+- `:DG open-graph-view` opens every node and relation as a graph in the browser. Click a node to read it, search, and hide types. The page is a local file that loads nothing from the network. Run the command again after a change.
+- `:DG open-node-search` finds a node by its title.
+- `:DG create-discourse-graph-canvas` creates a canvas, where you place nodes yourself.
+
 ## Configuration
 
 There is nothing to configure. Options are read from `vim.g.discourse_graphs` and then from `setup()`. Calling `setup()` is optional. Unknown options are refused. The defaults:
@@ -133,6 +152,7 @@ Everything else (node types, relation types, folders, hotkeys, sync mode) is a s
 | `switch-to-tldraw-preview` | Switch to Discourse Graph canvas view |
 | `create-discourse-graph-canvas` | Create new Discourse Graph canvas |
 | `sync-discourse-nodes-to-supabase` | Sync discourse nodes to Supabase |
+| `create-base-for-node-type` | Create Base view for node type: a table of the nodes of a type, or of all |
 | `publish-discourse-node` | Publish current node to lab space |
 | `convert-into` | Convert into |
 | `turn-into-discourse-node` | Turn into discourse node |
@@ -147,6 +167,7 @@ Everything else (node types, relation types, folders, hotkeys, sync mode) is a s
 | `add-discourse-node-to-canvas` | Add discourse node to canvas |
 | `add-discourse-relation-to-canvas` | Add discourse relation to canvas |
 | `open-canvas-visual-view` | Open canvas visual view |
+| `open-graph-view` | Open graph view: every node and relation, in the browser |
 
 In Markdown buffers the node tag hotkey (setting "Node tag hotkey", `\` by default) and the node search trigger (setting "Node search trigger", `@` by default) work in insert mode, at the start of a line or after a space. Inside code or a word the key is typed, and leaving the tag menu without a choice types it too.
 
@@ -166,10 +187,13 @@ vim.o.statusline = "%f %m%="
 No key is mapped globally. Every command has a `<Plug>` mapping in normal and visual mode, named `<Plug>(dg-<id>)`, and `<Plug>(DiscourseGraphs)` opens the command menu:
 
 ```lua
-vim.keymap.set("n", "<Leader>dn", "<Plug>(dg-open-node-search)")
-vim.keymap.set({ "n", "x" }, "<Leader>dc", "<Plug>(dg-create-discourse-node)")
-vim.keymap.set("n", "<Leader>dd", "<Plug>(dg-toggle-discourse-context)")
-vim.keymap.set("n", "<Leader>dg", "<Plug>(DiscourseGraphs)")
+vim.keymap.set({ "n", "x" }, "<Leader>nn", "<Plug>(dg-create-discourse-node)")
+vim.keymap.set("n", "<Leader>ns", "<Plug>(dg-open-node-search)")
+vim.keymap.set("n", "<Leader>nc", "<Plug>(dg-toggle-discourse-context)")
+vim.keymap.set("n", "<Leader>nr", "<Plug>(dg-add-relation)")
+vim.keymap.set("n", "<Leader>nb", "<Plug>(dg-create-base-for-node-type)")
+vim.keymap.set("n", "<Leader>ng", "<Plug>(dg-open-graph-view)")
+vim.keymap.set("n", "<Leader>nm", "<Plug>(DiscourseGraphs)")
 ```
 
 The views the plugin opens define their own buffer-local mappings; `:map <buffer>` lists them.

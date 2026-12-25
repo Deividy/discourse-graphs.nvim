@@ -23,6 +23,7 @@ local COMMAND_IDS = {
   "switch-to-tldraw-preview",
   "create-discourse-graph-canvas",
   "sync-discourse-nodes-to-supabase",
+  "create-base-for-node-type",
   "publish-discourse-node",
   "convert-into",
   "turn-into-discourse-node",
@@ -37,6 +38,7 @@ local COMMAND_IDS = {
   "add-discourse-node-to-canvas",
   "add-discourse-relation-to-canvas",
   "open-canvas-visual-view",
+  "open-graph-view",
 }
 
 local runCommand = function(commandOptions)

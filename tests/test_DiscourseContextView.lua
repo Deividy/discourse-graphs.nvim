@@ -53,6 +53,7 @@ local CLAIM_LINES = {
   "Discourse context",
   "",
   "● Claim",
+  "[Create Base view for Claim nodes]",
   "",
   "Relationships",
   "",
@@ -150,22 +151,23 @@ T["context view: an imported node shows view only and its dates"] = function()
   vim.uv.fs_utime(importedPath, 1785079800, 1785079800)
   openView(workspacePath, IMPORTED_PATH)
   local lines = readView()
-  eq(vim.list_slice(lines, 1, 5), {
+  eq(vim.list_slice(lines, 1, 6), {
     "Discourse context",
     "",
     "● Claim",
+    "[Create Base view for Claim nodes]",
     "[🔄 Refresh]",
     "View only  Imported from Workspace a1b2c3d4.... By Ada. Direct edits will be overwritten when refreshed.",
   })
-  eq(lines[6]:match("^Created in source: %a+ %d+, %d+$") ~= nil, true)
+  eq(lines[7]:match("^Created in source: %a+ %d+, %d+$") ~= nil, true)
   eq(
-    lines[7],
+    lines[8],
     "Last modified in source: "
       .. os.date("%b ", 1775759000)
       .. tonumber(os.date("%d", 1775759000))
       .. ", 2026"
   )
-  eq(vim.list_slice(lines, 8), {
+  eq(vim.list_slice(lines, 9), {
     "",
     "Relationships",
     "",
@@ -206,8 +208,9 @@ T["context view: it follows the current file"] = function()
   local workspacePath = helpers.makeWorkspace()
   openView(workspacePath, CLAIM_PATH)
   helpers.editFile(workspacePath .. QUESTION_PATH)
-  eq(vim.list_slice(readView(), 3, 9), {
+  eq(vim.list_slice(readView(), 3, 10), {
     "● Question",
+    "[Create Base view for Question nodes]",
     "",
     "Relationships",
     "",
@@ -241,7 +244,7 @@ T["context view: enter on a row opens the node in the file window"] = function()
   local workspacePath = helpers.makeWorkspace()
   local fileWindow = vim.api.nvim_get_current_win()
   openView(workspacePath, CLAIM_PATH)
-  pressOnLine(11, "<CR>")
+  pressOnLine(12, "<CR>")
   eq(vim.api.nvim_get_current_win(), fileWindow)
   eq(vim.fs.basename(vim.api.nvim_buf_get_name(0)), "@python1975Grail.md")
   eq(readView()[3], "● Source")
@@ -251,13 +254,13 @@ T["context view: x on a row deletes the relationship"] = function()
   local workspacePath = helpers.makeWorkspace()
   openView(workspacePath, CLAIM_PATH)
   local notices = helpers.captureNotices(function()
-    pressOnLine(9, "x")
+    pressOnLine(10, "x")
   end)
   eq(notices, {
     "Successfully removed informs with QUE - What is the airspeed of an unladen swallow",
   })
   eq(readRelations(workspacePath)[INFORMS_RELATION_ID], nil)
-  eq(vim.list_slice(readView(), 7, 9), {
+  eq(vim.list_slice(readView(), 8, 10), {
     "Current Relationships",
     "← is supported by",
     "    @python1975Grail  ×",
@@ -269,8 +272,8 @@ T["context view: x does nothing on a tentative row or a heading"] = function()
   local before =
     helpers.readFile(workspacePath .. "/.discourse-graphs/relations.json")
   openView(workspacePath, CLAIM_PATH)
-  pressOnLine(17, "x")
-  pressOnLine(8, "x")
+  pressOnLine(18, "x")
+  pressOnLine(9, "x")
   pressOnLine(1, "a")
   eq(
     helpers.readFile(workspacePath .. "/.discourse-graphs/relations.json"),
@@ -281,9 +284,9 @@ end
 T["context view: a on a tentative row accepts the relationship"] = function()
   local workspacePath = helpers.makeWorkspace()
   openView(workspacePath, CLAIM_PATH)
-  pressOnLine(17, "a")
+  pressOnLine(18, "a")
   eq(readRelations(workspacePath)[TENTATIVE_RELATION_ID].tentative, true)
-  eq(vim.list_slice(readView(), 10, 16), {
+  eq(vim.list_slice(readView(), 11, 17), {
     "← is supported by",
     "    @python1975Grail  ×",
     "    CLM - Imported claim  (Relation by Ada, imported from space Workspace a1b2c3d4...)  ×",
@@ -298,12 +301,12 @@ T["context view: t hides and shows the tentative relations"] = function()
   local workspacePath = helpers.makeWorkspace()
   openView(workspacePath, CLAIM_PATH)
   pressOnLine(1, "t")
-  eq(vim.list_slice(readView(), 15), {
+  eq(vim.list_slice(readView(), 16), {
     "Show (1) tentative relation",
     "",
     "[Add a new relation]",
   })
-  pressOnLine(15, "<CR>")
+  pressOnLine(16, "<CR>")
   eq(readView(), CLAIM_LINES)
 end
 
@@ -316,7 +319,7 @@ T["context view: n starts the add relation flow"] = function()
   end
   openView(workspacePath, CLAIM_PATH)
   pressOnLine(1, "n")
-  pressOnLine(19, "<CR>")
+  pressOnLine(20, "<CR>")
   eq(prompts, {
     "Relationship Type: Select relation type",
     "Relationship Type: Select relation type",
@@ -331,7 +334,7 @@ T["context view: a relation added elsewhere re-renders the view"] = function()
     source = "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1",
     destination = "019d7372-cabd-7711-9949-64e7118e47ba",
   })
-  eq(vim.list_slice(readView(), 10, 11), {
+  eq(vim.list_slice(readView(), 11, 12), {
     "← is opposed by",
     "    @python1975Grail  ×",
   })
@@ -348,12 +351,12 @@ T["context view: r refreshes an imported node from its source"] = function()
   }
   openView(workspacePath, IMPORTED_PATH)
   pressOnLine(1, "r")
-  eq(readView()[4], "[Refreshing...]")
+  eq(readView()[5], "[Refreshing...]")
   local notices = helpers.captureNotices(function()
     finish(nil, { success = true })
   end)
   eq(notices, { "File refreshed successfully" })
-  eq(readView()[4], "[🔄 Refresh]")
+  eq(readView()[5], "[🔄 Refresh]")
 end
 
 T["context view: a failed refresh shows upstream's notices"] = function()
@@ -406,7 +409,7 @@ T["context view: with sync mode on a local node can be published"] = function()
   local plugin = helpers.getPlugin(workspacePath)
   plugin.settings.syncModeEnabled = true
   DiscourseContextView.toggleDiscourseContextView(plugin)
-  eq(readView()[4], "[Publish]")
+  eq(readView()[5], "[Publish]")
   pressOnLine(1, "p")
   eq(published, "CLM - Swallows can carry coconuts")
 end
@@ -425,6 +428,12 @@ T["context view: closing the window lets the next toggle open it"] = function()
   vim.wait(20)
   DiscourseContextView.toggleDiscourseContextView(plugin)
   eq(readView(), CLAIM_LINES)
+end
+
+T["context view: b opens the Base view of the node type"] = function()
+  openView(helpers.makeWorkspace(), CLAIM_PATH)
+  pressOnLine(1, "b")
+  eq(vim.startswith(helpers.getLines()[1], "Claim Nodes"), true)
 end
 
 return T

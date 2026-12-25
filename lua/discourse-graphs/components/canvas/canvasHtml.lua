@@ -130,11 +130,13 @@ function M.escapeHtml(text)
   return (clean:gsub("[&<>\"']", ESCAPES))
 end
 
-local toHexColor = function(color, fallback)
+---@param color unknown
+---@return string
+function M.toHexColor(color)
   if type(color) == "string" and color:match(HEX_COLOR) then
     return color:lower()
   end
-  return fallback
+  return DEFAULT_NODE_COLOR
 end
 
 local getTextColor = function(hexColor)
@@ -172,7 +174,7 @@ end
 
 local renderNode = function(item)
   local nodeColor = item.nodeType and item.nodeType.color
-  local color = toHexColor(nodeColor, DEFAULT_NODE_COLOR)
+  local color = M.toHexColor(nodeColor)
   return table.concat({
     string.format('<g class="node" data-shape-id="%s">', M.escapeHtml(item.id)),
     string.format("<title>%s</title>", M.escapeHtml(item.title)),
@@ -414,14 +416,19 @@ local toContentSecurityHash = function(source)
   return vim.base64.encode(bytes)
 end
 
+---@param script string
+---@return string
+function M.makePolicy(script)
+  return string.format(
+    "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-%s'",
+    toContentSecurityHash(script)
+  )
+end
+
 ---@param params CanvasHtmlParams
 ---@return string
 function M.render(params)
   local description = params.description
-  local policy = string.format(
-    "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-%s'",
-    toContentSecurityHash(SCRIPT)
-  )
   local parts = {
     "<!DOCTYPE html>",
     '<html lang="en">',
@@ -429,7 +436,7 @@ function M.render(params)
     '<meta charset="utf-8" />',
     string.format(
       '<meta http-equiv="Content-Security-Policy" content="%s" />',
-      policy
+      M.makePolicy(SCRIPT)
     ),
     '<meta name="viewport" content="width=device-width, initial-scale=1" />',
     string.format("<title>%s</title>", M.escapeHtml(params.title)),
