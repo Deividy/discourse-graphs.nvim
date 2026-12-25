@@ -98,8 +98,8 @@ T["search: opening lists every node in alphabetical order"] = function()
   )
   eq(
     readConfig(modal.listWinid).footer,
-    " <C-l> insert link at cursor  <CR> open in new tab"
-      .. "  <C-s> open in split  <Right> preview  <Esc> close "
+    " <C-l> insert link at cursor  <CR> open"
+      .. "  <C-t> tab  <C-s> split  <Right> preview  <Esc> close "
   )
   eq(
     readConfig(modal.promptWinid).title,

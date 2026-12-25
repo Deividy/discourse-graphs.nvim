@@ -20,8 +20,9 @@ local listActions = function(props)
     })
   end
   vim.list_extend(actions, {
-    { text = "<CR> open in new tab", isDisabled = not props.canAct },
-    { text = "<C-s> open in split", isDisabled = not props.canAct },
+    { text = "<CR> open", isDisabled = not props.canAct },
+    { text = "<C-t> tab", isDisabled = not props.canAct },
+    { text = "<C-s> split", isDisabled = not props.canAct },
   })
   if props.isPreviewToggleVisible and props.isPreviewOpen then
     table.insert(actions, { text = "<Left> close preview" })

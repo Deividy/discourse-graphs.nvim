@@ -92,6 +92,7 @@ T["commands: every command has a completion and a plug mapping"] = function()
     eq(vim.fn.maparg(plug, "x") ~= "", true)
   end
   eq(vim.fn.maparg("<Plug>(DiscourseGraphs)", "n") ~= "", true)
+  eq(vim.fn.maparg("<Plug>(DiscourseGraphs)", "x") ~= "", true)
 end
 
 T["commands: each one runs on the real modules without waiting"] = function()

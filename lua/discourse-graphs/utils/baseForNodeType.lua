@@ -10,7 +10,7 @@ local scratchView = require("discourse-graphs.components.scratchView")
 local M = {}
 
 local FILETYPE = "discourse-graphs-base"
-local BUFFER_NAME = "discourse-graphs://base/%s"
+local BUFFER_NAME = "discourse-graphs://%s Nodes"
 local ALL_NODE_TYPES = { name = "All" }
 local HINT =
   "<CR> open  s sort  S reverse  f node type  g graph  R refresh  q close"

@@ -68,11 +68,18 @@ end
 vim.keymap.set("n", MENU_PLUG_NAME, "<Cmd>DiscourseGraphs<CR>", {
   desc = "Discourse Graphs",
 })
+vim.keymap.set("x", MENU_PLUG_NAME, ":DiscourseGraphs<CR>", {
+  desc = "Discourse Graphs",
+  silent = true,
+})
 
 for _, id in ipairs(COMMAND_IDS) do
   local command = string.format("DiscourseGraphs %s<CR>", id)
   vim.keymap.set("n", toPlugName(id), "<Cmd>" .. command, { desc = id })
-  vim.keymap.set("x", toPlugName(id), ":" .. command, { desc = id })
+  vim.keymap.set("x", toPlugName(id), ":" .. command, {
+    desc = id,
+    silent = true,
+  })
 end
 
 local group = vim.api.nvim_create_augroup(AUGROUP_NAME, { clear = true })
