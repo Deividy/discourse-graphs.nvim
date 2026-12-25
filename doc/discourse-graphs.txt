@@ -1,6 +1,18 @@
 *discourse-graphs.txt*  Discourse Graphs for Neovim (unofficial)
 
-Unofficial community plugin.
+Mark code and notes as questions, claims, evidence and sources, and connect
+them. A node is a Markdown file. A relation says how two nodes connect, for
+example "supports" or "opposes". This is an unofficial port of Discourse
+Graphs, https://discoursegraphs.com.
+
+To start, select some code and run `:DG create-discourse-node`. Write the
+content, choose the type with <Tab> and press <CR>. Then:
+
+  :DG toggle-discourse-context     the nodes of this file and their relations
+  :DG open-node-search             find a node by its title
+  :DG create-base-for-node-type    all nodes in a table
+  :DG open-graph-view              all nodes as a graph, in the browser
+  :DG                              every command
 
 ==============================================================================
 CONTENTS                        *discourse-graphs* *discourse-graphs-contents*
@@ -132,6 +144,8 @@ nextApiRoot                              *discourse-graphs-config-nextApiRoot*
   create-base-for-node-type                Create Base view for node type
   publish-discourse-node                   Publish current node to lab space
 
+These act on the text, link, code or canvas at the cursor, or open a view:
+
   Id                                 What it does ~
   convert-into                       Convert into
   turn-into-discourse-node           Turn into discourse node
@@ -229,8 +243,8 @@ after a space. Inside code or a word the key is typed.
 
 The ids in the frontmatter are hidden, or shown as the name of the node type,
 when 'conceallevel' is 2. In the node search <CR> opens the node, <C-t> opens
-it in a tab page and <C-s> in a split. The views
-opened by the plugin define buffer-local mappings; `:map <buffer>` lists them.
+it in a tab page and <C-s> in a split. The views opened by the plugin define
+buffer-local mappings; `:map <buffer>` lists them.
 
 ==============================================================================
 5. SETTINGS VIEW                                   *discourse-graphs-settings*
@@ -250,8 +264,8 @@ Every edit is saved at once. Deleting an item is confirmed first.
   1 2 3 4       Go to a tab
   q             Close
 
-A node type or relation type
-that a relation uses cannot be deleted. Imported items are read only.
+A node type or relation type that a relation uses cannot be deleted. Imported
+items are read only.
 
 The General tab also holds "Export discourse graph schema" and, when sync
 mode is on, "Username" and "Group management".
@@ -296,8 +310,7 @@ component that is empty when the setting is off: >lua
 Once a file of the folder is open, the folder is watched for changes made by
 Neovim or by any other program: Markdown notes, `relations.json` and
 `data.json`. Hidden folders and `node_modules` are otherwise ignored.
-Changes to one path within 300 ms are
-delivered together.
+Changes to one path within 300 ms are delivered together.
 
 Settings are read again when `data.json` changes. Renaming a template file
 updates the node types that use it.
@@ -376,8 +389,8 @@ about the whole file. The code file is not changed.
 The node lists its references in the frontmatter key `codeReferences`
 (`{path}#L{first}-L{last}`, or `{path}` for a whole file). Its text keeps the
 code, the function it is in and, when the file has no uncommitted changes,
-the commit, linked when it is on a remote branch. The
-function needs a |treesitter| parser for the language.
+the commit, linked when it is on a remote branch. The function needs a
+|treesitter| parser for the language.
 
 The code shows the names of its nodes at the end of the line, unless the
 setting "Show discourse context overlay" is off. In the discourse context
