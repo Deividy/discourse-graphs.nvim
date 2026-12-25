@@ -76,7 +76,7 @@ function M.collectGraph(plugin)
         source = source,
         destination = destination,
         relationType = relationType,
-        isTentative = relation.tentative == true,
+        isTentative = relation.tentative == false,
       })
     end
   end

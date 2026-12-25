@@ -2,6 +2,7 @@ local helpers = dofile("tests/helpers.lua")
 local collectGraph = require("discourse-graphs.utils.collectGraph").collectGraph
 local json = require("discourse-graphs.utils.json")
 local jsonld = require("discourse-graphs.utils.jsonld")
+local relationsStore = require("discourse-graphs.utils.relationsStore")
 local supabaseContext = require("discourse-graphs.utils.supabaseContext")
 
 local eq = MiniTest.expect.equality
@@ -33,7 +34,10 @@ T["json-ld: every end of a relation is a node with a known type"] = function()
     end
   end
   local relations = listRecords(data, "@type", "relationInstance")
-  eq(#relations, #graph.relations)
+  local accepted = vim.tbl_filter(function(relation)
+    return not relation.isTentative
+  end, graph.relations)
+  eq(#relations, #accepted)
   for _, relation in ipairs(relations) do
     eq(typesById[relation.predicate], "relationDef")
     eq(typesById[typesById[relation.source]], "nodeSchema")
@@ -66,6 +70,7 @@ T["json-ld: links lead to nodes, code and other links stay"] = function()
     "nodeInstanceId: 019d7399-0000-7000-8000-0000000000aa",
     "---",
     string.format("[[%s]] and [[%s|it]], [[Nothing]]", CLAIM, CLAIM),
+    string.format("`[[%s]]` ![[%s]]", CLAIM, CLAIM),
     "```",
     string.format("[[%s]]", CLAIM),
     "```",
@@ -83,6 +88,7 @@ T["json-ld: links lead to nodes, code and other links stay"] = function()
         claimId,
         claimId
       ),
+      string.format("`[[%s]]` ![[%s]]", CLAIM, CLAIM),
       "```",
       string.format("[[%s]]", CLAIM),
       "```",
@@ -92,6 +98,29 @@ T["json-ld: links lead to nodes, code and other links stay"] = function()
     vim.endswith(question["@id"], "/019d7399-0000-7000-8000-0000000000aa"),
     true
   )
+end
+
+T["json-ld: only accepted relations are exported"] = function()
+  local plugin = helpers.getPlugin(helpers.makeWorkspace())
+  local data = relationsStore.loadRelations(plugin)
+  local count = #collectGraph(plugin).relations
+  local countExported = function(tentative)
+    for id in pairs(data.relations) do
+      relationsStore.updateRelation(plugin, id, { tentative = tentative })
+    end
+    return #listRecords(getData(plugin), "@type", "relationInstance")
+  end
+  eq({ countExported(false), countExported(true) }, { 0, count })
+end
+
+T["json-ld: the context declares every key of the records"] = function()
+  local data = getData(helpers.getPlugin(helpers.makeWorkspace()))
+  for _, record in ipairs(data["@graph"]) do
+    for key in pairs(record) do
+      local isKeyword = vim.startswith(key, "@")
+      eq({ key, isKeyword or data["@context"][key] ~= nil }, { key, true })
+    end
+  end
 end
 
 T["json-ld: an imported node keeps the id of its own space"] = function()
