@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Neovim ${{ matrix.neovim }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        neovim: [v0.11.0, stable, nightly]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: ${{ matrix.neovim }}
+      - name: Run tests
+        run: make deps test
+
+  stylua:
+    name: StyLua
+    runs-on: ubuntu-latest
+    env:
+      STYLUA_VERSION: 2.3.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install StyLua
+        run: |
+          curl --fail --location --silent --show-error --output stylua.zip \
+            "https://github.com/JohnnyMorganz/StyLua/releases/download/v${STYLUA_VERSION}/stylua-linux-x86_64.zip"
+          unzip stylua.zip -d "${RUNNER_TEMP}/stylua"
+          chmod +x "${RUNNER_TEMP}/stylua/stylua"
+          echo "${RUNNER_TEMP}/stylua" >> "${GITHUB_PATH}"
+      - name: Check formatting
+        run: stylua --check lua plugin scripts tests

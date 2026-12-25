@@ -1,0 +1,360 @@
+*discourse-graphs.txt*  Discourse Graphs for Neovim (unofficial)
+
+Unofficial community plugin.
+
+==============================================================================
+CONTENTS                        *discourse-graphs* *discourse-graphs-contents*
+
+   1. Requirements ........................... |discourse-graphs-requirements|
+   2. Configuration ......................... |discourse-graphs-configuration|
+   3. Commands ................................... |discourse-graphs-commands|
+   4. Mappings ................................... |discourse-graphs-mappings|
+   5. Settings view .............................. |discourse-graphs-settings|
+   6. Schema export and import ..................... |discourse-graphs-schema|
+   7. Feedback and help menu .................... |discourse-graphs-help-menu|
+   8. File watching ......................... |discourse-graphs-file-watching|
+   9. Sync backend ................................... |discourse-graphs-sync|
+  10. Lua API ......................................... |discourse-graphs-api|
+  11. Health ....................................... |discourse-graphs-health|
+  12. Code references ................................ |discourse-graphs-code|
+
+==============================================================================
+1. REQUIREMENTS                                *discourse-graphs-requirements*
+
+Neovim 0.11 or newer. `curl` on the PATH for the network features (sync,
+publish, import from another space, feedback). No other dependency.
+
+Any folder but your home folder works. The project root is the nearest folder
+with `.discourse-graphs/` or `.git`, else the folder of the file, unless
+`workspacePath` is set. The first `:DG` creates
+`.discourse-graphs/` there, with the settings in `data.json` and the
+relations in `relations.json`. Nodes are Markdown files.
+
+The folder can be committed. `local.json` holds your own settings (hotkeys,
+overlays, sync mode, username, the id of your space in the backend) and is
+ignored by git. The password of the space is outside the folder, in
+`discourse-graphs/` under your state folder. Whoever clones the repository
+gets a space of their own.
+
+An optional picker is used when installed: snacks.nvim, telescope.nvim,
+fzf-lua or mini.pick. Without one, |vim.ui.select()| is used.
+
+==============================================================================
+2. CONFIGURATION   *discourse-graphs-configuration* *discourse-graphs.setup()*
+
+The plugin works without any configuration. Options are read from
+`vim.g.discourse_graphs` and from `setup()`, in that order; calling `setup()`
+is optional. Unknown options are refused. >lua
+
+  require("discourse-graphs").setup({
+    workspacePath = nil,
+    picker = "auto",
+    attach = true,
+    templatesFolder = "templates",
+    newLinkFormat = "shortest",
+    useMarkdownLinks = false,
+    discourseContextView = { side = "right", width = 40 },
+    supabaseUrl = nil,
+    supabasePublishableKey = nil,
+    nextApiRoot = nil,
+  })
+<
+
+workspacePath                          *discourse-graphs-config-workspacePath*
+    Path of the project root. Default: found from the file or the working
+    directory.
+
+picker                                        *discourse-graphs-config-picker*
+    `"auto"`, `"snacks"`, `"telescope"`, `"fzf-lua"`, `"mini.pick"` or
+    `"select"`. Default: `"auto"`.
+
+attach                                        *discourse-graphs-config-attach*
+    Attach to the files of a folder that has `.discourse-graphs/` (tag
+    hotkey, node search trigger, overlay, file watching). Default: `true`.
+
+templatesFolder                      *discourse-graphs-config-templatesFolder*
+    Folder of the templates that node types can use. Default:
+    `"templates"`.
+
+newLinkFormat                          *discourse-graphs-config-newLinkFormat*
+    Path in new links: `"shortest"`, `"relative"` or `"absolute"`.
+    Default: `"shortest"`.
+
+useMarkdownLinks                    *discourse-graphs-config-useMarkdownLinks*
+    Write `[name](path)`, with a relative path, instead of `[[name]]`.
+    Default: `false`.
+
+discourseContextView            *discourse-graphs-config-discourseContextView*
+    `side` (`"left"` or `"right"`) and `width` of the discourse
+    context view.
+
+supabaseUrl                              *discourse-graphs-config-supabaseUrl*
+    See |discourse-graphs-sync|. Unset by default.
+
+supabasePublishableKey        *discourse-graphs-config-supabasePublishableKey*
+    See |discourse-graphs-sync|. Unset by default.
+
+nextApiRoot                              *discourse-graphs-config-nextApiRoot*
+    See |discourse-graphs-sync|. Unset by default.
+
+==============================================================================
+3. COMMANDS               *discourse-graphs-commands* *:DiscourseGraphs* *:DG*
+
+:DiscourseGraphs {id}
+:DG {id}
+    Run the command {id}. Ids complete with <Tab>. In visual mode the
+    selection is passed to the commands that use one.
+
+:DiscourseGraphs
+:DG
+    Without an id, choose a command from a menu.
+
+  Id                                       What it does ~
+  create-discourse-node                    Create discourse node
+  convert-current-page-to-discourse-node   Convert current page to discourse
+                                           node
+  bulk-identify-discourse-nodes            Bulk identify discourse nodes
+  open-node-search                         Open node search
+  import-nodes-from-another-space          Import nodes from another space
+  refresh-imported-nodes                   Fetch latest content from imported
+                                           nodes
+  export-dg-schema                         Export discourse graph schema
+  import-dg-schema                         Import discourse graph schema
+  toggle-discourse-context                 Toggle discourse context
+  send-feedback                            Send feedback
+  open-discourse-graph-settings            Open Discourse Graphs settings
+  switch-to-tldraw-edit                    Switch to discourse markdown edit
+  switch-to-tldraw-preview                 Switch to Discourse Graph canvas
+                                           view
+  create-discourse-graph-canvas            Create new Discourse Graph canvas
+  sync-discourse-nodes-to-supabase         Sync discourse nodes to Supabase
+  publish-discourse-node                   Publish current node to lab space
+
+  Id                                 What it does ~
+  convert-into                       Convert into
+  turn-into-discourse-node           Turn into discourse node
+  convert-to-node                    Convert to node, for the image under the
+                                     cursor
+  modify-discourse-node              Modify discourse node
+  create-node-from-tag               Create discourse node from tagged line
+  insert-node-tag                    Insert node tag
+  insert-node-link                   Search for a node and insert a link to
+                                     it
+  add-relation                       Add a new relation
+  open-discourse-context-popover     Open discourse context for the link
+                                     under the cursor
+  show-help-menu                     Discourse Graph help menu
+  add-discourse-node-to-canvas       Add discourse node to canvas
+  add-discourse-relation-to-canvas   Add discourse relation to canvas
+  open-canvas-visual-view            Open canvas visual view
+
+A command that does not apply to the current buffer does nothing or says why
+in a notice.
+
+CANVAS                                               *discourse-graphs-canvas*
+
+A canvas file opens as the canvas. `:DG switch-to-tldraw-edit` shows its
+Markdown and `:ViewAsCanvas` goes back.
+
+  Key           Action ~
+  <CR>          Open the node or link under the cursor
+  i             Create a discourse node
+  a             Add an existing discourse node
+  r             Add a relation
+  o             Relations of the node under the cursor
+  c             Convert to a node or a relation
+  m             Rename the node
+  p l           Add a link, edit a link
+  d             Remove the shape from the canvas
+  s             Switch between outline and board
+  + - =         Zoom in, zoom out, fit the board to the window
+  v             Open the visual view
+  e             Switch to Markdown
+  R             Refresh
+
+==============================================================================
+4. MAPPINGS                                        *discourse-graphs-mappings*
+
+                                                     *<Plug>(DiscourseGraphs)*
+<Plug>(DiscourseGraphs)
+    The command menu.
+
+<Plug>(dg-{id})
+    One per command id, in normal and visual mode, for example
+    `<Plug>(dg-create-discourse-node)`.
+
+No key is mapped globally. Example: >lua
+
+  vim.keymap.set("n", "<Leader>dn", "<Plug>(dg-open-node-search)")
+  vim.keymap.set({ "n", "x" }, "<Leader>dc",
+    "<Plug>(dg-create-discourse-node)")
+  vim.keymap.set("n", "<Leader>dd", "<Plug>(dg-toggle-discourse-context)")
+<
+In Markdown buffers the node tag hotkey (setting "Node tag
+hotkey", `\` by default) and the node search trigger (setting "Node search
+trigger", `@` by default) are active in insert mode, at the start of a line or
+after a space. Inside code or a word the key is typed.
+
+The ids in the frontmatter are hidden, or shown as the name of the node type,
+when 'conceallevel' is 2. In the node search <CR> opens the node, <C-t> opens
+it in a tab page and <C-s> in a split. The views
+opened by the plugin define buffer-local mappings; `:map <buffer>` lists them.
+
+==============================================================================
+5. SETTINGS VIEW                                   *discourse-graphs-settings*
+
+`:DG open-discourse-graph-settings` opens the settings in a tab page. The
+tabs are General, Node types, Relation types and Discourse relations.
+
+Every edit is saved at once. Deleting an item is confirmed first.
+
+  Key           Action ~
+  <CR>          Edit or toggle the setting under the cursor, expand or
+                collapse a node type, run an action
+  a             Add a node type, relation type or relation (current tab)
+  d             Delete the item under the cursor, after confirmation
+  A             Accept the imported (provisional) item under the cursor
+  <Tab> <S-Tab> Next and previous tab
+  1 2 3 4       Go to a tab
+  q             Close
+
+A node type or relation type
+that a relation uses cannot be deleted. Imported items are read only.
+
+The General tab also holds "Export discourse graph schema" and, when sync
+mode is on, "Username" and "Group management".
+
+==============================================================================
+6. SCHEMA EXPORT AND IMPORT                          *discourse-graphs-schema*
+
+`:DG export-dg-schema` lists node types, relation types, relation triples
+and templates. `<Space>` toggles an item, `a` and `n` select and deselect a
+section, `:w` asks for the destination and writes the file, `q` cancels. The
+default name is `dg-schema-{folder-name}.json`.
+
+`:DG import-dg-schema` asks for a file, shows what is new and what already
+exists, and lets you choose what to import. When items that already exist
+differ from the file, a second step lists each field: `<Space>` switches a
+field between your value and the file's; on an item, `m` keeps all of
+your values and `t` takes all of the file's; `:w` imports, `b` goes
+back. A template that differs is added as a copy; the existing template file
+is not overwritten.
+
+==============================================================================
+7. FEEDBACK AND HELP MENU                         *discourse-graphs-help-menu*
+                                                 *discourse-graphs-statusline*
+
+`:DG show-help-menu` offers Send feedback, Docs, Community and Settings.
+
+`:DG send-feedback` asks for an email, a title, a description, a type and an
+optional image under 3 MB, then sends them with the plugin version to
+`{nextApiRoot}/feedback`. It does nothing but show a notice when `nextApiRoot`
+is unset.
+
+The setting "Show help menu icon in status bar" controls a statusline
+component that is empty when the setting is off: >lua
+
+  vim.o.statusline = "%f %m%="
+    .. "%{v:lua.require'discourse-graphs.utils.helpMenu'.statusline()}"
+<
+
+==============================================================================
+8. FILE WATCHING                              *discourse-graphs-file-watching*
+
+Once a file of the folder is open, the folder is watched for changes made by
+Neovim or by any other program: Markdown notes, `relations.json` and
+`data.json`. Hidden folders and `node_modules` are otherwise ignored.
+Changes to one path within 300 ms are
+delivered together.
+
+Settings are read again when `data.json` changes. Renaming a template file
+updates the node types that use it.
+
+A `data.json` or `relations.json` that is not valid, for example with a merge
+conflict, is never written over. Commands stop with an error until it is
+fixed. >lua
+
+  local fileChangeListener =
+    require("discourse-graphs.utils.fileChangeListener")
+  local unsubscribe = fileChangeListener.onChange(plugin, function(change)
+    print(change.filePath, vim.inspect(change.changeTypes))
+  end)
+<
+`change` has `filePath` (relative to the root), `changeTypes` (a list of
+`"title"` and `"content"`), `oldPath` after a rename and `isDeleted` after a
+deletion.
+
+==============================================================================
+9. SYNC BACKEND                                        *discourse-graphs-sync*
+
+Sync, publish and import talk to a Discourse Graphs backend (Supabase plus
+its web API). The three options are unset by default and nothing is sent
+anywhere until all three are set and "(BETA) Sync mode" is turned on in the
+settings. Example for a backend running on your own machine: >lua
+
+  require("discourse-graphs").setup({
+    supabaseUrl = "http://127.0.0.1:54321",
+    supabasePublishableKey = "<publishable key of that backend>",
+    nextApiRoot = "http://127.0.0.1:3000/api",
+  })
+<
+With sync mode on, node titles and content, relations and the schema are
+uploaded, and node titles are sent to the backend's embedding service. Sync
+mode is your own choice and is not saved in `data.json`. Publishing a note
+also uploads the files it embeds.
+
+Nothing is deleted from the backend by itself.
+`:DG sync-discourse-nodes-to-supabase` asks first when nodes in the backend
+are no longer in the folder.
+
+==============================================================================
+10. LUA API                                             *discourse-graphs-api*
+
+require("discourse-graphs").setup({opts})
+    See |discourse-graphs-configuration|.
+
+require("discourse-graphs").getPlugin({target})
+    The plugin object of the folder of {target} (buffer number, path or nil
+    for the current buffer): `workspacePath` and `settings`.
+
+require("discourse-graphs.plugin").saveSettings({plugin}, {fn})
+    Call {fn} with the settings, then write them to `data.json` and
+    `local.json`.
+
+require("discourse-graphs.utils.registerCommands").COMMANDS
+    The command table: `id`, `name`, `callback`.
+
+==============================================================================
+11. HEALTH                                           *discourse-graphs-health*
+
+`:checkhealth discourse-graphs` reports the Neovim version, whether the
+configuration is valid, the folder that was found, whether `data.json` and
+`relations.json` can be read, which picker is used and whether the sync
+backend is configured.
+
+==============================================================================
+12. CODE REFERENCES                                    *discourse-graphs-code*
+
+A node can be about code. In a file that is not Markdown,
+`:DG create-discourse-node` makes a node about the selected lines, or about
+the function or line at the cursor. Choose an existing node in the form to
+add the code to it. `:DG convert-current-page-to-discourse-node` makes a node
+about the whole file. The code file is not changed.
+
+The node lists its references in the frontmatter key `codeReferences`
+(`{path}#L{first}-L{last}`, or `{path}` for a whole file). Its text keeps the
+code, the function it is in and, when the file has no uncommitted changes,
+the commit, linked when it is on a remote branch. The
+function needs a |treesitter| parser for the language.
+
+The code shows the names of its nodes at the end of the line, unless the
+setting "Show discourse context overlay" is off. In the discourse context
+view `<CR>` goes from the code to the node and back. The commands
+`add-relation`, `modify-discourse-node` and `publish-discourse-node` act on
+the node of the code at the cursor.
+
+A reference is found again by its text, so it follows the code when it
+moves. It is marked "(changed)" when the code was edited or the file is
+gone. With sync mode on, the code is uploaded with the node.
+
+ vim:tw=78:ts=8:et:ft=help:norl:

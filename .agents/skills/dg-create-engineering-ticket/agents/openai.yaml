@@ -1,0 +1,10 @@
+# Adapted from the Discourse Graphs monorepo (Apache-2.0).
+interface:
+  display_name: "DG Create Engineering Ticket"
+  short_description: "Draft scoped engineering tickets as GitHub issues"
+  default_prompt: "Use $dg-create-engineering-ticket to draft a concise engineering ticket as a GitHub issue."
+policy:
+  products:
+    - "CHATGPT"
+    - "CODEX"
+  allow_implicit_invocation: true

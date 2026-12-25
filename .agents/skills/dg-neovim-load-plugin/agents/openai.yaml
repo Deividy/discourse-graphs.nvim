@@ -1,0 +1,5 @@
+# Adapted from the Discourse Graphs monorepo (Apache-2.0).
+interface:
+  display_name: "DG Neovim Load Plugin"
+  short_description: "Load the local plugin into a clean Neovim"
+  default_prompt: "Use $dg-neovim-load-plugin to load the local plugin into a clean Neovim on a copy of the fixture workspace."

@@ -1,0 +1,10 @@
+# Adapted from the Discourse Graphs monorepo (Apache-2.0).
+interface:
+  display_name: "DG Engineering Writing Style"
+  short_description: "Draft concise, direct engineering team messages"
+  default_prompt: "Use $dg-engineering-writing-style to draft a concise engineering team message."
+policy:
+  products:
+    - "CHATGPT"
+    - "CODEX"
+  allow_implicit_invocation: true

@@ -1,0 +1,10 @@
+# Adapted from the Discourse Graphs monorepo (Apache-2.0).
+interface:
+  display_name: "DG Delegated Full Review"
+  short_description: "Fully review changes in an isolated subagent"
+  default_prompt: "Use $dg-delegated-full-review to review the current changes in a separate subagent and report the findings."
+policy:
+  products:
+    - "CHATGPT"
+    - "CODEX"
+  allow_implicit_invocation: false
