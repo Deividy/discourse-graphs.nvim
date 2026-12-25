@@ -22,7 +22,33 @@ With Neovim 0.12's own package manager:
 vim.pack.add({ "https://github.com/Deividy/discourse-graphs.nvim" })
 ```
 
-There is no `setup()` to call. No keys are mapped for you either, so pick your own. These work well:
+## Use
+
+Select a few lines of code and run `:DG create-discourse-node`. Write what you have to say, pick the type with `<Tab>` and press `<CR>`.
+
+![The form: a sentence, the four types, the relation and the selected code](assets/images/form.png)
+
+The node is a new Markdown file that remembers where the code is, even when lines move. Your code is not touched.
+
+The command is `:DiscourseGraphs`, and `:DG` is its short alias. Both do the same. `<Tab>` completes the names.
+
+| Command | What it does |
+|---|---|
+| `:DG create-discourse-node` | Create a node about the selection or the function at the cursor |
+| `:DG add-relation` | Connect it to another node |
+| `:DG toggle-discourse-context` | Show the nodes of this file and their relations |
+| `:DG open-node-search` | Find a node by its title |
+| `:DG create-base-for-node-type` | List all nodes in a table |
+| `:DG open-graph-view` | See all nodes as a graph, in the browser |
+| `:DG` | Menu with every command |
+
+![A table with the name, type, relations, date and code of each node](assets/images/table.png)
+
+![A graph where evidence supports claims and claims inform questions](assets/images/graph.png)
+
+## Keys
+
+The plugin does not map any key to these commands. To use keys, add the ones you want to your config and change them as you like:
 
 ```lua
 vim.keymap.set({ "n", "x" }, "<Leader>nn", "<Plug>(dg-create-discourse-node)")
@@ -31,32 +57,16 @@ vim.keymap.set("n", "<Leader>nc", "<Plug>(dg-toggle-discourse-context)")
 vim.keymap.set("n", "<Leader>ns", "<Plug>(dg-open-node-search)")
 vim.keymap.set("n", "<Leader>nb", "<Plug>(dg-create-base-for-node-type)")
 vim.keymap.set("n", "<Leader>ng", "<Plug>(dg-open-graph-view)")
-vim.keymap.set({ "n", "x" }, "<Leader>nm", "<Plug>(DiscourseGraphs)")
+vim.keymap.set("n", "<Leader>nm", "<Plug>(DiscourseGraphs)")
 ```
 
-## Your first node
+Every command has three forms, and they all do the same:
 
-Open a file, select a few lines and press `<Leader>nn`.
-
-![The form: a sentence, the four types, the relation and the selected code](assets/images/form.png)
-
-Write what you have to say, press `<Tab>` until the type is right, then `<CR>`. That's it. Your code file is not touched: the node is a new Markdown file that remembers where the code is, and finds it again when lines move.
-
-Without a selection, the node is about the function under the cursor. If the code already has a node, the form offers to relate the two, and `<C-l>` picks how. If you start writing something that already exists, it shows up below, and `<Down>` picks it.
-
-## Finding things again
-
-**Right there in the code.** The nodes of a line are shown at its end. `<Leader>nc` opens a panel with every node of the file, and `<CR>` jumps between the code and the note.
-
-**By name.** `<Leader>ns` searches as you type.
-
-**In a table.** `<Leader>nb` lists the nodes of one type, or all of them. `s` sorts, `f` filters, `<CR>` opens.
-
-![A table with the name, type, relations, date and code of each node](assets/images/table.png)
-
-**As a graph.** `<Leader>ng` opens the whole picture in your browser. Click a node to read it. A terminal can't draw this well, so the plugin writes one local HTML page, which loads nothing from the network.
-
-![A graph where evidence supports claims and claims inform questions](assets/images/graph.png)
+| Form | Example |
+|---|---|
+| Full | `:DiscourseGraphs open-node-search` |
+| Alias | `:DG open-node-search` |
+| For keys | `<Plug>(dg-open-node-search)` |
 
 ## Writing notes
 
@@ -74,7 +84,7 @@ Sync, publishing and importing between spaces need a Discourse Graphs backend. T
 
 ## All the rest
 
-`:DG` opens a menu with every command, and `:DG <Tab>` completes them. If you already use telescope.nvim, fzf-lua, snacks.nvim or mini.pick, menus open in it.
+If you already use telescope.nvim, fzf-lua, snacks.nvim or mini.pick, menus open in it.
 
 - `:help discourse-graphs` has every command, key and option.
 - `:checkhealth discourse-graphs` tells you what is wrong when something is.

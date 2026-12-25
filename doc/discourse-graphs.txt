@@ -115,8 +115,9 @@ nextApiRoot                              *discourse-graphs-config-nextApiRoot*
 
 :DiscourseGraphs {id}
 :DG {id}
-    Run the command {id}. Ids complete with <Tab>. In visual mode the
-    selection is passed to the commands that use one.
+    Run the command {id}. `:DG` is an alias of `:DiscourseGraphs`. Ids
+    complete with <Tab>. In visual mode the selection is passed to the
+    commands that use one.
 
 :DiscourseGraphs
 :DG
