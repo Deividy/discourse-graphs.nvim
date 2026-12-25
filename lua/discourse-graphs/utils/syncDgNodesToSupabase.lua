@@ -1134,7 +1134,7 @@ function M.findEmbeddedAttachments(plugin, file)
   local attachments = {}
   for _, link in ipairs(listEmbedLinks(file)) do
     local resolved = not byLink[link] and resolveLink(plugin, link, file.path)
-    if resolved then
+    if resolved and workspace.isStoredInWorkspace(plugin, resolved) then
       byLink[link] = true
       table.insert(attachments, { link = link, file = resolved })
     end

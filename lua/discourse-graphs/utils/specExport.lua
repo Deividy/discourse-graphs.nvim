@@ -23,8 +23,8 @@ local SCHEMA_FILE_KEYS = {
   "templates",
 }
 local TEMPLATE_KEYS = { "name", "content" }
-local TEMPLATES_SKIPPED_WARNING = "Templates plugin is not enabled or folder "
-  .. "is not configured; template content was skipped."
+local TEMPLATES_SKIPPED_WARNING = "Templates folder is not configured; "
+  .. "template content was skipped."
 
 local toSet = function(values)
   local set = {}

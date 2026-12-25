@@ -5,14 +5,8 @@ local FENCE = "^%s*([`~][`~][`~]+)"
 local BLANK = "^%s*$"
 local INDENTED = { "^    ", "^ ? ? ?\t" }
 local LIST_ITEMS = { "^%s*[-*+]%s", "^%s*%d+[.)]%s" }
-local INLINE_CODE = "(`+)[^`]+%1"
-local HIDDEN_SPANS = {
-  "%%%%.-%%%%",
-  "<!%-%-.-%-%->",
-  "%$%$.-%$%$",
-  "%$[^%s$]%$",
-  "%$[^%s$][^$\n]*[^%s$]%$",
-}
+local HIDDEN_SPANS = { { "%%", "%%" }, { "<!--", "-->" }, { "$$", "$$" } }
+local INLINE_MATH = { "%$[^%s$]%$", "%$[^%s$][^$\n]*[^%s$]%$" }
 
 local matchesAny = function(line, patterns)
   for _, pattern in ipairs(patterns) do
@@ -81,19 +75,47 @@ local isCodeLine = function(state, line)
   return false
 end
 
-local maskInlineCode = function(line)
-  local masked = line
+local blankRanges = function(text, findRange)
+  local pieces = {}
   local position = 1
   while true do
-    local first, last = masked:find(INLINE_CODE, position)
+    local first, last = findRange(text, position)
     if not first then
-      return masked
+      table.insert(pieces, text:sub(position))
+      return table.concat(pieces)
     end
-    masked = masked:sub(1, first - 1)
-      .. blank(masked:sub(first, last))
-      .. masked:sub(last + 1)
+    table.insert(pieces, text:sub(position, first - 1))
+    table.insert(pieces, blank(text:sub(first, last)))
     position = last + 1
   end
+end
+
+local findInlineCode = function(line, position)
+  local openFirst, openLast = line:find("`+", position)
+  if not openFirst then
+    return nil
+  end
+  local closeFirst, closeLast = line:find("`+", openLast + 1)
+  if not closeFirst then
+    return nil
+  end
+  local ticks = math.min(openLast - openFirst, closeLast - closeFirst)
+  return openLast - ticks, closeFirst + ticks
+end
+
+---@param text string
+---@param open string
+---@param close string
+---@return string
+function M.blankSpans(text, open, close)
+  return blankRanges(text, function(_, position)
+    local first, openLast = text:find(open, position, true)
+    if not first then
+      return nil
+    end
+    local _, last = text:find(close, openLast + 1, true)
+    return last and first, last
+  end)
 end
 
 ---@param lines string[]
@@ -104,12 +126,18 @@ function M.maskNonProse(lines)
   local kept = {}
   for number, line in ipairs(lines) do
     local isHidden = number <= frontmatterEnd or isCodeLine(state, line)
-    table.insert(kept, isHidden and blank(line) or maskInlineCode(line))
+    table.insert(
+      kept,
+      isHidden and blank(line) or blankRanges(line, findInlineCode)
+    )
   end
 
   local text = table.concat(kept, "\n")
   for _, span in ipairs(HIDDEN_SPANS) do
-    text = text:gsub(span, blank)
+    text = M.blankSpans(text, span[1], span[2])
+  end
+  for _, pattern in ipairs(INLINE_MATH) do
+    text = text:gsub(pattern, blank)
   end
   return vim.split(text, "\n", { plain = true })
 end

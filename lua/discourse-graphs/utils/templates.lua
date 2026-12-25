@@ -188,10 +188,6 @@ end
 local getTemplateFolderPath = function(plugin)
   local info = M.getTemplatePluginInfo(plugin)
 
-  if not info.isEnabled then
-    return nil, "Templates plugin is not enabled"
-  end
-
   if info.folderPath == "" then
     return nil, "Templates folder path is not configured"
   end

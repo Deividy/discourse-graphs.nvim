@@ -6,9 +6,7 @@ local groups = require("discourse-graphs.utils.groups")
 local http = require("discourse-graphs.utils.http")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local notice = require("discourse-graphs.utils.notice").notice
-local picker = require("discourse-graphs.components.picker")
 local publishNode = require("discourse-graphs.utils.publishNode")
-local rid = require("discourse-graphs.utils.rid")
 local supabaseContext = require("discourse-graphs.utils.supabaseContext")
 
 local M = {}

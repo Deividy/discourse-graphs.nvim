@@ -35,6 +35,7 @@ local makeDiscourseRelation = function(source, relationType, destination)
   }, types.DISCOURSE_RELATION_KEYS)
 end
 
+M.SPACE_PASSWORD_KEY_PREFIX = "space-password-"
 M.PLUGIN_VERSION = "0.1.0"
 M.FORMAT_VERSION = "1.5.2"
 

@@ -265,7 +265,7 @@ T["sync: without a backend enabling it says what is missing"] = function()
   end)
   eq(notices, {
     "Failed to initialize Supabase sync: "
-      .. "Set supabaseUrl and supabasePublishableKey in the discourse-graphs config to use sync",
+      .. "Set supabaseUrl, supabasePublishableKey, nextApiRoot in the discourse-graphs config to use sync features",
   })
   sync.unload(plugin)
 end

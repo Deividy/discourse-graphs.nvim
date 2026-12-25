@@ -142,15 +142,17 @@ end
 ---@param firstLine integer
 ---@return integer?
 function M.findNearestMatch(lines, snippet, firstLine)
-  local nearest
-  for start = 1, #lines - #snippet + 1 do
-    local isNearer = not nearest
-      or math.abs(start - firstLine) < math.abs(nearest - firstLine)
-    if isNearer and isMatchAt(lines, snippet, start) then
-      nearest = start
+  local lastStart = #lines - #snippet + 1
+  local maxDistance = math.max(firstLine - 1, lastStart - firstLine)
+  for distance = 0, maxDistance do
+    for _, start in ipairs({ firstLine - distance, firstLine + distance }) do
+      local isInFile = start >= 1 and start <= lastStart
+      if isInFile and isMatchAt(lines, snippet, start) then
+        return start
+      end
     end
   end
-  return nearest
+  return nil
 end
 
 local moveTo = function(reference, firstLine)

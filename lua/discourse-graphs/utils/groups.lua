@@ -1,4 +1,3 @@
-local config = require("discourse-graphs.config")
 local console = require("discourse-graphs.utils.console")
 local contextFunctions = require("discourse-graphs.utils.contextFunctions")
 local errors = require("discourse-graphs.utils.errors")

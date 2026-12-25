@@ -38,7 +38,7 @@ local CANVAS_PATH = "Discourse Canvas/Canvas-2026-12-24-1030.md"
 local SUPPORTS_ID = "relation_Av7QpX2mKe9TzLw4NcR0b"
 local EVIDENCE_SUPPORTS_CLAIM = "rel3_Fh3ZuN7wKj5YbQe0TkX4g"
 local NOT_CONFIGURED =
-  "Set supabaseUrl and supabasePublishableKey in the discourse-graphs config to use sync"
+  "Set supabaseUrl, supabasePublishableKey, nextApiRoot in the discourse-graphs config to use sync features"
 local TEST_DEBOUNCE_MS = 20
 local WAIT_MS = 5000
 local BACKEND_WAIT_MS = 60000

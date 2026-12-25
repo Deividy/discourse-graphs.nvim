@@ -1,5 +1,4 @@
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
-local json = require("discourse-graphs.utils.json")
 local jsString = require("discourse-graphs.utils.jsString")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local maskNonProse = require("discourse-graphs.utils.maskNonProse").maskNonProse

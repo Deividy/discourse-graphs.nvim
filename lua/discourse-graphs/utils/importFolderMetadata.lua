@@ -1,6 +1,5 @@
 local jsString = require("discourse-graphs.utils.jsString")
 local json = require("discourse-graphs.utils.json")
-local notice = require("discourse-graphs.utils.notice").notice
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
@@ -13,9 +12,18 @@ local SHORT_ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
 local INVALID_FILE_NAME_CHARS = '[<>:"/\\|?*]'
 local METADATA_KEYS = { "spaceUri", "spaceName" }
 
-local sanitizeFileName = function(fileName)
+---@param fileName string
+---@return string
+function M.sanitizeFileName(fileName)
   local withoutInvalidChars = fileName:gsub(INVALID_FILE_NAME_CHARS, "")
   return jsString.trim(jsString.collapseWhitespace(withoutInvalidChars))
+end
+
+---@param name string
+---@return string
+function M.sanitizeFolderName(name)
+  local visibleName = M.sanitizeFileName(name):gsub("^[.%s]+", "")
+  return visibleName
 end
 
 local generateShortId = function()
@@ -136,7 +144,7 @@ function M.resolveFolderForSpaceUri(params)
     return knownFolderPath
   end
 
-  local sanitized = sanitizeFileName(spaceName)
+  local sanitized = M.sanitizeFolderName(spaceName)
   local metadata =
     json.object({ spaceUri = spaceUri, spaceName = spaceName }, METADATA_KEYS)
   local unclaimedFolderPath = findUnclaimedFolder(plugin, sanitized)

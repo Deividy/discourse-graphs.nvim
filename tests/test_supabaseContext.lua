@@ -115,7 +115,7 @@ T["identity: without a configured backend nothing is contacted"] = function()
   eq(err.code, "notConfigured")
   eq(
     err.message,
-    "Set supabaseUrl and supabasePublishableKey in the discourse-graphs config to use sync"
+    "Set supabaseUrl, supabasePublishableKey, nextApiRoot in the discourse-graphs config to use sync features"
   )
 end
 

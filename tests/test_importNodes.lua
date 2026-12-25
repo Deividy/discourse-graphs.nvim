@@ -26,7 +26,7 @@ local ASSET_HASH =
 local CREATED_AT = 1577836800000
 local MODIFIED_AT = 1609459200000
 local MISSING_CONFIG =
-  "Set supabaseUrl and supabasePublishableKey in the discourse-graphs config to use sync"
+  "Set supabaseUrl, supabasePublishableKey, nextApiRoot in the discourse-graphs config to use sync features"
 local ASSET_PATH = "DiscourseGraph/attachments/shrubbery.png"
 local ASSET_BYTES = "\137PNG\r\n\26\n\0\1\2\255"
 

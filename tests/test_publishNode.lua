@@ -158,7 +158,7 @@ T["publish: the picker stops with a notice when unconfigured"] = function()
     })
   end)
   eq(notices, {
-    "Set supabaseUrl and supabasePublishableKey in the discourse-graphs config to use sync",
+    "Set supabaseUrl, supabasePublishableKey, nextApiRoot in the discourse-graphs config to use sync features",
   })
 end
 

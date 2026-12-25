@@ -1,3 +1,4 @@
+local constants = require("discourse-graphs.constants")
 local console = require("discourse-graphs.utils.console")
 local contextFunctions = require("discourse-graphs.utils.contextFunctions")
 local errors = require("discourse-graphs.utils.errors")
@@ -15,7 +16,6 @@ local SPACE_LOCAL_ID_BYTES = 8
 local MISSING_PASSWORD_MESSAGE = "The password of this folder's space is not "
   .. "on this computer. To start a new space, remove spaceLocalId from "
   .. ".discourse-graphs/local.json and restart Neovim"
-local PASSWORD_KEY_PREFIX = "space-password-"
 local UUID_BYTES = 16
 local UUID_VERSION_BYTE = 7
 local UUID_VARIANT_BYTE = 9
@@ -83,7 +83,7 @@ local randomSpaceLocalId = function()
 end
 
 local getPasswordKey = function(spaceLocalId)
-  return PASSWORD_KEY_PREFIX .. spaceLocalId
+  return constants.SPACE_PASSWORD_KEY_PREFIX .. spaceLocalId
 end
 
 local createSpace = function(plugin)

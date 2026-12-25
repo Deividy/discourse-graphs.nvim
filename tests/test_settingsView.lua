@@ -242,13 +242,14 @@ T["settings view: sync mode starts at once, a username is sent"] = function()
       activate("(BETA) Sync mode")
     end),
     {
-      "Set supabaseUrl and supabasePublishableKey in the discourse-graphs config to use sync",
+      "Set supabaseUrl, supabasePublishableKey, nextApiRoot in the discourse-graphs config to use sync features",
     }
   )
   eq(readData(plugin).syncModeEnabled, false)
   vim.g.discourse_graphs = {
     supabaseUrl = "http://127.0.0.1:1",
     supabasePublishableKey = "local",
+    nextApiRoot = "http://127.0.0.1:1/api",
   }
   require("discourse-graphs.config").setup({})
   eq(

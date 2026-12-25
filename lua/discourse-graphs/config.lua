@@ -2,9 +2,6 @@ local errors = require("discourse-graphs.utils.errors")
 
 local M = {}
 
-local SYNC_NOT_CONFIGURED_MESSAGE = "Set supabaseUrl and "
-  .. "supabasePublishableKey in the discourse-graphs config to use sync"
-
 local PICKERS =
   { "auto", "snacks", "telescope", "fzf-lua", "mini.pick", "select" }
 local CONTEXT_VIEW_SIDES = { "left", "right" }
@@ -148,17 +145,6 @@ function M.get()
   return merged
 end
 
----@return DgError?
-function M.getSyncConfigError()
-  local options = M.get()
-  local isConfigured = (options.supabaseUrl or "") ~= ""
-    and (options.supabasePublishableKey or "") ~= ""
-  if isConfigured then
-    return nil
-  end
-  return errors.new("notConfigured", SYNC_NOT_CONFIGURED_MESSAGE)
-end
-
 ---@return SupabaseConfig?
 ---@return DgError?
 function M.getSupabaseConfig()
@@ -178,6 +164,12 @@ function M.getSupabaseConfig()
     supabaseConfig[name] = options[name]
   end
   return supabaseConfig, nil
+end
+
+---@return DgError?
+function M.getSyncConfigError()
+  local _, err = M.getSupabaseConfig()
+  return err
 end
 
 return M

@@ -1,7 +1,11 @@
 local editorUtils = require("discourse-graphs.utils.editor")
+local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
 
+local SAFE_GIT_OPTIONS =
+  { "-c", "safe.bareRepository=explicit", "-c", "core.fsmonitor=false" }
+local SAFE_GIT_ENV = { GIT_ALLOW_PROTOCOL = "none", GIT_NO_LAZY_FETCH = "1" }
 local GIT_TIMEOUT_MS = 2000
 local SHORT_COMMIT_LENGTH = 7
 local SYMBOL_KINDS = {
@@ -121,14 +125,31 @@ local findSymbol = function(bufnr, firstLine, lastLine)
   return symbol
 end
 
-local runGit = function(folder, arguments)
-  local command = vim.list_extend({ "git", "-C", folder }, arguments)
-  local ok, process = pcall(vim.system, command, { text = true })
+local readGit = function(folder, arguments)
+  local command = vim.list_extend({ "git" }, SAFE_GIT_OPTIONS)
+  vim.list_extend(command, { "-C", folder })
+  vim.list_extend(command, arguments)
+  local ok, process = pcall(vim.system, command, { env = SAFE_GIT_ENV })
   if not ok then
     return nil
   end
   local result = process:wait(GIT_TIMEOUT_MS)
-  return result.code == 0 and vim.trim(result.stdout) or nil
+  return result.code == 0 and result.stdout or nil
+end
+
+local runGit = function(folder, arguments)
+  local output = readGit(folder, arguments)
+  return output and vim.trim(output)
+end
+
+local toUnixLines = function(content)
+  return (content:gsub("\r\n", "\n"))
+end
+
+local isCommitted = function(file, folder, name)
+  local committed = readGit(folder, { "cat-file", "blob", "HEAD:./" .. name })
+  local current = committed and workspace.read(file)
+  return current ~= nil and toUnixLines(committed) == toUnixLines(current)
 end
 
 ---@param remote string
@@ -153,14 +174,12 @@ end
 local getCommit = function(file)
   local folder = vim.fs.dirname(file.absolutePath)
   local name = vim.fs.basename(file.absolutePath)
-  local trackedName = runGit(folder, { "ls-files", "--full-name", "--", name })
-  local isCommitted = trackedName
-    and trackedName ~= ""
-    and runGit(folder, { "diff", "--quiet", "HEAD", "--", name })
-  local commit = isCommitted and runGit(folder, { "rev-parse", "HEAD" })
+  local commit = isCommitted(file, folder, name)
+    and runGit(folder, { "rev-parse", "HEAD" })
   if not commit then
     return nil
   end
+  local prefix = runGit(folder, { "rev-parse", "--show-prefix" }) or ""
   local remote = runGit(folder, { "remote", "get-url", "origin" })
   local remoteBranches = remote
     and runGit(folder, { "branch", "-r", "--contains", commit })
@@ -172,7 +191,7 @@ local getCommit = function(file)
       "%s/blob/%s/%s",
       webUrl,
       commit,
-      encodePath(trackedName)
+      encodePath(prefix .. name)
     ),
   }
 end

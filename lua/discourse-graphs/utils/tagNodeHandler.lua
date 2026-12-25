@@ -8,11 +8,14 @@ local getNodeTagColors =
   require("discourse-graphs.utils.colorUtils").getNodeTagColors
 local jsString = require("discourse-graphs.utils.jsString")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
-local maskNonProse = require("discourse-graphs.utils.maskNonProse").maskNonProse
+local nonProseMask = require("discourse-graphs.utils.maskNonProse")
 local notice = require("discourse-graphs.utils.notice").notice
 local pluginRegistry = require("discourse-graphs.plugin")
 local taggedLine = require("discourse-graphs.utils.taggedLine")
 local workspace = require("discourse-graphs.utils.workspace")
+
+local blankSpans = nonProseMask.blankSpans
+local maskNonProse = nonProseMask.maskNonProse
 
 local M = {}
 
@@ -23,7 +26,6 @@ local REFRESH_EVENTS = { "BufEnter", "TextChanged", "TextChangedI" }
 local HOTKEY_VARIABLE = "discourse_graphs_node_tag_hotkey"
 local INFO_NOTICE_MS = 3000
 local ERROR_NOTICE_MS = 5000
-local WIKILINK = "%[%[[^\n]-%]%]"
 local ATTACHED_VARIABLE = "discourse_graphs_tags"
 local HOTKEY_MODE = "i"
 local COMMENT_START = "^[%p%s]+"
@@ -75,11 +77,7 @@ function M.buildTagStyleIndex(plugin)
 end
 
 local hideWikilinks = function(line)
-  return (
-    line:gsub(WIKILINK, function(link)
-      return string.rep(" ", #link)
-    end)
-  )
+  return blankSpans(line, "[[", "]]")
 end
 
 local collectLineRanges = function(ranges, params)

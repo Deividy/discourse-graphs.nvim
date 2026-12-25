@@ -1,5 +1,6 @@
 local canvasOperations =
   require("discourse-graphs.components.canvas.utils.canvasOperations")
+local jsString = require("discourse-graphs.utils.jsString")
 local json = require("discourse-graphs.utils.json")
 local notice = require("discourse-graphs.utils.notice").notice
 local picker = require("discourse-graphs.components.picker")
@@ -20,10 +21,9 @@ function M.readLinkUrl(shape)
   if shape.type == TEXT_SHAPE_TYPE then
     return textShapeLink.getTextShapeLinkUrl(shape)
   end
-  local url = type(shape.props) == "table" and shape.props.url or nil
-  local isAllowed = type(url) == "string"
-    and textShapeLink.isAllowedTextLinkUrl(url)
-  return isAllowed and url or ""
+  local storedUrl = type(shape.props) == "table" and shape.props.url or nil
+  local url = type(storedUrl) == "string" and jsString.trim(storedUrl) or ""
+  return textShapeLink.isAllowedTextLinkUrl(url) and url or ""
 end
 
 ---@param shape table

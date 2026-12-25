@@ -349,6 +349,9 @@ uploaded, and node titles are sent to the backend's embedding service. Sync
 mode is your own choice and is not saved in `data.json`. Publishing a note
 also uploads the files it embeds.
 
+Sync mode is turned on per computer. A folder that comes with it turned on,
+for example a cloned repository, starts with it off.
+
 Nothing is deleted from the backend by itself.
 `:DG sync-discourse-nodes-to-supabase` asks first when nodes in the backend
 are no longer in the folder.
@@ -422,5 +425,9 @@ gone. With sync mode on, the code is uploaded with the node.
 - Renaming a code file does not update the nodes that reference it: they say
   "(changed)" until the path in `codeReferences` is corrected.
 - On Linux the creation time of an imported file cannot be set.
+- Files in `.discourse-graphs/` that are symbolic links are read but not
+  written. Paths with `..` are refused.
+- Dots at the start of the name of an imported folder or attachment are
+  removed, so an import never creates a hidden folder.
 
  vim:tw=78:ts=8:et:ft=help:norl:

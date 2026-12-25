@@ -4,6 +4,8 @@ local console = require("discourse-graphs.utils.console")
 local errors = require("discourse-graphs.utils.errors")
 local generateUid = require("discourse-graphs.utils.generateUid").generateUid
 local json = require("discourse-graphs.utils.json")
+local localStorage = require("discourse-graphs.utils.localStorage")
+local notice = require("discourse-graphs.utils.notice").notice
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
@@ -11,6 +13,8 @@ local M = {}
 local DATA_FILE_INDENT = 2
 local HOME_FOLDER_MESSAGE = "The home folder cannot hold a discourse graph. "
   .. "Open a file in a project folder"
+local SYNC_MODE_OFF_MESSAGE = "Sync mode is off: it was not turned on from "
+  .. "this computer. Turn it on in the settings to use it"
 local TYPE_LIST_KEYS = { "nodeTypes", "relationTypes", "discourseRelations" }
 
 ---@class DiscourseGraphPlugin
@@ -107,6 +111,23 @@ local assignSettings = function(loadedData, localData)
     settings[key] = value
   end
   return settings
+end
+
+local hasSpaceOnThisComputer = function(settings)
+  local spaceLocalId = settings.spaceLocalId
+  return type(spaceLocalId) == "string"
+    and localStorage.getItem(
+        constants.SPACE_PASSWORD_KEY_PREFIX .. spaceLocalId
+      )
+      ~= nil
+end
+
+local refuseForeignSyncMode = function(settings)
+  if not settings.syncModeEnabled or hasSpaceOnThisComputer(settings) then
+    return
+  end
+  settings.syncModeEnabled = false
+  notice(SYNC_MODE_OFF_MESSAGE)
 end
 
 local hasLocalKeys = function(loadedData)
@@ -237,6 +258,7 @@ function M.loadSettings(plugin)
 
   plugin.settings =
     assignSettings(loadedData or json.object({}), localData or json.object({}))
+  refuseForeignSyncMode(plugin.settings)
   plugin.localContent = encodeLocalSettings(plugin.settings)
   plugin.dataContent = loadedData
       and workspace.read(workspace.getDataFilePath(plugin.workspacePath))

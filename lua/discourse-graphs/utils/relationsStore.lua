@@ -5,7 +5,6 @@ local discourseLinkFrontmatter =
   require("discourse-graphs.utils.discourseLinkFrontmatter")
 local errors = require("discourse-graphs.utils.errors")
 local json = require("discourse-graphs.utils.json")
-local jsString = require("discourse-graphs.utils.jsString")
 local nodeInstanceIdUtils = require("discourse-graphs.utils.nodeInstanceId")
 local listRelations =
   require("discourse-graphs.utils.relationsEndpointIndex").listRelations

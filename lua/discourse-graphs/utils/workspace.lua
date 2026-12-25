@@ -82,6 +82,10 @@ function M.normalizePath(path)
   return normalized == "" and ROOT_PATH or normalizeNfc(normalized)
 end
 
+local leavesFolder = function(relativePath)
+  return vim.list_contains(vim.split(relativePath, "/", { plain = true }), "..")
+end
+
 local toRealPath = function(path)
   local real = uv.fs_realpath(path)
   if real then
@@ -207,7 +211,10 @@ end
 ---@return TFile?
 function M.makeFile(plugin, path)
   local relativePath = M.toWorkspaceRelativePath(plugin, path)
-  if not relativePath or relativePath == ROOT_PATH then
+  local isFilePath = relativePath
+    and relativePath ~= ROOT_PATH
+    and not leavesFolder(relativePath)
+  if not isFilePath then
     return nil
   end
   local name = vim.fs.basename(relativePath)
@@ -221,6 +228,13 @@ function M.makeFile(plugin, path)
     absolutePath = isAbsolute(path) and findInsideWorkspace(plugin, path)
       or vim.fs.joinpath(plugin.workspacePath, relativePath),
   }
+end
+
+---@param plugin DiscourseGraphPlugin
+---@param file TFile
+---@return boolean
+function M.isStoredInWorkspace(plugin, file)
+  return isInside(plugin.workspacePath, toRealPath(file.absolutePath))
 end
 
 ---@param target TFile|string
@@ -524,7 +538,21 @@ local readDiskWithToken = function(path)
   return content, token, nil
 end
 
+local makeOutsideError = function(path)
+  return errors.new("invalidArgument", path .. " is outside the workspace")
+end
+
+local isLinkedDataFile = function(path)
+  local stats = uv.fs_lstat(path)
+  return stats ~= nil
+    and stats.type == "link"
+    and vim.fs.basename(vim.fs.dirname(path)) == DATA_FOLDER_NAME
+end
+
 local writeInPlace = function(path, content)
+  if isLinkedDataFile(path) then
+    return errors.new("unreadable", path .. " is a link and is not written")
+  end
   local fd, openError = uv.fs_open(path, "w", DEFAULT_FILE_MODE)
   if not fd then
     return errors.new("unreadable", openError)
@@ -768,7 +796,11 @@ end
 ---@return boolean?
 ---@return DgError?
 function M.createFolder(plugin, path)
-  local folder = vim.fs.joinpath(plugin.workspacePath, M.normalizePath(path))
+  local relativePath = M.normalizePath(path)
+  if leavesFolder(relativePath) then
+    return nil, makeOutsideError(path)
+  end
+  local folder = vim.fs.joinpath(plugin.workspacePath, relativePath)
   local ok, err = pcall(vim.fn.mkdir, folder, "p", FOLDER_MODE)
   if not ok then
     return nil, errors.new("unreadable", tostring(err))
@@ -784,8 +816,7 @@ end
 function M.create(plugin, path, data)
   local file = M.makeFile(plugin, path)
   if not file then
-    return nil,
-      errors.new("invalidArgument", path .. " is outside the workspace")
+    return nil, makeOutsideError(path)
   end
   if M.exists(file) then
     return nil, errors.new("fileExists", "File already exists.")
@@ -857,8 +888,7 @@ end
 function M.rename(plugin, file, newPath)
   local renamed = M.makeFile(plugin, newPath)
   if not renamed then
-    return nil,
-      errors.new("invalidArgument", newPath .. " is outside the workspace")
+    return nil, makeOutsideError(newPath)
   end
   if renamed.path == file.path then
     return file, nil

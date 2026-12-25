@@ -1,4 +1,3 @@
-local assetLimits = require("discourse-graphs.utils.assetLimits")
 local async = require("discourse-graphs.utils.async")
 local console = require("discourse-graphs.utils.console")
 local crossAppConverters = require("discourse-graphs.utils.crossAppConverters")
@@ -33,12 +32,12 @@ local FEATURE = "Import nodes from another space"
 local ASSETS_BUCKET_NAME = "assets"
 local FOLDER_OCCUPANT = "folder"
 local HASH_SUFFIX_LENGTH = 8
+local CONTENT_HASH_LENGTH = 64
 local MAX_TEMPLATE_FILE_NAME_BYTES = 200
 local TEMPLATE_CREATED_NOTICE_MS = 4000
 local TEMPLATE_SKIPPED_NOTICE_MS = 6000
 local MS_PER_SECOND = 1000
 local MARKDOWN_SUFFIX = ".md"
-local INVALID_FILE_NAME_CHARS = '[<>:"/\\|?*]'
 local WIKI_LINK_PATTERN = "%[%[([^%]]+)%]%]"
 local MARKDOWN_LINK_PATTERN = "(!?)%[([^%]]*)%]%(([^)]+)%)"
 local MARKDOWN_IMAGE_PATTERN = "!%[([^%]]*)%]%(([^)]+)%)"
@@ -46,7 +45,6 @@ local UTF8_CHARACTER_PATTERN = "[%z\1-\127\194-\244][\128-\191]*"
 local HALF_MS = 0.5
 local URI_UNRESERVED_PATTERN = "[^%w%-_%.!~%*'%(%)]"
 local UNRESOLVABLE_TEMPLATE_REASONS = {
-  ["Templates plugin is not enabled"] = true,
   ["Templates folder path is not configured"] = true,
 }
 local NODE_TYPE_KEYS = {
@@ -197,6 +195,12 @@ local fetchNodeContentForImport = function(params)
   return importedNodeContent.resolveImportedNodeContent(rows or {})
 end
 
+local isContentHash = function(value)
+  return type(value) == "string"
+    and #value == CONTENT_HASH_LENGTH
+    and value:match("^%x+$") ~= nil
+end
+
 local fetchFileReferences = function(params)
   local err, rows =
     async.call(http.select, params.client, "my_file_references", {
@@ -208,6 +212,9 @@ local fetchFileReferences = function(params)
     console.error("Error fetching file references:", err)
     return {}
   end
+  local validRows = vim.tbl_filter(function(row)
+    return isContentHash(row.filehash)
+  end, rows or {})
   return vim.tbl_map(function(row)
     return {
       filepath = row.filepath,
@@ -216,7 +223,7 @@ local fetchFileReferences = function(params)
       created = toOptionalEpochMs(row.created),
       last_modified = toOptionalEpochMs(row.last_modified),
     }
-  end, rows or {})
+  end, validRows)
 end
 
 local downloadFileFromStorage = function(client, filehash)
@@ -230,6 +237,10 @@ local downloadFileFromStorage = function(client, filehash)
       string.format("Exception downloading file %s:", filehash),
       err
     )
+    return nil
+  end
+  if files.sha256(content) ~= filehash:lower() then
+    console.error(string.format("File %s does not match its hash", filehash))
     return nil
   end
   return content
@@ -595,10 +606,10 @@ end
 local sanitizePathForImport = function(path)
   local segments = {}
   for _, rawSegment in ipairs(vim.split(path, "/", { plain = true })) do
-    local segment = M.sanitizeFileName(rawSegment)
-    if segment == ".." then
+    local segment = importFolderMetadata.sanitizeFolderName(rawSegment)
+    if M.sanitizeFileName(rawSegment) == ".." then
       table.remove(segments)
-    elseif segment ~= "" and segment ~= "." then
+    elseif segment ~= "" then
       table.insert(segments, segment)
     end
   end
@@ -843,7 +854,7 @@ local createImportedTemplate = function(plugin, newNodeType, parsed)
   notice(
     string.format(
       'Node type "%s" imported without template: %s.'
-        .. " Configure the Templates plugin to use templates.",
+        .. " Set templatesFolder in the discourse-graphs config.",
       parsed.name,
       result.reason
     ),
@@ -1544,12 +1555,7 @@ end
 M.parseFrontmatter = frontmatterUtils.parseFrontmatter
 M.getSpaceNameIdFromRid = spaceFromRid.getSpaceNameIdFromRid
 
----@param fileName string
----@return string
-function M.sanitizeFileName(fileName)
-  local withoutInvalidChars = fileName:gsub(INVALID_FILE_NAME_CHARS, "")
-  return jsString.trim(jsString.collapseWhitespace(withoutInvalidChars))
-end
+M.sanitizeFileName = importFolderMetadata.sanitizeFileName
 
 ---@param plugin DiscourseGraphPlugin
 ---@return table<string, boolean>
