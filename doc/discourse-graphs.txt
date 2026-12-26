@@ -43,11 +43,10 @@ with `.discourse-graphs/` or `.git`, else the folder of the file, unless
 `.discourse-graphs/` there, with the settings in `data.json` and the
 relations in `relations.json`. Nodes are Markdown files.
 
-The folder can be committed. `local.json` holds your own settings (hotkeys,
-overlays, sync mode, username, the id of your space in the backend) and is
-ignored by git. The password of the space is outside the folder, in
-`discourse-graphs/` under your state folder. Whoever clones the repository
-gets a space of their own.
+`local.json` holds your own settings (hotkeys, overlays, sync mode, username,
+the id of your space in the backend) and is ignored by git. The password of
+the space is outside the folder, in `discourse-graphs/` under your state
+folder.
 
 An optional picker is used when installed: snacks.nvim, telescope.nvim,
 fzf-lua or mini.pick. Without one, |vim.ui.select()| is used.

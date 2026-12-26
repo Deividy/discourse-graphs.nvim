@@ -154,12 +154,6 @@ Found a bug? [Open an issue](https://github.com/Deividy/discourse-graphs.nvim/is
 
 ---
 
-## Working with your team
-
-Commit the `.discourse-graphs/` folder and the notes, and everybody has the same graph. Your personal settings are not committed.
-
----
-
 ## Development
 
 ```shell
