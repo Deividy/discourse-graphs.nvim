@@ -3,7 +3,6 @@ local canvasOperations =
 local console = require("discourse-graphs.utils.console")
 local createNode = require("discourse-graphs.utils.createNode")
 local errors = require("discourse-graphs.utils.errors")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local relationJsonUtils =
   require("discourse-graphs.components.canvas.utils.relationJsonUtils")
 local showToast =
@@ -76,7 +75,7 @@ end
 
 ---@param params CreateNodeAtParams
 function M.openCreateDiscourseNodeAt(params)
-  lazyRequire.need("components.ModifyNodeModal").open({
+  require("discourse-graphs.components.ModifyNodeModal").open({
     plugin = params.plugin,
     nodeTypes = params.plugin.settings.nodeTypes,
     initialNodeType = params.initialNodeType,

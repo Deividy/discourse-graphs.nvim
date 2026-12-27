@@ -1,6 +1,5 @@
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local jsString = require("discourse-graphs.utils.jsString")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local maskNonProse = require("discourse-graphs.utils.maskNonProse").maskNonProse
 local unicode = require("discourse-graphs.utils.unicode")
 local workspace = require("discourse-graphs.utils.workspace")
@@ -13,7 +12,7 @@ local HEAD_CHUNK_BYTES = 4096
 local READ_MODE = 292
 local RACY_WINDOW_SECONDS = 2
 local MARKDOWN_EXTENSION = "md"
-local FRONTMATTER_START = "^%-%-%-\r?\n"
+local FRONTMATTER_START = "^\239?\187?\191?%-%-%-\r?\n"
 local TAG_PATTERN = "()#([^%s!\"#$%%&'()*+,.:;<=>?@^`{|}~%[%]\\]+)"
 local TAG_BOUNDARY = "^[%s*=~]?$"
 local WIKILINK = "%[%[[^\n]-%]%]"
@@ -48,10 +47,8 @@ local dropPath = function(plugin, metadata, path)
 end
 
 local subscribe = function(plugin, metadata)
-  local fileChangeListener = lazyRequire.optional("utils.fileChangeListener")
-  if not fileChangeListener or not fileChangeListener.onChange then
-    return
-  end
+  local fileChangeListener =
+    require("discourse-graphs.utils.fileChangeListener")
   metadata.isSubscribed = true
   fileChangeListener.onChange(plugin, function(change)
     dropPath(plugin, metadata, change.filePath)

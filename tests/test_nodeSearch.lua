@@ -617,7 +617,6 @@ T["insert target: a buffer outside the workspace has none"] = function()
   vim.cmd.enew()
   local editor = editorUtils.getActiveEditor()
   eq(editorInsertTarget.snapshotInsertTarget(plugin, editor), nil)
-  eq(QueryEngine.new(plugin):functional(), false)
 end
 
 return T

@@ -1,21 +1,10 @@
-local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local metadataCache = require("discourse-graphs.utils.metadataCache")
 local toNonEmptyString =
   require("discourse-graphs.utils.values").toNonEmptyString
 
 local M = {}
 
----@param plugin DiscourseGraphPlugin
----@param file TFile
----@return table?
-function M.getFileFrontmatter(plugin, file)
-  local metadataCache = lazyRequire.optional("utils.metadataCache")
-  if not metadataCache then
-    return (frontmatterUtils.getFrontmatter(file))
-  end
-  local fileCache = metadataCache.getFileCache(plugin, file)
-  return fileCache and fileCache.frontmatter or nil
-end
+M.getFileFrontmatter = metadataCache.getFrontmatter
 
 ---@param frontmatter table?
 ---@return string?

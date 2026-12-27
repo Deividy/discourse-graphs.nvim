@@ -1,21 +1,16 @@
 local date = require("discourse-graphs.utils.date")
 local generateUid = require("discourse-graphs.utils.generateUid").generateUid
-local ImportedSchemaMeta =
-  require("discourse-graphs.components.ImportedSchemaMeta")
 local json = require("discourse-graphs.utils.json")
 local notice = require("discourse-graphs.utils.notice").notice
 local picker = require("discourse-graphs.components.picker")
+local schemaList = require("discourse-graphs.components.schemaList")
 local scratchView = require("discourse-graphs.components.scratchView")
 local tldrawColors = require("discourse-graphs.utils.tldrawColors")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
 
 local M = {}
 
-local LIST = "relationTypes"
-local ACCEPTED_STATUS = "accepted"
 local LABEL_WIDTH = 28
-local ACCEPT_TEXT = "Accept this relation type from %s to create relations "
-  .. "of this type"
 local NEW_RELATION_TYPE_KEYS =
   { "id", "label", "complement", "color", "created", "modified" }
 
@@ -35,58 +30,22 @@ M.FIELD_CONFIG_ARRAY = {
   { key = "color", label = "Color" },
 }
 
-local isImported = function(relationType)
-  return typeUtils.getImportInfo(relationType.importedFromRid).isImported
-end
-
-local indexOfId = function(relationTypes, id)
-  for index, relationType in ipairs(relationTypes) do
-    if relationType.id == id then
-      return index
+---@type SchemaList
+local LIST = {
+  name = "relationTypes",
+  addText = "Add relation type",
+  acceptText = "Accept this relation type from %s to create relations "
+    .. "of this type",
+  isComplete = typeUtils.isCompleteRelationType,
+  getErrors = function(relationTypes)
+    local errorsById = {}
+    local errorsByIndex = typeUtils.getRelationTypeErrors(relationTypes)
+    for index, message in pairs(errorsByIndex) do
+      errorsById[relationTypes[index].id] = message
     end
-  end
-  return nil
-end
-
-local dropIncompleteLocalTypes = function(relationTypes)
-  return vim.tbl_filter(function(relationType)
-    return isImported(relationType)
-      or typeUtils.isCompleteRelationType(relationType)
-  end, relationTypes)
-end
-
-local saveSettings = function(context)
-  local state = context.useList(LIST)
-  state.errors = {}
-  for index, message in pairs(typeUtils.getRelationTypeErrors(state.items)) do
-    state.errors[state.items[index].id] = message
-  end
-  if next(state.errors) then
-    context.refresh()
-    return
-  end
-
-  local persisted, importedTypes = {}, {}
-  for _, relationType in ipairs(dropIncompleteLocalTypes(state.items)) do
-    table.insert(
-      isImported(relationType) and importedTypes or persisted,
-      relationType
-    )
-  end
-  context.persistList(LIST, vim.list_extend(persisted, importedTypes))
-end
-
-local handleRelationTypeChange = function(context, id, field, value)
-  local items = context.useList(LIST).items
-  local index = indexOfId(items, id)
-  if not index then
-    return
-  end
-  local updated = json.copy(items[index])
-  updated[field] = value
-  updated.modified = date.now()
-  items[index] = updated
-end
+    return errorsById
+  end,
+}
 
 local editText = function(context, relationType, fieldConfig, onDone)
   picker.input({
@@ -97,9 +56,13 @@ local editText = function(context, relationType, fieldConfig, onDone)
       return
     end
     if text ~= relationType[fieldConfig.key] then
-      handleRelationTypeChange(context, relationType.id, fieldConfig.key, text)
+      schemaList.change(
+        context,
+        LIST,
+        { id = relationType.id, key = fieldConfig.key, value = text }
+      )
     end
-    saveSettings(context)
+    schemaList.save(context, LIST)
     if onDone then
       onDone()
     end
@@ -116,8 +79,12 @@ local editColor = function(context, relationType)
     if not colorName then
       return
     end
-    handleRelationTypeChange(context, relationType.id, "color", colorName)
-    saveSettings(context)
+    schemaList.change(
+      context,
+      LIST,
+      { id = relationType.id, key = "color", value = colorName }
+    )
+    schemaList.save(context, LIST)
   end)
 end
 
@@ -163,28 +130,9 @@ local confirmDeleteRelationType = function(context, relationType)
       )
       return
     end
-    local state = context.useList(LIST)
-    state.items = vim.tbl_filter(function(candidate)
-      return candidate.id ~= relationType.id
-    end, state.items)
-    context.persistList(LIST, dropIncompleteLocalTypes(state.items))
+    schemaList.remove(context, LIST, relationType.id)
     notice("Relation type deleted successfully")
   end)
-end
-
-local acceptRelationType = function(context, relationType)
-  if not typeUtils.isProvisionalSchema(relationType) then
-    return
-  end
-  local items = context.useList(LIST).items
-  local index = indexOfId(items, relationType.id)
-  if not index then
-    return
-  end
-  local accepted = json.copy(items[index])
-  accepted.status = ACCEPTED_STATUS
-  items[index] = accepted
-  context.persistList(LIST, dropIncompleteLocalTypes(items))
 end
 
 local getRowData = function(context, relationType)
@@ -193,7 +141,7 @@ local getRowData = function(context, relationType)
       confirmDeleteRelationType(context, relationType)
     end,
     accept = function()
-      acceptRelationType(context, relationType)
+      schemaList.acceptAndSave(context, LIST, relationType.id)
     end,
   }
 end
@@ -201,7 +149,7 @@ end
 local addField = function(rows, context, relationType, fieldConfig)
   local data = getRowData(context, relationType)
   data.activate = function()
-    if not isImported(relationType) then
+    if not schemaList.isImported(relationType) then
       EDITORS[fieldConfig.key](context, relationType, fieldConfig)
     end
   end
@@ -234,58 +182,20 @@ local addRelationType = function(rows, context, relationType)
   for _, fieldConfig in ipairs(M.FIELD_CONFIG_ARRAY) do
     addField(rows, context, relationType, fieldConfig)
   end
-  local message = context.useList(LIST).errors[relationType.id]
-  if message then
-    table.insert(rows, {
-      text = "    " .. message,
-      highlight = scratchView.HIGHLIGHTS.error,
-      data = data,
-    })
-  end
-  ImportedSchemaMeta.addRows(rows, {
-    plugin = context.plugin,
-    schema = relationType,
-    acceptText = ACCEPT_TEXT,
-    data = data,
-  })
-  table.insert(rows, { text = "" })
-end
-
-local addGroup = function(rows, context, heading, relationTypes)
-  if heading and #relationTypes > 0 then
-    table.insert(rows, {
-      text = "  " .. heading,
-      highlight = scratchView.HIGHLIGHTS.heading,
-    })
-  end
-  for _, relationType in ipairs(relationTypes) do
-    addRelationType(rows, context, relationType)
-  end
+  schemaList.addFooter(
+    rows,
+    { context = context, list = LIST, schema = relationType, data = data }
+  )
 end
 
 ---@param context SettingsContext
 ---@return ScratchRow[]
 function M.getRows(context)
-  local groups = typeUtils.groupByImportSource(context.useList(LIST).items)
-  local rows = {}
-  addGroup(
-    rows,
+  return schemaList.getRows(
     context,
-    groups.showLocalHeading and "Local" or nil,
-    groups["local"]
+    LIST,
+    { onAdd = M.add, addSchema = addRelationType }
   )
-  table.insert(rows, {
-    text = "  <Add relation type>",
-    highlight = scratchView.HIGHLIGHTS.accent,
-    data = {
-      activate = function()
-        M.add(context)
-      end,
-    },
-  })
-  table.insert(rows, { text = "" })
-  addGroup(rows, context, "Imported", groups.imported)
-  return rows
 end
 
 ---@param context SettingsContext
@@ -299,7 +209,7 @@ function M.add(context)
     created = now,
     modified = now,
   }, NEW_RELATION_TYPE_KEYS)
-  table.insert(context.useList(LIST).items, newRelationType)
+  table.insert(context.useList(LIST.name).items, newRelationType)
   context.refresh()
 
   local labelConfig, complementConfig =

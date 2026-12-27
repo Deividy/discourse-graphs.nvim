@@ -1,5 +1,7 @@
 local assetStore =
   require("discourse-graphs.components.canvas.stores.assetStore")
+local console = require("discourse-graphs.utils.console")
+local lists = require("discourse-graphs.utils.lists")
 local notice = require("discourse-graphs.utils.notice").notice
 local relationsStore = require("discourse-graphs.utils.relationsStore")
 local showToast =
@@ -103,6 +105,7 @@ function M.persistRelationBetweenNodeShapes(params, callback)
     relationTypeId = params.relationTypeId,
   }, function(addError, result)
     if addError or not result then
+      console.error("Failed to save relation", addError)
       showToast({
         severity = "error",
         title = "Failed to Save Relation",
@@ -124,30 +127,18 @@ function M.persistRelationBetweenNodeShapes(params, callback)
   end)
 end
 
-local findRelation = function(plugin, relationshipId)
-  for _, relation in ipairs(plugin.settings.discourseRelations) do
-    if relation.id == relationshipId then
-      return relation
-    end
-  end
-  return nil
-end
-
-local isSameFile = function(left, right)
-  return left == right or left.path == right.path
-end
-
 local findRequestedRelation = function(plugin, file, params)
   local relationshipId = params.relationshipId
   local relationshipTargetFile = params.relationshipTargetFile
   if not relationshipId or relationshipId == "" then
     return nil
   end
-  if not relationshipTargetFile or isSameFile(relationshipTargetFile, file) then
+  if not relationshipTargetFile or relationshipTargetFile.path == file.path then
     return nil
   end
 
-  local relation = findRelation(plugin, relationshipId)
+  local relation =
+    lists.findById(plugin.settings.discourseRelations, relationshipId)
   if not relation then
     return nil
   end

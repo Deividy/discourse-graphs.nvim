@@ -2,6 +2,7 @@ local console = require("discourse-graphs.utils.console")
 local constants = require("discourse-graphs.constants")
 local GeneralSettings = require("discourse-graphs.components.GeneralSettings")
 local json = require("discourse-graphs.utils.json")
+local lists = require("discourse-graphs.utils.lists")
 local NodeTypeSettings = require("discourse-graphs.components.NodeTypeSettings")
 local pluginRegistry = require("discourse-graphs.plugin")
 local RelationshipSettings =
@@ -53,15 +54,6 @@ M.TABS = {
 ---@field useList fun(list: SettingsListName): SettingsListState
 ---@field persistList fun(list: SettingsListName, items: table[])
 
-local findTab = function(id)
-  for _, tab in ipairs(M.TABS) do
-    if tab.id == id then
-      return tab
-    end
-  end
-  return nil
-end
-
 local getHeaderRows = function(state)
   local labels = {}
   for _, tab in ipairs(M.TABS) do
@@ -90,7 +82,7 @@ local getRows = function(state)
   local rows = getHeaderRows(state)
   vim.list_extend(
     rows,
-    findTab(state.activeTabId).module.getRows(state.context)
+    lists.findById(M.TABS, state.activeTabId).module.getRows(state.context)
   )
   table.insert(rows, { text = "" })
   table.insert(rows, { text = HINT, highlight = scratchView.HIGHLIGHTS.muted })
@@ -150,22 +142,17 @@ local showTab = function(state, tabId)
 end
 
 local cycleTab = function(state, step)
-  local tabs = M.TABS
-  local activeIndex = 0
-  for index, tab in ipairs(tabs) do
-    if tab.id == state.activeTabId then
-      activeIndex = index
-    end
-  end
-  local nextIndex = (activeIndex - 1 + step) % #tabs + 1
-  showTab(state, tabs[nextIndex].id)
+  local _, activeIndex = lists.findById(M.TABS, state.activeTabId)
+  local nextIndex = (activeIndex - 1 + step) % #M.TABS + 1
+  showTab(state, M.TABS[nextIndex].id)
 end
 
-local callRow = function(functionName, desc)
+local callRow = function(state, functionName, desc)
   return {
     desc = desc,
     callback = function(row)
       if row and row.data and row.data[functionName] then
+        pluginRegistry.reloadSettings(state.plugin)
         row.data[functionName]()
       end
     end,
@@ -174,13 +161,13 @@ end
 
 local makeMappings = function(state)
   local mappings = {
-    ["<CR>"] = callRow("activate", "Edit setting"),
-    d = callRow("delete", "Delete"),
-    A = callRow("accept", "Accept"),
+    ["<CR>"] = callRow(state, "activate", "Edit setting"),
+    d = callRow(state, "delete", "Delete"),
+    A = callRow(state, "accept", "Accept"),
     a = {
       desc = "Add",
       callback = function()
-        local add = findTab(state.activeTabId).module.add
+        local add = lists.findById(M.TABS, state.activeTabId).module.add
         if add then
           add(state.context)
         end

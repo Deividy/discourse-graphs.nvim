@@ -6,24 +6,18 @@ local typeUtils = require("discourse-graphs.utils.typeUtils")
 
 local M = {}
 
-local SUBPATH_START = "#"
+local SUBPATH = "#.*$"
 
 ---@class DiscourseLinkTarget
 ---@field file TFile
 ---@field nodeType DiscourseNode
 ---@field relationCount integer
 
-local parseLinktext = function(linktext)
-  local subpathIndex = linktext:find(SUBPATH_START, 1, true)
-  local path = subpathIndex and linktext:sub(1, subpathIndex - 1) or linktext
-  return { path = vim.trim(path) }
-end
-
 ---@param params { plugin: DiscourseGraphPlugin, linktext: string, sourcePath: string }
 ---@return DiscourseLinkTarget?
 function M.resolveDiscourseLinkTarget(params)
   local plugin = params.plugin
-  local path = parseLinktext(params.linktext).path
+  local path = vim.trim((params.linktext:gsub(SUBPATH, "")))
   if path == "" then
     return nil
   end

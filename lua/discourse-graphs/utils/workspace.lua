@@ -40,23 +40,17 @@ local LINE_ENDINGS = { unix = "\n", dos = "\r\n", mac = "\r" }
 ---@field mtime integer
 ---@field size integer
 
----@alias WriteOutcome "written" | "unchanged" | "diverged" | "unreadable"
+---@alias WriteOutcome "written" | "unchanged" | "unreadable"
 
 ---@class WriteResult
 ---@field outcome WriteOutcome
 ---@field content? string
----@field onDisk? string
 ---@field target? "disk" | "buffer"
 ---@field error? DgError
 ---@field data? unknown
 
 ---@class ProcessOptions
 ---@field create? boolean
----@field lastKnown? string
-
----@class ProcessJsonOptions
----@field indent? integer|string
----@field default? fun(): unknown
 
 ---@class FolderListing
 ---@field token string
@@ -498,13 +492,7 @@ local makeToken = function(path)
   if not stats then
     return "missing"
   end
-  return string.format(
-    "%d:%d:%d:%d",
-    stats.mtime.sec,
-    stats.mtime.nsec,
-    stats.size,
-    stats.ino
-  )
+  return M.makeToken(stats) .. ":" .. stats.ino
 end
 
 local readDisk = function(path)
@@ -610,9 +598,6 @@ local processDisk = function(path, fn, options)
     if onDisk == nil and not options.create then
       return makeNotFound(path)
     end
-    if options.lastKnown ~= nil and onDisk ~= options.lastKnown then
-      return { outcome = "diverged", onDisk = onDisk }
-    end
 
     local updated, earlyResult = runTransform(fn, onDisk)
     if earlyResult then
@@ -670,7 +655,8 @@ local writeBufferText = function(bufnr, text)
   if text:sub(-#lineEnding) == lineEnding then
     text = text:sub(1, -#lineEnding - 1)
   end
-  local newLines = vim.split(text, lineEnding, { plain = true })
+  local newLines =
+    vim.split((text:gsub(lineEnding, "\n")), "\n", { plain = true })
   local oldLines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
 
   local prefix = countSharedLines(oldLines, newLines, fromStart)
@@ -719,19 +705,14 @@ local syncCleanBuffer = function(bufnr, onDisk)
   end
 end
 
-local processBuffer = function(bufnr, path, fn, options)
+local processBuffer = function(bufnr, path, fn)
   local hasUnsavedChanges = vim.bo[bufnr].modified
   local onDisk = readDisk(path)
   if not hasUnsavedChanges and onDisk ~= nil then
     syncCleanBuffer(bufnr, onDisk)
   end
 
-  local current = readBufferText(bufnr)
-  if options.lastKnown ~= nil and current ~= options.lastKnown then
-    return { outcome = "diverged", onDisk = current }
-  end
-
-  local updated, earlyResult = runTransform(fn, current)
+  local updated, earlyResult = runTransform(fn, readBufferText(bufnr))
   if earlyResult then
     return earlyResult
   end
@@ -777,7 +758,7 @@ function M.process(target, fn, options)
   local path = toAbsolutePath(target)
   local bufnr = M.findBuffer(path)
   if bufnr then
-    return processBuffer(bufnr, path, fn, options)
+    return processBuffer(bufnr, path, fn)
   end
   return processDisk(path, fn, options)
 end
@@ -849,6 +830,26 @@ function M.modify(target, data)
     vim.cmd(string.format("silent! checktime %d", bufnr))
   end
   return true, nil
+end
+
+---@param result WriteResult
+---@param file TFile
+---@return DgError?
+function M.getWriteError(result, file)
+  if result.outcome == "written" or result.outcome == "unchanged" then
+    return nil
+  end
+  local message = string.format("Could not write %s", file.path)
+  return result.error or errors.new("unreadable", message)
+end
+
+---@param result WriteResult
+---@param file TFile
+function M.assertWritten(result, file)
+  local err = M.getWriteError(result, file)
+  if err then
+    error(err, 0)
+  end
 end
 
 ---@param target TFile|string

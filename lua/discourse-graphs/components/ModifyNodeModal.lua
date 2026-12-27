@@ -1,3 +1,4 @@
+local codeReferences = require("discourse-graphs.utils.codeReferences")
 local console = require("discourse-graphs.utils.console")
 local createNode = require("discourse-graphs.utils.createNode")
 local errors = require("discourse-graphs.utils.errors")
@@ -8,6 +9,7 @@ local notice = require("discourse-graphs.utils.notice").notice
 local nodeTypeHighlights =
   require("discourse-graphs.components.nodeTypeHighlights")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
+local values = require("discourse-graphs.utils.values")
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
@@ -91,11 +93,7 @@ end
 
 local getNodeTypeIdForFile = function(file)
   local frontmatter = frontmatterUtils.getFrontmatter(file) or {}
-  local nodeTypeId = frontmatter.nodeTypeId
-  if type(nodeTypeId) == "string" and nodeTypeId ~= "" then
-    return nodeTypeId
-  end
-  return nil
+  return values.toNonEmptyString(frontmatter.nodeTypeId)
 end
 
 local toAvailableRelationship = function(plugin, relation, currentNodeTypeId)
@@ -232,13 +230,9 @@ end
 
 local getTypeHighlight = function(state, nodeType)
   local settingsTypes = state.params.plugin.settings.nodeTypes
-  for nodeIndex, settingsType in ipairs(settingsTypes) do
-    local group = nodeTypeHighlights.getBadgeGroup(nodeIndex)
-    if settingsType.id == nodeType.id and vim.fn.hlexists(group) == 1 then
-      return group
-    end
-  end
-  return HIGHLIGHTS.selected
+  local _, nodeIndex = lists.findById(settingsTypes, nodeType.id)
+  local group = nodeTypeHighlights.getBadgeGroup(nodeIndex or 0)
+  return vim.fn.hlexists(group) == 1 and group or HIGHLIGHTS.selected
 end
 
 local addTypeRows = function(state, rows)
@@ -288,15 +282,10 @@ local addCodeRow = function(state, rows)
   if not context then
     return
   end
-  local location = context.path
-  if context.firstLine then
-    location =
-      string.format("%s:%d-%d", location, context.firstLine, context.lastLine)
-  end
   table.insert(rows, { { "" } })
   table.insert(rows, {
     { "Code  ", HIGHLIGHTS.label },
-    { location },
+    { codeReferences.formatLocation(context) },
     { context.symbol and "  " .. context.symbol or "", HIGHLIGHTS.placeholder },
   })
 end

@@ -1,4 +1,5 @@
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local fileManager = require("discourse-graphs.utils.fileManager")
+local metadataCache = require("discourse-graphs.utils.metadataCache")
 local tldraw = require("discourse-graphs.components.canvas.utils.tldraw")
 local workspace = require("discourse-graphs.utils.workspace")
 local uuidv4 = require("discourse-graphs.utils.generateUid").uuidv4
@@ -10,7 +11,6 @@ local ASSET_SRC_PREFIX = "asset:"
 local BLOCK_ID_LINE = "^%^([%w%-]+)%s*$"
 local BLOCK_ID_SUFFIX = "%s%^([%w%-]+)%s*$"
 local INTERNAL_LINK = "%[%[(.-)%]%]"
-local MARKDOWN_EXTENSION = "md"
 local CODE_FENCE = "```"
 
 ---@alias LinkResolver fun(linkPath: string): TFile?
@@ -20,7 +20,6 @@ local CODE_FENCE = "```"
 ---@field canvasFile TFile
 ---@field targetFile TFile
 ---@field content? string
----@field resolveLink? LinkResolver
 
 ---@param assetIdOrSrc? string
 ---@return string?
@@ -84,82 +83,45 @@ function M.getBlockLinkPaths(content)
   return linkPathsByBlockRefId, blockRefIds
 end
 
-local findByName = function(plugin, linkPath)
-  local wanted = { [linkPath] = true, [linkPath .. ".md"] = true }
-  for _, file in ipairs(workspace.getMarkdownFiles(plugin)) do
-    if wanted[file.path] or wanted[file.name] then
-      return file
-    end
-  end
-  return workspace.getFileByPath(plugin, linkPath)
-end
-
 ---@param plugin DiscourseGraphPlugin
 ---@param canvasFile TFile
 ---@return LinkResolver
 function M.makeLinkResolver(plugin, canvasFile)
-  local metadataCache = lazyRequire.optional("utils.metadataCache")
   local filesByLinkPath = {}
   return function(linkPath)
     if filesByLinkPath[linkPath] == nil then
-      local file
-      if metadataCache then
-        file =
-          metadataCache.getFirstLinkpathDest(plugin, linkPath, canvasFile.path)
-      else
-        file = findByName(plugin, linkPath)
-      end
+      local file =
+        metadataCache.getFirstLinkpathDest(plugin, linkPath, canvasFile.path)
       filesByLinkPath[linkPath] = file or false
     end
     return filesByLinkPath[linkPath] or nil
   end
 end
 
----@class ResolveBlockRefParams
----@field plugin DiscourseGraphPlugin
----@field canvasFile TFile
----@field blockRefId string
----@field content? string
----@field resolveLink? LinkResolver
-
 local readContent = function(params)
   return params.content or workspace.read(params.canvasFile) or ""
 end
 
----@param params ResolveBlockRefParams
----@return TFile?
-function M.resolveLinkedTFileByBlockRef(params)
-  local linkPathsByBlockRefId = M.getBlockLinkPaths(readContent(params))
-  local linkPath = linkPathsByBlockRefId[params.blockRefId]
-  if not linkPath then
-    return nil
-  end
-  local resolveLink = params.resolveLink
-    or M.makeLinkResolver(params.plugin, params.canvasFile)
-  return resolveLink(linkPath)
-end
-
----@param params { plugin: DiscourseGraphPlugin, canvasFile: TFile, content?: string, src?: string, resolveLink?: LinkResolver }
+---@param params { plugin: DiscourseGraphPlugin, canvasFile: TFile, src?: string }
 ---@return TFile?
 function M.resolveLinkedFileFromSrc(params)
   local blockRefId = M.extractBlockRefId(params.src)
-  if not blockRefId then
+  local linkPath = blockRefId
+    and M.getBlockLinkPaths(readContent(params))[blockRefId]
+  if not linkPath then
     return nil
   end
-  return M.resolveLinkedTFileByBlockRef({
-    plugin = params.plugin,
-    canvasFile = params.canvasFile,
-    blockRefId = blockRefId,
-    content = params.content,
-    resolveLink = params.resolveLink,
-  })
+  return metadataCache.getFirstLinkpathDest(
+    params.plugin,
+    linkPath,
+    params.canvasFile.path
+  )
 end
 
 ---@param params BlockRefParams
 ---@return string?
 function M.findBlockRefForFile(params)
-  local resolveLink = params.resolveLink
-    or M.makeLinkResolver(params.plugin, params.canvasFile)
+  local resolveLink = M.makeLinkResolver(params.plugin, params.canvasFile)
   local linkPathsByBlockRefId, blockRefIds =
     M.getBlockLinkPaths(readContent(params))
   for _, blockRefId in ipairs(blockRefIds) do
@@ -171,34 +133,16 @@ function M.findBlockRefForFile(params)
   return nil
 end
 
----@param plugin DiscourseGraphPlugin
----@param file TFile
----@param sourcePath string
----@return string
-function M.fileToLinktext(plugin, file, sourcePath)
-  local fileManager = lazyRequire.optional("utils.fileManager")
-  if fileManager and fileManager.fileToLinktext then
-    return fileManager.fileToLinktext(plugin, file, sourcePath)
-  end
-  if file.extension:lower() ~= MARKDOWN_EXTENSION then
-    return file.path
-  end
-  local sameName = vim.tbl_filter(function(other)
-    return other.basename == file.basename
-  end, workspace.getMarkdownFiles(plugin))
-  if #sameName > 1 then
-    return file.path:sub(1, -#file.extension - 2)
-  end
-  return file.basename
-end
-
 ---@param params { plugin: DiscourseGraphPlugin, canvasFile: TFile, linkedFile: TFile, content: string }
 ---@return string
 ---@return string
 function M.addWikilinkBlockrefForFile(params)
   local blockRefId = uuidv4()
-  local linkText =
-    M.fileToLinktext(params.plugin, params.linkedFile, params.canvasFile.path)
+  local linkText = fileManager.fileToLinktext(
+    params.plugin,
+    params.linkedFile,
+    params.canvasFile.path
+  )
   local linkBlock = string.format("[[%s]]\n^%s\n", linkText, blockRefId)
   return M.toAssetSrc(blockRefId),
     string.format("%s\n%s", params.content, linkBlock)

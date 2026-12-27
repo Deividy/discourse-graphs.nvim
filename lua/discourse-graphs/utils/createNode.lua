@@ -59,14 +59,6 @@ local removeUnsupportedPlaceholders = function(format)
   )
 end
 
-local toWriteError = function(result, file)
-  if result.outcome == "written" or result.outcome == "unchanged" then
-    return nil
-  end
-  local message = string.format("Could not write %s", file.path)
-  return result.error or errors.new("unreadable", message)
-end
-
 local getNodeFolderPath = function(plugin, nodeType)
   local typeFolderPath = jsString.trim(nodeType.folderPath or "")
   if typeFolderPath ~= "" then
@@ -98,7 +90,7 @@ local setNodeTypeId = function(file, nodeType)
     fm.nodeTypeId = nodeType.id
     fm.nodeInstanceId = fm.nodeInstanceId or uuidv7()
   end)
-  return toWriteError(result, file)
+  return workspace.getWriteError(result, file)
 end
 
 local noticeError = function(prefix, err)

@@ -4,6 +4,7 @@ local crossAppConverters = require("discourse-graphs.utils.crossAppConverters")
 local errors = require("discourse-graphs.utils.errors")
 local titleContent = require("discourse-graphs.utils.extractContentFromTitle")
 local http = require("discourse-graphs.utils.http")
+local lists = require("discourse-graphs.utils.lists")
 local rid = require("discourse-graphs.utils.rid")
 
 local M = {}
@@ -249,34 +250,21 @@ local toSlots = function(concept, params)
   return next(slots) and slots or nil
 end
 
-local getSchemaIds = function(concepts)
-  local schemaIds = {}
-  local isListed = {}
-  for _, concept in ipairs(concepts) do
-    local schemaId = concept.schema_id
-    if type(schemaId) == "number" and not isListed[schemaId] then
-      isListed[schemaId] = true
-      table.insert(schemaIds, schemaId)
-    end
-  end
-  return schemaIds
+local toIdList = function(ids)
+  return lists.toUniqueList(vim.tbl_filter(function(id)
+    return type(id) == "number"
+  end, ids))
 end
 
-local toSetList = function(values)
-  local list = {}
-  local isListed = {}
-  for _, value in ipairs(values) do
-    if type(value) == "number" and not isListed[value] then
-      isListed[value] = true
-      table.insert(list, value)
-    end
-  end
-  return list
+local getSchemaIds = function(concepts)
+  return toIdList(vim.tbl_map(function(concept)
+    return concept.schema_id or false
+  end, concepts))
 end
 
 local dbNodesToCrossApp = function(params)
   local client, nodes = params.client, params.nodes
-  local authorIds = toSetList(vim.tbl_map(function(content)
+  local authorIds = toIdList(vim.tbl_map(function(content)
     return content.author_id or false
   end, params.directContents))
   local slotTargetIds = {}
@@ -299,7 +287,7 @@ local dbNodesToCrossApp = function(params)
         return getCoreTitle(node) == nil
       end, nodes))
     ),
-    slotTargetMap = getSlotTargetMap(client, toSetList(slotTargetIds)),
+    slotTargetMap = getSlotTargetMap(client, toIdList(slotTargetIds)),
   }
 
   local crossAppNodes = {}

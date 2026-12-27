@@ -3,10 +3,9 @@ local canvasOperations =
 local discourseNodeShapeUtils =
   require("discourse-graphs.components.canvas.shapes.discourseNodeShapeUtils")
 local fileManager = require("discourse-graphs.utils.fileManager")
+local fileUtils = require("discourse-graphs.utils.file")
 local jsString = require("discourse-graphs.utils.jsString")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
-local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
 
@@ -25,13 +24,9 @@ local getFolderPath = function(plugin, nodeType, file)
     local parent = vim.fs.dirname(file.path)
     return parent ~= "." and parent or ""
   end
-  if
-    not workspace.exists(vim.fs.joinpath(plugin.workspacePath, folderPath))
-  then
-    local _, folderError = workspace.createFolder(plugin, folderPath)
-    if folderError then
-      error(folderError, 0)
-    end
+  local _, folderError = fileUtils.checkAndCreateFolder(plugin, folderPath)
+  if folderError then
+    error(folderError, 0)
   end
   return folderPath
 end
@@ -77,7 +72,7 @@ function M.openRenameNode(params)
     discourseNodeShapeUtils.getFrontmatterForFile(plugin, params.file)
   )
   local nodeType = nodeTypeId and typeUtils.getNodeTypeById(plugin, nodeTypeId)
-  lazyRequire.need("components.ModifyNodeModal").open({
+  require("discourse-graphs.components.ModifyNodeModal").open({
     plugin = plugin,
     nodeTypes = plugin.settings.nodeTypes,
     initialFile = params.file,

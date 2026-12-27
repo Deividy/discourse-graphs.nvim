@@ -1,3 +1,4 @@
+local lists = require("discourse-graphs.utils.lists")
 local nodeTypeChipCompletion =
   require("discourse-graphs.utils.nodeTypeChipCompletion")
 local nodeTypeHighlights =
@@ -40,14 +41,12 @@ end
 ---@param input NodeTypeChipsSearchInput
 ---@return NodeTypeChip[]
 function M.listChips(input)
-  local chipsById = {}
-  for index, nodeType in ipairs(input.nodeTypes) do
-    chipsById[nodeType.id] =
-      { id = nodeType.id, name = nodeType.name, index = index }
-  end
   local chips = {}
   for _, id in ipairs(input.getSelectedNodeTypeIds()) do
-    table.insert(chips, chipsById[id])
+    local nodeType, index = lists.findById(input.nodeTypes, id)
+    if nodeType then
+      table.insert(chips, { id = id, name = nodeType.name, index = index })
+    end
   end
   return chips
 end

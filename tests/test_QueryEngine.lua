@@ -66,11 +66,6 @@ local measureMs = function(run)
   return (vim.uv.hrtime() - startedAt) / NS_PER_MS, result
 end
 
-T["QueryEngine: there is no Datacore to be functional with"] = function()
-  local engine = makeEngine()
-  eq(engine:functional(), false)
-end
-
 T["QueryEngine: searchable nodes are files of a configured type"] = function()
   local engine, plugin = makeEngine()
   writeNote(plugin, "Notes/Stale.md", "---\nnodeTypeId: node_deleted\n---\n")
@@ -189,27 +184,6 @@ T["QueryEngine: title search returns the workspace order reversed"] = function()
     { CLAIM_PATH }
   )
   eq(listPaths(engine:searchDiscourseNodesByTitle("plain note")), {})
-end
-
-T["QueryEngine: a node is found by its instance id"] = function()
-  local engine = makeEngine()
-  eq(engine:getDiscourseNodeById(CLAIM_INSTANCE_ID).path, CLAIM_PATH)
-  eq(engine:getDiscourseNodeById("019d7372-0000-7000-8000-000000000000"), nil)
-end
-
-T["QueryEngine: a malformed instance id is logged, not found"] = function()
-  local engine = makeEngine()
-  local logged = {}
-  local writeError = console.error
-  console.error = function(...)
-    table.insert(logged, { ... })
-  end
-  local result = vim.F.pack_len(pcall(function()
-    return engine:getDiscourseNodeById('id" or 1=1')
-  end))
-  console.error = writeError
-  eq({ result[1], result[2], result[3] }, { true })
-  eq(logged, { { "Malformed id:", 'id" or 1=1' } })
 end
 
 T["QueryEngine: compatible search skips the file and its links"] = function()

@@ -1,3 +1,4 @@
+local async = require("discourse-graphs.utils.async")
 local assetLimits = require("discourse-graphs.utils.assetLimits")
 local contentBuilder =
   require("discourse-graphs.utils.upsertNodesAsContentWithEmbeddings")
@@ -10,14 +11,16 @@ local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local http = require("discourse-graphs.utils.http")
 local json = require("discourse-graphs.utils.json")
 local jsString = require("discourse-graphs.utils.jsString")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local getMimeTypeForPath =
   require("discourse-graphs.utils.mimeType").getMimeTypeForPath
 local lists = require("discourse-graphs.utils.lists")
 local maskNonProse = require("discourse-graphs.utils.maskNonProse").maskNonProse
+local metadataCache = require("discourse-graphs.utils.metadataCache")
 local notice = require("discourse-graphs.utils.notice").notice
 local relationsEndpointIndex =
   require("discourse-graphs.utils.relationsEndpointIndex")
+local schemaReconciliation =
+  require("discourse-graphs.utils.schemaReconciliation")
 local sourceSlot = require("discourse-graphs.utils.sourceSlot")
 local supabaseContextUtils = require("discourse-graphs.utils.supabaseContext")
 local isAcceptedSchema =
@@ -29,9 +32,9 @@ local M = {}
 
 M.CONCEPT_BATCH_SIZE = 50
 
-local FEATURE = "Sync discourse nodes to Supabase"
 local DEFAULT_TIME_MS = 0
 local PAGE_SIZE = 1000
+local TITLE_BATCH_SIZE = 100
 local ERROR_NOTICE_MS = 5000
 local ERROR_INDENT = 2
 local MARKDOWN_SUFFIX = ".md"
@@ -73,8 +76,6 @@ local STATUS_TEXT_BY_STATE = {
 ---@type table<string, "idle" | "syncing" | "failed">
 local syncStateByWorkspacePath = {}
 
-local await = http.await
-
 local isAfter = function(time, reference)
   return type(time) == "number" and time > reference
 end
@@ -104,10 +105,6 @@ local listLocalSchemaIds = function(settings)
   return ids
 end
 
-local needModule = function(name)
-  return lazyRequire.need(name, FEATURE)
-end
-
 local fail = function(message)
   error(errors.new("network", message), 0)
 end
@@ -117,23 +114,11 @@ local needAccountLocalId = function(plugin)
 end
 
 local getSupabaseContext = function(plugin)
-  local err, context = http.try(function(callback)
-    supabaseContextUtils.getSupabaseContext(plugin, callback)
-  end)
-  if err then
-    error(err, 0)
-  end
-  return context
+  return async.await(supabaseContextUtils.getSupabaseContext, plugin)
 end
 
 local getLoggedInClient = function(plugin)
-  local err, client = http.try(function(callback)
-    supabaseContextUtils.getLoggedInClient(plugin, callback)
-  end)
-  if err then
-    error(err, 0)
-  end
-  return client
+  return async.await(supabaseContextUtils.getLoggedInClient, plugin)
 end
 
 local needSupabaseContext = function(plugin)
@@ -146,19 +131,12 @@ local needLoggedInClient = function(plugin)
 end
 
 local selectRows = function(client, tableName, query)
-  return http.try(function(callback)
-    http.select(client, tableName, query, callback)
-  end)
+  return async.call(http.select, client, tableName, query)
 end
 
 local getAllPages = function(client, tableName, query)
-  return http.try(function(callback)
-    http.getAllPages(
-      client,
-      { table = tableName, query = query, limit = PAGE_SIZE },
-      callback
-    )
-  end)
+  local params = { table = tableName, query = query, limit = PAGE_SIZE }
+  return async.call(http.getAllPages, client, params)
 end
 
 local getAllNodeInstanceIdsFromSupabase = function(supabaseClient, spaceId)
@@ -172,16 +150,10 @@ local getAllNodeInstanceIdsFromSupabase = function(supabaseClient, spaceId)
     console.error("Failed to get discourse node content from Supabase:", err)
     return {}
   end
-  local sourceLocalIds = {}
-  local seen = {}
-  for _, content in ipairs(data) do
-    local id = content.source_local_id
-    if values.isTruthy(id) and not seen[id] then
-      seen[id] = true
-      table.insert(sourceLocalIds, id)
-    end
-  end
-  return sourceLocalIds
+  local sourceLocalIds = vim.tbl_map(function(content)
+    return content.source_local_id
+  end, data)
+  return lists.toUniqueList(vim.tbl_filter(values.isTruthy, sourceLocalIds))
 end
 
 local deleteNodesFromSupabase = function(
@@ -194,13 +166,11 @@ local deleteNodesFromSupabase = function(
     return result
   end
   for _, target in ipairs(DELETE_TARGETS) do
-    local err = http.try(function(callback)
-      http.delete(supabaseClient, target.table, {
-        space_id = "eq." .. spaceId,
-        source_local_id = http.inList(nodeInstanceIds),
-        is_schema = target.isSchemaFilter,
-      }, callback)
-    end)
+    local err = async.call(http.delete, supabaseClient, target.table, {
+      space_id = "eq." .. spaceId,
+      source_local_id = http.inList(nodeInstanceIds),
+      is_schema = target.isSchemaFilter,
+    })
     if err then
       result.success = false
       table.insert(
@@ -222,7 +192,10 @@ local getLastSyncTime = function(supabaseClient, tableName, filters)
     order = "last_modified.desc",
     limit = "1",
   }, filters)
-  local _, data = selectRows(supabaseClient, tableName, query)
+  local err, data = selectRows(supabaseClient, tableName, query)
+  if err then
+    console.error("Could not get the last sync time:", err)
+  end
   local lastModified = data and data[1] and data[1].last_modified
   if not lastModified then
     return DEFAULT_TIME_MS
@@ -263,7 +236,7 @@ local deleteStaleSchemasAndFindMissing = function(params)
   for _, row in ipairs(rows) do
     table.insert(databaseSchemaIds, row.source_local_id)
   end
-  local diff = needModule("utils.schemaReconciliation").diffSchemaIds({
+  local diff = schemaReconciliation.diffSchemaIds({
     databaseSchemaIds = databaseSchemaIds,
     localSchemaIds = listLocalSchemaIds(params.plugin.settings),
   })
@@ -271,13 +244,11 @@ local deleteStaleSchemasAndFindMissing = function(params)
     return diff.staleSchemaIds[id]
   end, databaseSchemaIds)
   if params.deletesOrphans and #staleSchemaIds > 0 then
-    local deleteError = http.try(function(callback)
-      http.delete(supabaseClient, "Concept", {
-        space_id = "eq." .. spaceId,
-        is_schema = "eq.true",
-        source_local_id = http.inList(staleSchemaIds),
-      }, callback)
-    end)
+    local deleteError = async.call(http.delete, supabaseClient, "Concept", {
+      space_id = "eq." .. spaceId,
+      is_schema = "eq.true",
+      source_local_id = http.inList(staleSchemaIds),
+    })
     if deleteError then
       console.error("Could not delete stale schemas:", deleteError)
     end
@@ -297,7 +268,7 @@ local findRelationIdsMissingSchema = function(params)
     console.error("Could not list concepts with no schema:", err)
     return {}
   end
-  return needModule("utils.schemaReconciliation").findIdsMissingSchema({
+  return schemaReconciliation.findIdsMissingSchema({
     rows = rows,
     items = vim.tbl_map(function(relation)
       return { id = relation.id, typeId = relation.type }
@@ -307,21 +278,15 @@ local findRelationIdsMissingSchema = function(params)
 end
 
 local mergeChangeTypes = function(base, additional)
-  local merged = vim.list_slice(base)
-  for _, changeType in ipairs(additional) do
-    if not vim.list_contains(merged, changeType) then
-      table.insert(merged, changeType)
-    end
-  end
-  return merged
+  return lists.toUniqueList(vim.list_extend(vim.list_slice(base), additional))
 end
 
 local collectDiscourseNodes = function(plugin, includeImported)
-  local nodes, err =
-    needModule("utils.getDiscourseNodes").collectDiscourseNodesFromWorkspace(
-      plugin,
-      includeImported
-    )
+  local getDiscourseNodes = require("discourse-graphs.utils.getDiscourseNodes")
+  local nodes, err = getDiscourseNodes.collectDiscourseNodesFromWorkspace(
+    plugin,
+    includeImported
+  )
   if not nodes then
     error(err, 0)
   end
@@ -330,7 +295,7 @@ end
 
 local loadRelations = function(plugin)
   local relations, err =
-    needModule("utils.relationsStore").loadRelations(plugin)
+    require("discourse-graphs.utils.relationsStore").loadRelations(plugin)
   if err then
     error(err, 0)
   end
@@ -381,21 +346,23 @@ local getExistingTitlesFromDatabase = function(
   spaceId,
   nodeInstanceIds
 )
-  local err, existingDirectContent = selectRows(supabaseClient, "my_contents", {
-    select = "source_local_id, text",
-    space_id = "eq." .. spaceId,
-    variant = "eq.direct",
-    source_local_id = http.inList(nodeInstanceIds),
-  })
-  if err then
-    console.error("Error fetching existing direct content:", err)
-  end
   local titleMap = {}
-  for _, content in ipairs(existingDirectContent or {}) do
-    if
-      values.isTruthy(content.source_local_id) and values.isTruthy(content.text)
-    then
-      titleMap[content.source_local_id] = content.text
+  for first = 1, #nodeInstanceIds, TITLE_BATCH_SIZE do
+    local batch =
+      vim.list_slice(nodeInstanceIds, first, first + TITLE_BATCH_SIZE - 1)
+    local err, contents = selectRows(supabaseClient, "my_contents", {
+      select = "source_local_id, text",
+      space_id = "eq." .. spaceId,
+      variant = "eq.direct",
+      source_local_id = http.inList(batch),
+    })
+    if err then
+      console.error("Error fetching existing direct content:", err)
+    end
+    for _, content in ipairs(contents or {}) do
+      if values.isTruthy(content.text) then
+        titleMap[content.source_local_id] = content.text
+      end
     end
   end
   return titleMap
@@ -441,6 +408,7 @@ local probeFullSync = function(params)
       order = "id",
     })
   if err then
+    console.error("Could not check the nodes in the backend:", err)
     return {}
   end
 
@@ -465,14 +433,13 @@ local probeFullSync = function(params)
     forcedIds = vim.tbl_extend("force", forcedIds, stale)
   end
   if params.nodeTypeIds then
-    local missingSchema =
-      needModule("utils.schemaReconciliation").findIdsMissingSchema({
-        rows = existingConceptIds,
-        items = vim.tbl_map(function(node)
-          return { id = node.nodeInstanceId, typeId = node.nodeTypeId }
-        end, params.nodes),
-        typeIds = params.nodeTypeIds,
-      })
+    local missingSchema = schemaReconciliation.findIdsMissingSchema({
+      rows = existingConceptIds,
+      items = vim.tbl_map(function(node)
+        return { id = node.nodeInstanceId, typeId = node.nodeTypeId }
+      end, params.nodes),
+      typeIds = params.nodeTypeIds,
+    })
     forcedIds = vim.tbl_extend("force", forcedIds, missingSchema)
   end
   return forcedIds
@@ -565,12 +532,12 @@ local upsertConceptBatches = function(params)
     local first = (index - 1) * M.CONCEPT_BATCH_SIZE + 1
     local batch =
       vim.list_slice(concepts, first, first + M.CONCEPT_BATCH_SIZE - 1)
-    local err, data = http.try(function(callback)
-      http.rpc(params.supabaseClient, "upsert_concepts", {
-        data = batch,
-        v_space_id = params.spaceId,
-      }, callback)
-    end)
+    local err, data = async.call(
+      http.rpc,
+      params.supabaseClient,
+      "upsert_concepts",
+      { data = batch, v_space_id = params.spaceId }
+    )
     local failedIds = vim.tbl_filter(function(id)
       return id < 0
     end, data or {})
@@ -603,15 +570,17 @@ local upsertConceptBatches = function(params)
 end
 
 local findMissingTemplateLocalIds = function(supabaseClient, spaceId)
-  local _, absentTemplates = http.try(function(callback)
-    http.selectWithNulls(supabaseClient, "my_concepts", {
+  local err, absentTemplates =
+    async.call(http.selectWithNulls, supabaseClient, "my_concepts", {
       select = "source_local_id,literal_content",
       is_schema = "eq.true",
       is_relation = "eq.false",
       space_id = "eq." .. spaceId,
       ["literal_content->>template_content"] = "is.null",
-    }, callback)
-  end)
+    })
+  if err then
+    console.error("Could not list types with no template:", err)
+  end
   local missingTemplateLocalIds = {}
   for _, row in ipairs(absentTemplates or {}) do
     local literalContent = row.literal_content
@@ -636,7 +605,7 @@ local listSchemaConcepts = function(params)
     spaceId,
     { isSchema = true, isRelation = true }
   )
-  local templates = needModule("utils.templates")
+  local templates = require("discourse-graphs.utils.templates")
   local missingIds = params.fullSync
       and deleteStaleSchemasAndFindMissing(params)
     or {}
@@ -712,20 +681,17 @@ local listNodeConcepts = function(params)
     pendingNodeIds[id] = true
     pendingSourceSlots[id] = indexedSourceSlots[id]
   end
-  local sourceSlotByNodeId = await(function(callback)
-    sourceSlot.filterAvailableSourceSlotValues({
+  local sourceSlotByNodeId =
+    async.await(sourceSlot.filterAvailableSourceSlotValues, {
       sourceSlotByNodeId = pendingSourceSlots,
       client = params.supabaseClient,
       spaceId = params.spaceId,
       pendingNodeIds = pendingNodeIds,
-    }, callback)
-  end)
-  local contentsByNodeId = await(function(callback)
-    contentBuilder.buildChangedNodeContent(
-      { nodes = params.nodesSince, plugin = params.plugin },
-      callback
-    )
-  end)
+    })
+  local contentsByNodeId = async.await(
+    contentBuilder.buildChangedNodeContent,
+    { nodes = params.nodesSince, plugin = params.plugin }
+  )
 
   return vim.tbl_map(function(node)
     local id = node.nodeInstanceId
@@ -815,16 +781,15 @@ local convertDgToSupabaseConcepts = function(params)
   end
 
   if params.fullSync then
-    await(function(callback)
-      needModule("utils.publishNode").ensurePublishedRelationsAccuracy({
-        client = params.supabaseClient,
-        context = context,
-        plugin = plugin,
-        allNodesById = allNodesById,
-        relationInstancesData = relationInstancesData,
-        deletesOrphans = params.deletesOrphans,
-      }, callback)
-    end)
+    local publishNode = require("discourse-graphs.utils.publishNode")
+    async.await(publishNode.ensurePublishedRelationsAccuracy, {
+      client = params.supabaseClient,
+      context = context,
+      plugin = plugin,
+      allNodesById = allNodesById,
+      relationInstancesData = relationInstancesData,
+      deletesOrphans = params.deletesOrphans,
+    })
   end
 end
 
@@ -837,7 +802,10 @@ local decodeLink = function(link)
 end
 
 local listEmbedLinks = function(file)
-  local content = workspace.read(file) or ""
+  local content, readError = workspace.read(file)
+  if not content then
+    error(readError, 0)
+  end
   local lines = vim.split(content, "\n", { plain = true })
   local links = {}
   for _, line in ipairs(maskNonProse(lines)) do
@@ -851,14 +819,6 @@ local listEmbedLinks = function(file)
     end
   end
   return links
-end
-
-local resolveLink = function(plugin, link, sourcePath)
-  local metadataCache = lazyRequire.optional("utils.metadataCache")
-  if metadataCache then
-    return metadataCache.getFirstLinkpathDest(plugin, link, sourcePath)
-  end
-  return workspace.getFileByPath(plugin, link)
 end
 
 local syncPublishedNodeAssets = function(params)
@@ -904,19 +864,17 @@ local syncPublishedNodeAssets = function(params)
         or crossAppConverters.toEpochMs(existingRef.last_modified)
           < stats.mtime
       if isStale then
-        await(function(callback)
-          files.addFile({
-            client = client,
-            spaceId = spaceId,
-            sourceLocalId = nodeId,
-            fname = link,
-            sourcePath = attachmentFile.path,
-            mimetype = mimetype,
-            created = stats.ctime,
-            lastModified = stats.mtime,
-            filePath = attachmentFile.absolutePath,
-          }, callback)
-        end)
+        async.await(files.addFile, {
+          client = client,
+          spaceId = spaceId,
+          sourceLocalId = nodeId,
+          fname = link,
+          sourcePath = attachmentFile.path,
+          mimetype = mimetype,
+          created = stats.ctime,
+          lastModified = stats.mtime,
+          filePath = attachmentFile.absolutePath,
+        })
       end
     end
   end
@@ -925,9 +883,8 @@ local syncPublishedNodeAssets = function(params)
   if #existingFiles > 0 then
     cleanupQuery.filepath = "not." .. http.inList(existingFiles)
   end
-  local cleanupError = http.try(function(callback)
-    http.delete(client, "FileReference", cleanupQuery, callback)
-  end)
+  local cleanupError =
+    async.call(http.delete, client, "FileReference", cleanupQuery)
   if cleanupError then
     console.error("Could not delete old file references:", cleanupError)
   end
@@ -941,20 +898,14 @@ local syncPublishedNodesAssets = function(plugin, nodes)
     local isPublished = type(publishedToGroups) == "table"
       and #publishedToGroups > 0
     local err = isPublished
-      and http.try(function(callback)
-        http.run(function()
-          local nodeId = node.frontmatter.nodeInstanceId
-          if not values.isTruthy(nodeId) then
-            fail("Please sync the node first")
-          end
-          syncPublishedNodeAssets({
-            plugin = plugin,
-            client = client,
-            nodeId = nodeId,
-            spaceId = context.spaceId,
-            file = node.file,
-          })
-        end, callback)
+      and async.catch(function()
+        syncPublishedNodeAssets({
+          plugin = plugin,
+          client = client,
+          nodeId = node.nodeInstanceId,
+          spaceId = context.spaceId,
+          file = node.file,
+        })
       end)
     if err then
       console.error(
@@ -977,10 +928,8 @@ local syncChangedNodesToSupabase = function(params)
     accountLocalId = params.accountLocalId,
   })
 
-  local err = http.try(function(callback)
-    http.run(function()
-      syncPublishedNodesAssets(params.plugin, params.changedNodes)
-    end, callback)
+  local err = async.catch(function()
+    syncPublishedNodesAssets(params.plugin, params.changedNodes)
   end)
   if err then
     console.error("Failed to sync published node assets", err)
@@ -990,7 +939,7 @@ end
 
 local collectDiscourseNodesFromPaths = function(plugin, filePaths)
   local ensureNodeInstanceId =
-    needModule("utils.nodeInstanceId").ensureNodeInstanceId
+    require("discourse-graphs.utils.nodeInstanceId").ensureNodeInstanceId
   local dgNodes = {}
   for _, filePath in ipairs(filePaths) do
     local file = workspace.getFileByPath(plugin, filePath)
@@ -1093,8 +1042,6 @@ local cleanupOrphanedNodes = function(plugin)
   return #orphanedNodeIds
 end
 
-M.orderConceptsByDependency = conceptConversion.orderConceptsByDependency
-
 ---@param plugin DiscourseGraphPlugin
 ---@param file TFile
 ---@return EmbeddedAttachment[]
@@ -1102,7 +1049,8 @@ function M.findEmbeddedAttachments(plugin, file)
   local byLink = {}
   local attachments = {}
   for _, link in ipairs(listEmbedLinks(file)) do
-    local resolved = not byLink[link] and resolveLink(plugin, link, file.path)
+    local resolved = not byLink[link]
+      and metadataCache.getFirstLinkpathDest(plugin, link, file.path)
     if resolved and workspace.isStoredInWorkspace(plugin, resolved) then
       byLink[link] = true
       table.insert(attachments, { link = link, file = resolved })
@@ -1199,13 +1147,11 @@ function M.initializeSupabaseSync(plugin, callback)
   http.run(function()
     local context = getSupabaseContext(plugin)
       or fail("Failed to initialize Supabase sync: could not create context")
-
-    local syncError = http.try(function(done)
-      M.syncAllNodesAndRelations(plugin, { supabaseContext = context }, done)
-    end)
-    if syncError then
-      error(syncError, 0)
-    end
+    async.await(
+      M.syncAllNodesAndRelations,
+      plugin,
+      { supabaseContext = context }
+    )
   end, callback)
 end
 
@@ -1234,15 +1180,12 @@ function M.initialize(plugin)
       )
     end
   end)
-  lazyRequire.need("utils.fileChangeSync", FEATURE).initialize(plugin)
+  require("discourse-graphs.utils.fileChangeSync").initialize(plugin)
 end
 
 ---@param plugin DiscourseGraphPlugin
 function M.unload(plugin)
-  local fileChangeSync = lazyRequire.optional("utils.fileChangeSync")
-  if fileChangeSync then
-    fileChangeSync.unload(plugin)
-  end
+  require("discourse-graphs.utils.fileChangeSync").unload(plugin)
   syncStateByWorkspacePath[plugin.workspacePath] = nil
   supabaseContextUtils.unload(plugin.workspacePath)
 end

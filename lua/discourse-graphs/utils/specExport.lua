@@ -1,28 +1,17 @@
 local constants = require("discourse-graphs.constants")
+local crossAppConverters = require("discourse-graphs.utils.crossAppConverters")
 local date = require("discourse-graphs.utils.date")
 local json = require("discourse-graphs.utils.json")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local lists = require("discourse-graphs.utils.lists")
 local nativeJsonFileDialogs =
   require("discourse-graphs.utils.nativeJsonFileDialogs")
 local specValidation = require("discourse-graphs.utils.specValidation")
 local supabaseContext = require("discourse-graphs.utils.supabaseContext")
+local templates = require("discourse-graphs.utils.templates")
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
 
-local MILLISECONDS_PER_SECOND = 1000
-local SCHEMA_FILE_KEYS = {
-  "version",
-  "exportedAt",
-  "pluginVersion",
-  "vaultName",
-  "vaultId",
-  "nodeTypes",
-  "relationTypes",
-  "discourseRelations",
-  "templates",
-}
 local TEMPLATE_KEYS = { "name", "content" }
 local TEMPLATES_SKIPPED_WARNING = "Templates folder is not configured; "
   .. "template content was skipped."
@@ -34,27 +23,8 @@ local filterByIds = function(items, ids)
   end, items)
 end
 
-local toISOString = function(milliseconds)
-  return string.format(
-    "%s.%03dZ",
-    os.date(
-      "!%Y-%m-%dT%H:%M:%S",
-      math.floor(milliseconds / MILLISECONDS_PER_SECOND)
-    ),
-    milliseconds % MILLISECONDS_PER_SECOND
-  )
-end
-
-local getTemplateInfo = function(plugin)
-  local templates = lazyRequire.optional("utils.templates")
-  if not templates then
-    return { isEnabled = false, folderPath = "" }
-  end
-  return templates.getTemplatePluginInfo(plugin)
-end
-
 local getTemplateContents = function(params)
-  local info = getTemplateInfo(params.plugin)
+  local info = templates.getTemplatePluginInfo(params.plugin)
   if not info.isEnabled or info.folderPath == "" then
     if #params.templateNames > 0 then
       params.onWarning(TEMPLATES_SKIPPED_WARNING)
@@ -101,7 +71,7 @@ function M.buildSchemaFile(params)
   local settings = plugin.settings
   return json.object({
     version = specValidation.DG_SCHEMA_EXPORT_VERSION,
-    exportedAt = toISOString(date.now()),
+    exportedAt = crossAppConverters.toISOString(date.now()),
     pluginVersion = constants.FORMAT_VERSION,
     vaultName = M.getWorkspaceName(plugin),
     vaultId = supabaseContext.getWorkspaceId(plugin),
@@ -119,7 +89,7 @@ function M.buildSchemaFile(params)
       templateNames = selection.templateNames,
       onWarning = params.onWarning or function() end,
     }),
-  }, SCHEMA_FILE_KEYS)
+  }, specValidation.SCHEMA_FILE_KEYS)
 end
 
 ---@param params { plugin: DiscourseGraphPlugin, selection: SchemaSelection, onWarning?: fun(message: string) }

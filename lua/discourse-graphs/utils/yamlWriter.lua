@@ -1,4 +1,5 @@
 local json = require("discourse-graphs.utils.json")
+local utf16 = require("discourse-graphs.utils.utf16")
 local yamlParser = require("discourse-graphs.utils.yamlParser")
 
 local M = {}
@@ -46,16 +47,10 @@ local hasControlCharacter = function(text)
     or text:find(LONE_SURROGATES) ~= nil
 end
 
-local countUtf16Units = function(text)
-  local _, continuationBytes = text:gsub("[\128-\191]", "")
-  local _, astralCharacters = text:gsub("[\240-\247]", "")
-  return #text - continuationBytes + astralCharacters
-end
-
 local writeDoubleQuoted = function(text, context)
   local encoded = json.encode(text)
   local isOneLine = context.isKey
-    or countUtf16Units(encoded) < MULTILINE_DOUBLE_QUOTED_LENGTH
+    or utf16.length(encoded) < MULTILINE_DOUBLE_QUOTED_LENGTH
   local parts = {}
   local cursor = 1
   while cursor <= #encoded do
@@ -91,7 +86,8 @@ local writeDoubleQuoted = function(text, context)
         cursor = cursor + 2
       end
       table.insert(parts, context.indent)
-      if encoded:sub(cursor, cursor) == " " then
+      local isSpace = encoded:sub(cursor, cursor) == " "
+      if isSpace and encoded:sub(cursor + 1, cursor + 2) ~= "\\n" then
         table.insert(parts, "\\")
       end
     end
@@ -138,7 +134,7 @@ local getChomping = function(tail)
 end
 
 local writeBlockLiteral = function(text, context)
-  if text:find("\n[\t ]+$") then
+  if text:find("\n[\t ]+$") or text:find("^\n*[\t ][\n\t ]*$") then
     return writeQuoted(text, context)
   end
   local indent = context.indent
@@ -204,7 +200,7 @@ local writeNode
 
 local writeKey = function(key, indent)
   local text = writeString(key, { indent = indent, isKey = true })
-  if countUtf16Units(text) > MAX_IMPLICIT_KEY_LENGTH then
+  if utf16.length(text) > MAX_IMPLICIT_KEY_LENGTH then
     return "? " .. text .. "\n" .. indent:sub(1, -#INDENT_STEP - 1) .. ":", true
   end
   return text .. ":", false

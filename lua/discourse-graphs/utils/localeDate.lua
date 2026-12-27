@@ -27,11 +27,6 @@ local DUTCH_MONTHS = "jan feb mrt apr mei jun jul aug sep okt nov dec"
 
 ---@type table<string, LocaleDateFormat>
 local FORMATS = {
-  ["en-US"] = {
-    months = ENGLISH_MONTHS,
-    date = "{month} {day}, {year}",
-    hasTwelveHours = true,
-  },
   ["en-GB"] = { months = BRITISH_MONTHS, date = "{day} {month} {year}" },
   en = {
     months = ENGLISH_MONTHS,
@@ -69,12 +64,12 @@ end
 local getFormat = function(locale)
   local language, region = (locale or M.getRuntimeLocale()):match(LOCALE_NAME)
   if not language then
-    return FORMATS[DEFAULT_LOCALE]
+    return FORMATS.en
   end
   language = language:lower()
   return FORMATS[language .. "-" .. region:upper()]
     or FORMATS[language]
-    or FORMATS[DEFAULT_LOCALE]
+    or FORMATS.en
 end
 
 local readParts = function(params)

@@ -153,6 +153,15 @@ function M.getDescendants(model, parentId)
   return collectDescendants(model, parentId, {})
 end
 
+local listLineage = function(model, shape)
+  local lineage = {}
+  while shape and shape.typeName == "shape" and #lineage < MAX_PARENT_DEPTH do
+    table.insert(lineage, shape)
+    shape = model.recordsById[shape.parentId]
+  end
+  return lineage
+end
+
 ---@param transform Transform
 ---@param point VecLike
 ---@return VecLike
@@ -180,17 +189,14 @@ function M.getPageTransform(model, shape)
   local x, y = toNumber(shape.x), toNumber(shape.y)
   local rotation = toNumber(shape.rotation)
   local parent = model.recordsById[shape.parentId]
-  local depth = 0
-  while parent and parent.typeName == "shape" and depth < MAX_PARENT_DEPTH do
-    local parentRotation = toNumber(parent.rotation)
+  for _, ancestor in ipairs(listLineage(model, parent)) do
+    local ancestorRotation = toNumber(ancestor.rotation)
     local point = M.toParentSpace({
-      x = toNumber(parent.x),
-      y = toNumber(parent.y),
-      rotation = parentRotation,
+      x = toNumber(ancestor.x),
+      y = toNumber(ancestor.y),
+      rotation = ancestorRotation,
     }, { x = x, y = y })
-    x, y, rotation = point.x, point.y, rotation + parentRotation
-    parent = model.recordsById[parent.parentId]
-    depth = depth + 1
+    x, y, rotation = point.x, point.y, rotation + ancestorRotation
   end
   return { x = x, y = y, rotation = rotation % FULL_TURN }
 end
@@ -384,21 +390,6 @@ function M.getArrowTerminals(model, shape)
   return terminals
 end
 
-local collectRichText
-collectRichText = function(node, texts)
-  if type(node) ~= "table" then
-    return texts
-  end
-  if type(node.text) == "string" then
-    table.insert(texts, node.text)
-  end
-  local children = type(node.content) == "table" and node.content or {}
-  for _, child in ipairs(children) do
-    collectRichText(child, texts)
-  end
-  return texts
-end
-
 local INLINE_TEXT_BY_TYPE = {
   text = function(node)
     return type(node.text) == "string" and node.text or ""
@@ -410,6 +401,9 @@ local INLINE_TEXT_BY_TYPE = {
 
 local appendPlaintext
 appendPlaintext = function(node, texts, isFirst)
+  if type(node) ~= "table" then
+    return
+  end
   local toInlineText = INLINE_TEXT_BY_TYPE[node.type]
   if toInlineText then
     table.insert(texts, toInlineText(node))
@@ -441,7 +435,7 @@ end
 ---@return string
 function M.getShapeText(shape)
   local props = toProps(shape)
-  local richText = table.concat(collectRichText(props.richText, {}), " ")
+  local richText = M.renderPlaintextFromRichText(props.richText)
   for _, text in ipairs({
     richText,
     props.text,
@@ -575,46 +569,21 @@ end
 ---@param shape table
 ---@return string?
 function M.getPageId(model, shape)
-  local record = shape
-  local depth = 0
-  while record and depth < MAX_PARENT_DEPTH do
-    local parentId = record.parentId
-    local isPage = type(parentId) == "string"
-      and vim.startswith(parentId, PAGE_ID_PREFIX)
-    if isPage then
-      return parentId
-    end
-    record = model.recordsById[parentId]
-    depth = depth + 1
-  end
-  return nil
+  local lineage = listLineage(model, shape)
+  local top = lineage[#lineage]
+  local parentId = top and top.parentId
+  local isPage = type(parentId) == "string"
+    and vim.startswith(parentId, PAGE_ID_PREFIX)
+  return isPage and parentId or nil
 end
 
 ---@param model CanvasModel
 ---@param shape table
 ---@return boolean
 function M.isLocked(model, shape)
-  local record = shape
-  for _ = 0, MAX_PARENT_DEPTH do
-    if not record or record.isLocked == true then
-      return record ~= nil
-    end
-    record = model.recordsById[record.parentId]
-  end
-  return false
-end
-
-local getAncestorIds = function(model, shape)
-  local ancestorIds = {}
-  local parent = model.recordsById[shape.parentId]
-  while parent and parent.typeName == "shape" do
-    if #ancestorIds >= MAX_PARENT_DEPTH then
-      break
-    end
-    table.insert(ancestorIds, parent.id)
-    parent = model.recordsById[parent.parentId]
-  end
-  return ancestorIds
+  return vim.iter(listLineage(model, shape)):any(function(record)
+    return record.isLocked == true
+  end)
 end
 
 ---@param model CanvasModel
@@ -622,13 +591,14 @@ end
 ---@param right table
 ---@return string?
 function M.findCommonAncestor(model, left, right)
-  local rightAncestorIds = getAncestorIds(model, right)
-  for _, ancestorId in ipairs(getAncestorIds(model, left)) do
-    if vim.tbl_contains(rightAncestorIds, ancestorId) then
-      return ancestorId
-    end
+  local listAncestors = function(shape)
+    return listLineage(model, model.recordsById[shape.parentId])
   end
-  return nil
+  local rightAncestors = listAncestors(right)
+  local common = vim.iter(listAncestors(left)):find(function(ancestor)
+    return vim.list_contains(rightAncestors, ancestor)
+  end)
+  return common and common.id
 end
 
 ---@param model CanvasModel
@@ -636,16 +606,9 @@ end
 ---@param target? table
 ---@return table?
 function M.getShapeNearestSibling(model, sibling, target)
-  local shape = target
-  local depth = 0
-  while shape and shape.typeName == "shape" and depth < MAX_PARENT_DEPTH do
-    if shape.parentId == sibling.parentId then
-      return shape
-    end
-    shape = model.recordsById[shape.parentId]
-    depth = depth + 1
-  end
-  return nil
+  return vim.iter(listLineage(model, target)):find(function(shape)
+    return shape.parentId == sibling.parentId
+  end)
 end
 
 ---@param data TLData
@@ -673,7 +636,12 @@ local intersects = function(left, right, margin)
     and right.y < left.y + left.h + margin
 end
 
-local getUnion = function(boundsList)
+---@param boundsList Bounds[]
+---@return Bounds?
+function M.getUnion(boundsList)
+  if #boundsList == 0 then
+    return nil
+  end
   local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
   for _, bounds in ipairs(boundsList) do
     minX, minY = math.min(minX, bounds.x), math.min(minY, bounds.y)
@@ -681,15 +649,6 @@ local getUnion = function(boundsList)
     maxY = math.max(maxY, bounds.y + bounds.h)
   end
   return { x = minX, y = minY, w = maxX - minX, h = maxY - minY }
-end
-
----@param boundsList Bounds[]
----@return Bounds?
-function M.getUnion(boundsList)
-  if #boundsList == 0 then
-    return nil
-  end
-  return getUnion(boundsList)
 end
 
 local listObstacles = function(model, pageId)
@@ -712,11 +671,11 @@ end
 ---@return VecLike
 function M.findPlacement(model, pageId, size)
   local obstacles = listObstacles(model, pageId)
-  if #obstacles == 0 then
+  local area = M.getUnion(obstacles)
+  if not area then
     return { x = 0, y = 0 }
   end
 
-  local area = getUnion(obstacles)
   local originX, originY = math.floor(area.x), math.floor(area.y)
   local stepX = size.w + PLACEMENT_GAP_PX
   local stepY = size.h + PLACEMENT_GAP_PX

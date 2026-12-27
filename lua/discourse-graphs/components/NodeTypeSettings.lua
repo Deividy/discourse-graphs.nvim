@@ -7,12 +7,14 @@ local ImportedSchemaMeta =
   require("discourse-graphs.components.ImportedSchemaMeta")
 local jsString = require("discourse-graphs.utils.jsString")
 local json = require("discourse-graphs.utils.json")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local lists = require("discourse-graphs.utils.lists")
 local notice = require("discourse-graphs.utils.notice").notice
 local picker = require("discourse-graphs.components.picker")
+local schemaList = require("discourse-graphs.components.schemaList")
 local scratchView = require("discourse-graphs.components.scratchView")
 local TemplateImportPanel =
   require("discourse-graphs.components.TemplateImportPanel")
+local templates = require("discourse-graphs.utils.templates")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
 local validateNodeType = require("discourse-graphs.utils.validateNodeType")
 
@@ -230,15 +232,6 @@ function M.validateNodeType(nodeType, nodeTypes)
   return errorsByField
 end
 
-local findById = function(nodeTypes, id)
-  for index, nodeType in ipairs(nodeTypes) do
-    if nodeType.id == id then
-      return nodeType, index
-    end
-  end
-  return nil, nil
-end
-
 local startEditing = function(context, nodeType)
   context.tab.editing = {
     nodeType = json.copy(nodeType),
@@ -253,7 +246,8 @@ local getEditing = function(context)
   if not editing then
     return nil
   end
-  local saved = findById(context.plugin.settings.nodeTypes, editing.nodeType.id)
+  local saved =
+    lists.findById(context.plugin.settings.nodeTypes, editing.nodeType.id)
   local savedAs = saved and json.encode(saved) or nil
   if savedAs == editing.savedAs then
     return editing
@@ -285,7 +279,7 @@ local saveSettings = function(context)
   editing.savedAs = json.encode(editing.nodeType)
   context.save(function(current)
     local nodeTypes = vim.list_slice(current.nodeTypes)
-    local _, index = findById(nodeTypes, editing.nodeType.id)
+    local _, index = lists.findById(nodeTypes, editing.nodeType.id)
     nodeTypes[index or #nodeTypes + 1] = json.copy(editing.nodeType)
     current.nodeTypes = nodeTypes
   end)
@@ -300,21 +294,8 @@ local handleNodeTypeChange = function(context, nodeType, field, value)
   edited.modified = date.now()
 end
 
-local getTemplateConfig = function(plugin)
-  local templates = lazyRequire.optional("utils.templates")
-  if not templates then
-    return { isEnabled = false, folderPath = "" }, {}
-  end
-  return templates.getTemplatePluginInfo(plugin),
-    templates.getTemplateFiles(plugin)
-end
-
 local isTemplateConfigured = function(templateConfig)
   return templateConfig.isEnabled and templateConfig.folderPath ~= ""
-end
-
-local isReadOnly = function(nodeType)
-  return typeUtils.getImportInfo(nodeType.importedFromRid).isImported
 end
 
 local getReadOnlyTitle = function(context, nodeType)
@@ -328,7 +309,6 @@ local getReadOnlyTitle = function(context, nodeType)
 end
 
 local createTemplateFrom = function(context, candidate)
-  local templates = lazyRequire.need("utils.templates", IMPORT_TEMPLATE_LABEL)
   local isDone, result = pcall(templates.createTemplateFileWithUniqueName, {
     plugin = context.plugin,
     templateName = candidate.templateName,
@@ -364,7 +344,6 @@ local importSelectedTemplate = function(context, nodeType, candidate, panel)
 end
 
 local filterNewCandidates = function(plugin, candidates)
-  local templates = lazyRequire.need("utils.templates", IMPORT_TEMPLATE_LABEL)
   local existingTemplateNames = {}
   for _, templateFileName in ipairs(templates.getTemplateFiles(plugin)) do
     existingTemplateNames[jsString.toLowerCase(templateFileName)] = true
@@ -392,8 +371,7 @@ local openTemplateImportPanel = function(context, nodeType, templateConfig)
     return
   end
 
-  local templateImport =
-    lazyRequire.need("utils.templateImport", IMPORT_TEMPLATE_LABEL)
+  local templateImport = require("discourse-graphs.utils.templateImport")
   local panel
   panel = TemplateImportPanel.open({
     nodeTypeName = nodeType.name,
@@ -421,13 +399,13 @@ local openTemplateImportPanel = function(context, nodeType, templateConfig)
 end
 
 local editTemplate = function(context, nodeType)
-  local templateConfig, templateFiles = getTemplateConfig(context.plugin)
+  local templateConfig = templates.getTemplatePluginInfo(context.plugin)
   if not isTemplateConfigured(templateConfig) then
     return
   end
 
   local options = { { label = NO_TEMPLATE_LABEL, value = "" } }
-  for _, templateFile in ipairs(templateFiles) do
+  for _, templateFile in ipairs(templates.getTemplateFiles(context.plugin)) do
     table.insert(options, { label = templateFile, value = templateFile })
   end
   table.insert(options, { label = IMPORT_TEMPLATE_LABEL, isImport = true })
@@ -525,7 +503,7 @@ local EDITORS = {
 }
 
 local formatTemplate = function(context, value)
-  local templateConfig = getTemplateConfig(context.plugin)
+  local templateConfig = templates.getTemplatePluginInfo(context.plugin)
   if not isTemplateConfigured(templateConfig) then
     return TEMPLATE_NOT_CONFIGURED_LABEL
   end
@@ -550,7 +528,7 @@ local FORMATTERS = {
 }
 
 local confirmDeleteNodeType = function(context, nodeType)
-  if isReadOnly(nodeType) then
+  if schemaList.isImported(nodeType) then
     return
   end
   picker.confirm({
@@ -589,7 +567,7 @@ local addField = function(rows, context, editing, fieldConfig)
       confirmDeleteNodeType(context, nodeType)
     end,
     activate = function()
-      if not isReadOnly(nodeType) then
+      if not schemaList.isImported(nodeType) then
         EDITORS[fieldConfig.type](context, nodeType, fieldConfig)
       end
     end,
@@ -622,14 +600,15 @@ local addField = function(rows, context, editing, fieldConfig)
 end
 
 local addBaseView = function(rows, context, nodeType)
-  if not findById(context.plugin.settings.nodeTypes, nodeType.id) then
+  if not lists.findById(context.plugin.settings.nodeTypes, nodeType.id) then
     return
   end
   local data = {
     activate = function()
-      lazyRequire
-        .need("utils.baseForNodeType")
-        .createBaseForNodeType(context.plugin, nodeType)
+      require("discourse-graphs.utils.baseForNodeType").createBaseForNodeType(
+        context.plugin,
+        nodeType
+      )
     end,
   }
   table.insert(rows, {
@@ -650,7 +629,7 @@ end
 local addEditForm = function(rows, context, editing)
   local nodeType = editing.nodeType
   table.insert(rows, {
-    text = "      " .. (isReadOnly(nodeType) and getReadOnlyTitle(
+    text = "      " .. (schemaList.isImported(nodeType) and getReadOnlyTitle(
       context,
       nodeType
     ) or "Edit node type"),
@@ -712,43 +691,29 @@ local addUnsavedNodeType = function(rows, context)
   end
 end
 
-local addGroup = function(rows, context, heading, nodeTypes)
-  if heading and #nodeTypes > 0 then
-    table.insert(rows, {
-      text = "  " .. heading,
-      highlight = scratchView.HIGHLIGHTS.heading,
-    })
-  end
-  for _, nodeType in ipairs(nodeTypes) do
-    addNodeType(rows, context, nodeType)
-  end
-end
-
 ---@param context SettingsContext
 ---@return ScratchRow[]
 function M.getRows(context)
   local groups =
     typeUtils.groupByImportSource(context.plugin.settings.nodeTypes)
-  local rows = {
-    {
-      text = "  <Add node type>",
-      highlight = scratchView.HIGHLIGHTS.accent,
-      data = {
-        activate = function()
-          M.add(context)
-        end,
-      },
-    },
-    { text = "" },
-  }
-  addGroup(
-    rows,
-    context,
-    groups.showLocalHeading and "Local" or nil,
-    groups["local"]
-  )
+  local rows = {}
+  local addSchema = function(nodeType)
+    addNodeType(rows, context, nodeType)
+  end
+  schemaList.addButton(rows, "Add node type", function()
+    M.add(context)
+  end)
+  schemaList.addGroup(rows, {
+    heading = groups.showLocalHeading and "Local" or nil,
+    schemas = groups["local"],
+    addSchema = addSchema,
+  })
   addUnsavedNodeType(rows, context)
-  addGroup(rows, context, "Imported", groups.imported)
+  schemaList.addGroup(rows, {
+    heading = "Imported",
+    schemas = groups.imported,
+    addSchema = addSchema,
+  })
   return rows
 end
 

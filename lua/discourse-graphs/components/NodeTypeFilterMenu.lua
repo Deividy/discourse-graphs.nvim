@@ -1,6 +1,7 @@
 local SearchDropdown = require("discourse-graphs.components.SearchDropdown")
 local discourseNodeTypeFilter =
   require("discourse-graphs.utils.discourseNodeTypeFilter")
+local lists = require("discourse-graphs.utils.lists")
 local nodeTypeHighlights =
   require("discourse-graphs.components.nodeTypeHighlights")
 
@@ -27,20 +28,12 @@ local COLOR_MARK = "●"
 ---@field query? string
 ---@field isInline? boolean
 
----@param nodeTypes DiscourseNode[]
----@return string[]
-function M.listTypeIds(nodeTypes)
-  return vim.tbl_map(function(nodeType)
-    return nodeType.id
-  end, nodeTypes)
-end
-
 ---@param params { nodeTypes: DiscourseNode[], selectedNodeTypeIds: string[] }
 ---@return boolean
 function M.isFilterActive(params)
   return discourseNodeTypeFilter.hasActiveTypeFilter({
     selectedTypeIds = params.selectedNodeTypeIds,
-    allTypeIds = M.listTypeIds(params.nodeTypes),
+    allTypeIds = lists.listIds(params.nodeTypes),
   })
 end
 
@@ -65,7 +58,7 @@ end
 ---@return SearchDropdownItem[]
 function M.buildPanelItems(params)
   local nodeTypes = params.nodeTypes
-  local allTypeIds = M.listTypeIds(nodeTypes)
+  local allTypeIds = lists.listIds(nodeTypes)
   local selectedIds = discourseNodeTypeFilter.toPanelSelectedIds({
     selectedTypeIds = params.selectedNodeTypeIds,
     allTypeIds = allTypeIds,

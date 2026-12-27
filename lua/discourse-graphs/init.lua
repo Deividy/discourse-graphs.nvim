@@ -33,12 +33,11 @@ local stopReloadByWorkspacePath = {}
 
 local callExtensions = function(functionName, ...)
   local errors = require("discourse-graphs.utils.errors")
-  local lazyRequire = require("discourse-graphs.utils.lazyRequire")
   for _, name in ipairs(EXTENSIONS) do
     local message = FAILURES[name] or DEFAULT_FAILURE
     errors.logged(message, function(...)
-      local extension = lazyRequire.optional(name)
-      if extension and extension[functionName] then
+      local extension = require("discourse-graphs." .. name)
+      if extension[functionName] then
         extension[functionName](...)
       end
     end)(...)

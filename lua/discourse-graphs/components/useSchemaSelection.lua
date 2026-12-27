@@ -22,12 +22,6 @@ local REQUIRED_RELATION_TYPE_REASON = "This relation type is required by a "
 ---@field selectedRelationIds table<string, boolean>
 ---@field selectedTemplateNames table<string, boolean>
 
-local pluck = function(items, key)
-  return vim.tbl_map(function(item)
-    return item[key]
-  end, items)
-end
-
 ---@param nodeTypes DiscourseNode[]
 ---@return string[]
 function M.getReferencedTemplateNames(nodeTypes)
@@ -44,9 +38,9 @@ end
 ---@return SchemaSelectionState
 function M.useSchemaSelection(params)
   local source = params.source
-  local nodeTypeIds = pluck(source.nodeTypes, "id")
-  local relationTypeIds = pluck(source.relationTypes, "id")
-  local relationIds = pluck(source.relationTriples, "id")
+  local nodeTypeIds = lists.listIds(source.nodeTypes)
+  local relationTypeIds = lists.listIds(source.relationTypes)
+  local relationIds = lists.listIds(source.relationTriples)
   local state = {}
   local ordered = {}
 

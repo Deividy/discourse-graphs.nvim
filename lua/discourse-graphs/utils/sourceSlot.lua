@@ -1,4 +1,5 @@
 local SOURCE_SLOT = require("discourse-graphs.constants").SOURCE_SLOT
+local async = require("discourse-graphs.utils.async")
 local console = require("discourse-graphs.utils.console")
 local http = require("discourse-graphs.utils.http")
 local jsString = require("discourse-graphs.utils.jsString")
@@ -141,19 +142,21 @@ end
 ---@param params { sourceSlotByNodeId: table<string, string>, client: DGSupabaseClient, spaceId: integer, pendingNodeIds: table<string, true> }
 ---@param callback fun(err?: DgError, kept?: table<string, string>)
 function M.filterAvailableSourceSlotValues(params, callback)
-  local sourceIds = {}
-  local available = {}
-  for _, sourceId in pairs(params.sourceSlotByNodeId) do
-    if available[sourceId] == nil then
-      available[sourceId] = false
-      table.insert(sourceIds, sourceId)
-    end
-  end
-
-  local finish = function()
+  async.run(function()
+    local isAvailable = {}
     local kept = {}
     for nodeInstanceId, sourceId in pairs(params.sourceSlotByNodeId) do
-      if available[sourceId] then
+      if isAvailable[sourceId] == nil then
+        isAvailable[sourceId] = params.pendingNodeIds[sourceId]
+          or async.await(
+              http.rpc,
+              params.client,
+              "rid_or_local_id_to_concept_db_id",
+              { rid = sourceId, default_space_id = params.spaceId }
+            )
+            ~= nil
+      end
+      if isAvailable[sourceId] then
         kept[nodeInstanceId] = sourceId
       else
         console.warn(
@@ -167,36 +170,8 @@ function M.filterAvailableSourceSlotValues(params, callback)
         )
       end
     end
-    callback(nil, kept)
-  end
-
-  local checkNext
-  checkNext = function(index)
-    local sourceId = sourceIds[index]
-    if sourceId == nil then
-      finish()
-      return
-    end
-    if not rid.isRid(sourceId) and params.pendingNodeIds[sourceId] then
-      available[sourceId] = true
-      checkNext(index + 1)
-      return
-    end
-    http.rpc(
-      params.client,
-      "rid_or_local_id_to_concept_db_id",
-      { rid = sourceId, default_space_id = params.spaceId },
-      function(err, data)
-        if err then
-          callback(err, nil)
-          return
-        end
-        available[sourceId] = data ~= nil
-        checkNext(index + 1)
-      end
-    )
-  end
-  checkNext(1)
+    return kept
+  end, callback)
 end
 
 return M

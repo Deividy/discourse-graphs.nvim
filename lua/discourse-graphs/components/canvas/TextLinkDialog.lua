@@ -1,5 +1,6 @@
 local canvasOperations =
   require("discourse-graphs.components.canvas.utils.canvasOperations")
+local errors = require("discourse-graphs.utils.errors")
 local jsString = require("discourse-graphs.utils.jsString")
 local json = require("discourse-graphs.utils.json")
 local notice = require("discourse-graphs.utils.notice").notice
@@ -64,7 +65,7 @@ function M.open(params)
   local currentUrl = M.readLinkUrl(shape)
   picker.input({
     prompt = string.format("%s: %s ", DIALOG_TITLE, URL_HINT),
-    default = toSafeUrl(currentUrl) or DEFAULT_PROTOCOL,
+    default = currentUrl,
   }, function(text)
     if not text then
       return
@@ -77,7 +78,7 @@ function M.open(params)
     if url == currentUrl then
       return
     end
-    canvasOperations.updateShape({
+    local result = canvasOperations.updateShape({
       plugin = params.plugin,
       canvasFile = params.canvasFile,
       shapeId = shape.id,
@@ -85,6 +86,9 @@ function M.open(params)
         setLinkUrl(stored, url)
       end,
     })
+    if result.error then
+      notice(errors.message(result.error))
+    end
     if params.onChange then
       params.onChange(shape.id)
     end

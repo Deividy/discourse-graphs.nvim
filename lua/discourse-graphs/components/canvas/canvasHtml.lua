@@ -416,42 +416,46 @@ local toContentSecurityHash = function(source)
   return vim.base64.encode(bytes)
 end
 
----@param script string
----@return string
-function M.makePolicy(script)
-  return string.format(
-    "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-%s'",
-    toContentSecurityHash(script)
-  )
+---@param params { title: string, style: string, script: string }
+---@return string[]
+function M.makeHead(params)
+  local title = M.escapeHtml(params.title)
+  return {
+    "<!DOCTYPE html>",
+    '<html lang="en">',
+    "<head>",
+    '<meta charset="utf-8" />',
+    string.format(
+      "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-%s'\" />",
+      toContentSecurityHash(params.script)
+    ),
+    '<meta name="viewport" content="width=device-width, initial-scale=1" />',
+    string.format("<title>%s</title>", title),
+    string.format("<style>%s</style>", params.style),
+    "</head>",
+    "<body>",
+    "<header>",
+    string.format("<h1>%s</h1>", title),
+  }
 end
 
 ---@param params CanvasHtmlParams
 ---@return string
 function M.render(params)
   local description = params.description
-  local parts = {
-    "<!DOCTYPE html>",
-    '<html lang="en">',
-    "<head>",
-    '<meta charset="utf-8" />',
-    string.format(
-      '<meta http-equiv="Content-Security-Policy" content="%s" />',
-      M.makePolicy(SCRIPT)
-    ),
-    '<meta name="viewport" content="width=device-width, initial-scale=1" />',
-    string.format("<title>%s</title>", M.escapeHtml(params.title)),
-    string.format("<style>%s</style>", STYLE),
-    "</head>",
-    "<body>",
-    "<header>",
-    string.format("<h1>%s</h1>", M.escapeHtml(params.title)),
+  local parts = M.makeHead({
+    title = params.title,
+    style = STYLE,
+    script = SCRIPT,
+  })
+  vim.list_extend(parts, {
     string.format(
       "<p>Read-only view of a Discourse Graph canvas · %s · scroll to zoom, drag to pan, double-click to reset</p>",
       M.escapeHtml(canvasOutline.summarize(description))
     ),
     "</header>",
     "<main>",
-  }
+  })
   for _, page in ipairs(description.pages) do
     table.insert(parts, renderPage(description, page))
   end

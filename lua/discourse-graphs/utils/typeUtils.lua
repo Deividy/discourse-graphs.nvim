@@ -1,3 +1,4 @@
+local lists = require("discourse-graphs.utils.lists")
 local rid = require("discourse-graphs.utils.rid")
 
 local M = {}
@@ -19,24 +20,14 @@ local SHORT_WORKSPACE_ID_LENGTH = 8
 ---@param nodeTypeId string
 ---@return DiscourseNode?
 function M.getNodeTypeById(plugin, nodeTypeId)
-  for _, node in ipairs(plugin.settings.nodeTypes) do
-    if node.id == nodeTypeId then
-      return node
-    end
-  end
-  return nil
+  return (lists.findById(plugin.settings.nodeTypes, nodeTypeId))
 end
 
 ---@param plugin DiscourseGraphPlugin
 ---@param relationTypeId string
 ---@return DiscourseRelationType?
 function M.getRelationTypeById(plugin, relationTypeId)
-  for _, relation in ipairs(plugin.settings.relationTypes) do
-    if relation.id == relationTypeId then
-      return relation
-    end
-  end
-  return nil
+  return (lists.findById(plugin.settings.relationTypes, relationTypeId))
 end
 
 ---@param importedFromRid string?

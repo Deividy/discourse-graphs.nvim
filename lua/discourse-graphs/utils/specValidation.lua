@@ -81,7 +81,7 @@ local SCHEMA_FILE_LISTS = {
   { key = "templates", rules = TEMPLATE_RULES },
 }
 
-local SCHEMA_FILE_KEYS = {
+M.SCHEMA_FILE_KEYS = {
   "version",
   "exportedAt",
   "pluginVersion",
@@ -179,7 +179,7 @@ local coerceColor = function(relationType)
 end
 
 local rebuildSchemaFile = function(value)
-  local schemaFile = rebuildObject(value, SCHEMA_FILE_KEYS)
+  local schemaFile = rebuildObject(value, M.SCHEMA_FILE_KEYS)
   for _, list in ipairs(SCHEMA_FILE_LISTS) do
     local ruleKeys = getRuleKeys(list.rules)
     schemaFile[list.key] = vim.tbl_map(function(item)

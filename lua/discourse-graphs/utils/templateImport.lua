@@ -4,14 +4,13 @@ local crossAppConverters = require("discourse-graphs.utils.crossAppConverters")
 local errors = require("discourse-graphs.utils.errors")
 local http = require("discourse-graphs.utils.http")
 local jsString = require("discourse-graphs.utils.jsString")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local lists = require("discourse-graphs.utils.lists")
 local supabaseContext = require("discourse-graphs.utils.supabaseContext")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
 local values = require("discourse-graphs.utils.values")
 
 local M = {}
 
-local FEATURE = "Import template from groups"
 local CANDIDATE_COLUMNS = "id,source_local_id,name,literal_content,"
   .. "author_id,space_id,last_modified"
 
@@ -81,7 +80,7 @@ local fetchTemplateImportCandidates = function(params)
     async.call(supabaseContext.getSupabaseContext, plugin)
   needValue(contextError, context, "Cannot get Supabase context")
 
-  local groups = lazyRequire.need("utils.groups", FEATURE)
+  local groups = require("discourse-graphs.utils.groups")
   local groupsError, groupIds = async.call(groups.getAvailableGroupIds, client)
   if groupsError then
     error(groupsError, 0)
@@ -117,19 +116,18 @@ local fetchTemplateImportCandidates = function(params)
 
   local rowsWithTemplates = {}
   local spaceIds = {}
-  local isListed = {}
   for _, row in ipairs(rows or {}) do
     local candidate = toRowWithTemplate(row)
     if candidate then
       table.insert(rowsWithTemplates, candidate)
-    end
-    if candidate and not isListed[row.space_id] then
-      isListed[row.space_id] = true
       table.insert(spaceIds, row.space_id)
     end
   end
-  local spaceError, spaceInfoById =
-    async.call(importNodes.getSpaceInfoFromIds, client, spaceIds)
+  local spaceError, spaceInfoById = async.call(
+    importNodes.getSpaceInfoFromIds,
+    client,
+    lists.toUniqueList(spaceIds)
+  )
   if spaceError then
     error(spaceError, 0)
   end

@@ -18,7 +18,7 @@ local toStateKey = function(plugin, file)
   return plugin.workspacePath .. "/" .. file.path
 end
 
-local runPublishAction = function(params, action)
+local runPublishAction = function(params, action, onPublish)
   local key = toStateKey(params.plugin, params.file)
   if isPublishingByPath[key] then
     return
@@ -28,11 +28,13 @@ local runPublishAction = function(params, action)
     isPublishingByPath[key] = nil
     if err then
       publishGroupSelection.notifyPublishError(err)
+      return
     end
+    onPublish()
   end)
 end
 
----@param params { plugin: DiscourseGraphPlugin, file: TFile }
+---@param params { plugin: DiscourseGraphPlugin, file: TFile, onPublish: fun() }
 function M.open(params)
   local plugin = params.plugin
   local file = params.file
@@ -45,13 +47,15 @@ function M.open(params)
     if publishGroupSelection.isPublishToAllItem(item) then
       runPublishAction(
         params,
-        publishGroupSelection.publishToAllGroupsWithNotice
+        publishGroupSelection.publishToAllGroupsWithNotice,
+        params.onPublish
       )
       return
     end
     runPublishAction(
       { plugin = plugin, file = file, groupId = item.id },
-      publishGroupSelection.publishToSelectedGroupWithNotice
+      publishGroupSelection.publishToSelectedGroupWithNotice,
+      params.onPublish
     )
   end
 

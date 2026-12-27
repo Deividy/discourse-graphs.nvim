@@ -2,6 +2,7 @@ local helpers = dofile("tests/helpers.lua")
 local DiscourseContextView =
   require("discourse-graphs.components.DiscourseContextView")
 local errors = require("discourse-graphs.utils.errors")
+local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local json = require("discourse-graphs.utils.json")
 local registerCommands = require("discourse-graphs.utils.registerCommands")
 local relationsStore = require("discourse-graphs.utils.relationsStore")
@@ -412,6 +413,24 @@ T["context view: with sync mode on a local node can be published"] = function()
   eq(readView()[5], "[Publish]")
   pressOnLine(1, "p")
   eq(published, "CLM - Swallows can carry coconuts")
+end
+
+T["context view: a published node shows its number of groups"] = function()
+  local workspacePath = helpers.makeWorkspace()
+  package.loaded[PUBLISH_MODULE] = {
+    open = function(params)
+      frontmatterUtils.processFrontMatter(params.file, function(frontmatter)
+        frontmatter.publishedToGroups = { "group-1", "group-2" }
+      end)
+      params.onPublish()
+    end,
+  }
+  helpers.editFile(workspacePath .. CLAIM_PATH)
+  local plugin = helpers.getPlugin(workspacePath)
+  plugin.settings.syncModeEnabled = true
+  DiscourseContextView.toggleDiscourseContextView(plugin)
+  pressOnLine(1, "p")
+  eq(readView()[5], "[Published (2)]")
 end
 
 T["context view: q closes it"] = function()

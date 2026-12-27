@@ -1,5 +1,6 @@
 local canvasOperations =
   require("discourse-graphs.components.canvas.utils.canvasOperations")
+local console = require("discourse-graphs.utils.console")
 local relationJsonUtils =
   require("discourse-graphs.components.canvas.utils.relationJsonUtils")
 local relationTypeUtils =
@@ -73,9 +74,14 @@ function M.getValidRelationTypesForArrow(params)
   })
 end
 
-local undoRelation = function(plugin, persisted)
+local undoRelation = function(plugin, persisted, convertError)
+  console.error("Could not convert the arrow", convertError)
   if not persisted.alreadyExisted then
-    relationsStore.removeRelationById(plugin, persisted.relationInstanceId)
+    local _, removeError =
+      relationsStore.removeRelationById(plugin, persisted.relationInstanceId)
+    if removeError then
+      console.error("Could not remove the relation", removeError)
+    end
   end
   showToast({
     severity = "error",
@@ -96,7 +102,7 @@ local convertPersisted = function(params, label, persisted)
     text = label,
   })
   if result.outcome ~= "written" or not result.shapeId then
-    undoRelation(plugin, persisted)
+    undoRelation(plugin, persisted, result.error)
     return
   end
   if not persisted.alreadyExisted then
@@ -137,13 +143,12 @@ function M.convertArrowToDiscourseRelation(params)
     return
   end
 
-  local direction = relationTypeUtils.getRelationDirection({
+  local isReverseOnly = relationTypeUtils.isReverseOnly({
     discourseRelations = plugin.settings.discourseRelations,
-    relationTypeId = params.relationTypeId,
+    relationType = relationType,
     sourceNodeTypeId = pair.startNodeTypeId,
     targetNodeTypeId = pair.endNodeTypeId,
   })
-  local isReverseOnly = direction.reverse and not direction.direct
   local label = isReverseOnly and relationType.complement or relationType.label
   relationJsonUtils.persistRelationBetweenNodeShapes({
     plugin = plugin,

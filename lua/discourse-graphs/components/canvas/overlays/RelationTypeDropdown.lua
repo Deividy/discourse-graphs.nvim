@@ -1,3 +1,4 @@
+local console = require("discourse-graphs.utils.console")
 local createRelationTypeModal =
   require("discourse-graphs.components.canvas.CreateRelationTypeModal")
 local notice = require("discourse-graphs.utils.notice").notice
@@ -49,13 +50,15 @@ local showRelationAddedToast = function(params, label)
 end
 
 local handleAssociate = function(params, relationType)
-  local isAssociated = relationTypeUtils.associateRelationTypeWithNodePair({
-    plugin = params.plugin,
-    relationTypeId = relationType.id,
-    sourceNodeTypeId = params.sourceNodeTypeId,
-    targetNodeTypeId = params.targetNodeTypeId,
-  })
+  local isAssociated, saveError =
+    relationTypeUtils.associateRelationTypeWithNodePair({
+      plugin = params.plugin,
+      relationTypeId = relationType.id,
+      sourceNodeTypeId = params.sourceNodeTypeId,
+      targetNodeTypeId = params.targetNodeTypeId,
+    })
   if not isAssociated then
+    console.error("Couldn't add relation", saveError)
     showToast({ severity = "error", title = "Couldn't add relation" })
     return false
   end

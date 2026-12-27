@@ -1,7 +1,6 @@
 local date = require("discourse-graphs.utils.date")
 local errors = require("discourse-graphs.utils.errors")
 local json = require("discourse-graphs.utils.json")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local lists = require("discourse-graphs.utils.lists")
 local nativeJsonFileDialogs =
   require("discourse-graphs.utils.nativeJsonFileDialogs")
@@ -10,6 +9,7 @@ local schemaFieldDiff = require("discourse-graphs.utils.schemaFieldDiff")
 local schemaMatching = require("discourse-graphs.utils.schemaMatching")
 local specValidation = require("discourse-graphs.utils.specValidation")
 local supabaseContext = require("discourse-graphs.utils.supabaseContext")
+local templates = require("discourse-graphs.utils.templates")
 local toTldrawColor =
   require("discourse-graphs.utils.tldrawColors").toTldrawColor
 local uuidv7 = require("discourse-graphs.utils.generateUid").uuidv7
@@ -20,7 +20,6 @@ local BYTE_ORDER_MARK = "\239\187\191"
 local ERROR_CONTEXT_LENGTH = 11
 local MAX_QUOTED_LENGTH = 20
 local TEMPLATE_EXISTS_REASON = "template already exists"
-local TEMPLATES_UNAVAILABLE_REASON = "templates are not available"
 local ACCEPTED_STATUS = "accepted"
 local STAT_KEYS = { "nodeTypes", "relationTypes", "discourseRelations" }
 local MISSING_NODE_TYPE_WARNING =
@@ -57,23 +56,6 @@ local MISSING_RELATION_TYPE_WARNING =
 ---@class SpecImportApplyResult
 ---@field created { nodeTypes: integer, relationTypes: integer, discourseRelations: integer, templates: integer }
 ---@field merged { nodeTypes: integer, relationTypes: integer, templates: integer }
-
-local indexBy = function(items, key)
-  local byKey = {}
-  for _, item in ipairs(items) do
-    byKey[item[key]] = item
-  end
-  return byKey
-end
-
-local indexOf = function(items, wanted)
-  for index, item in ipairs(items) do
-    if item == wanted then
-      return index
-    end
-  end
-  return nil
-end
 
 local isEmptySet = function(set)
   return set == nil or next(set) == nil
@@ -168,11 +150,7 @@ local buildPreviewStats = function(schemaFile, matchPlan)
 end
 
 local readOverlappingTemplateContents = function(plugin, matchPlan)
-  local templates = lazyRequire.optional("utils.templates")
   local contents = {}
-  if not templates then
-    return contents
-  end
   for templateName in pairs(matchPlan.existingTemplateNames) do
     contents[templateName] = templates.readTemplateContent({
       plugin = plugin,
@@ -183,8 +161,7 @@ local readOverlappingTemplateContents = function(plugin, matchPlan)
 end
 
 local getLocalTemplateNames = function(plugin)
-  local templates = lazyRequire.optional("utils.templates")
-  return lists.toSet(templates and templates.getTemplateFiles(plugin) or {})
+  return lists.toSet(templates.getTemplateFiles(plugin))
 end
 
 local parseJson = function(content)
@@ -380,7 +357,7 @@ end
 
 local importTypes = function(params)
   local types = params.settings[params.listKey]
-  local schemaTypesById = indexBy(params.schemaTypes, "id")
+  local schemaTypesById = lists.indexBy(params.schemaTypes, "id")
   local outcome = { effectiveIds = {}, created = 0, merged = 0 }
   local createdIds = {}
 
@@ -403,7 +380,8 @@ local importTypes = function(params)
       outcome.effectiveIds[schemaId] = localMatch.id
     else
       outcome.effectiveIds[schemaId] = localMatch.id
-      types[indexOf(types, localMatch)] =
+      local _, index = lists.findById(types, localMatch.id)
+      types[index] =
         params.merge(localMatch, imported, mergedFields, params.context)
       outcome.merged = outcome.merged + 1
     end
@@ -420,8 +398,8 @@ local importDiscourseRelations = function(params)
   local schemaFile = params.context.schemaFile
   local matchPlan = params.context.matchPlan
   local selectedRelationIds = lists.toSet(params.selectedIds)
-  local nodeTypesById = indexBy(schemaFile.nodeTypes, "id")
-  local relationTypesById = indexBy(schemaFile.relationTypes, "id")
+  local nodeTypesById = lists.indexBy(schemaFile.nodeTypes, "id")
+  local relationTypesById = lists.indexBy(schemaFile.relationTypes, "id")
   local created = 0
 
   for _, relation in ipairs(schemaFile.discourseRelations) do
@@ -476,18 +454,10 @@ local importDiscourseRelations = function(params)
   return created
 end
 
-local callTemplates = function(functionName, params)
-  local templates = lazyRequire.optional("utils.templates")
-  if not templates then
-    return { created = false, reason = TEMPLATES_UNAVAILABLE_REASON }
-  end
-  return templates[functionName](params)
-end
-
 local importTemplates = function(params)
   local schemaFile = params.context.schemaFile
   local matchPlan = params.context.matchPlan
-  local templatesByName = indexBy(schemaFile.templates, "name")
+  local templatesByName = lists.indexBy(schemaFile.templates, "name")
   local outcome = { importedTemplateNames = {}, created = 0, merged = 0 }
   local warn = params.onWarning
 
@@ -502,7 +472,7 @@ local importTemplates = function(params)
         )
       )
     elseif isExisting and params.mergedTemplateNames[templateName] then
-      local copyResult = callTemplates("createTemplateFileWithUniqueName", {
+      local copyResult = templates.createTemplateFileWithUniqueName({
         plugin = params.plugin,
         templateName = template.name,
         sourceName = schemaFile.vaultName,
@@ -521,7 +491,7 @@ local importTemplates = function(params)
         )
       end
     elseif not isExisting then
-      local result = callTemplates("createTemplateFile", {
+      local result = templates.createTemplateFile({
         plugin = params.plugin,
         templateName = template.name,
         content = template.content,

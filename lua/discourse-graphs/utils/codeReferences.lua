@@ -1,10 +1,8 @@
 local codeContext = require("discourse-graphs.utils.codeContext")
 local createNode = require("discourse-graphs.utils.createNode")
 local editorUtils = require("discourse-graphs.utils.editor")
-local errors = require("discourse-graphs.utils.errors")
 local fileChangeListener = require("discourse-graphs.utils.fileChangeListener")
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local metadataCache = require("discourse-graphs.utils.metadataCache")
 local relationJsonUtils =
   require("discourse-graphs.components.canvas.utils.relationJsonUtils")
@@ -298,13 +296,6 @@ function M.getNodeAtCursor(plugin, editor, file)
   return found
 end
 
-local needWritten = function(result, file)
-  if result.outcome ~= "written" then
-    local message = string.format("Could not write %s", file.path)
-    error(result.error or errors.new("unreadable", message), 0)
-  end
-end
-
 ---@param note TFile
 ---@param context CodeContext
 function M.addCodeReference(note, context)
@@ -316,8 +307,11 @@ function M.addCodeReference(note, context)
   if vim.list_contains(ids, id) then
     return
   end
-  needWritten(workspace.append(note, formatReference(context)), note)
-  needWritten(
+  workspace.assertWritten(
+    workspace.append(note, formatReference(context)),
+    note
+  )
+  workspace.assertWritten(
     frontmatterUtils.processFrontMatter(note, function(fm)
       fm.codeReferences = vim.list_extend(vim.list_extend({}, ids), { id })
     end),
@@ -339,8 +333,11 @@ function M.formatLocation(reference)
 end
 
 local refresh = function(plugin, file)
-  lazyRequire.need("components.codeReferenceOverlay").refresh(plugin, file)
-  lazyRequire.need("components.DiscourseContextView").refresh()
+  require("discourse-graphs.components.codeReferenceOverlay").refresh(
+    plugin,
+    file
+  )
+  require("discourse-graphs.components.DiscourseContextView").refresh()
 end
 
 local isOnBlankLine = function(editor)
@@ -355,7 +352,7 @@ function M.openConvertCodeToNodeModal(params)
   local context = codeContext.getCodeContext(params.editor, file, {
     isWholeFile = params.isWholeFile or isOnBlankLine(params.editor),
   })
-  lazyRequire.need("components.ModifyNodeModal").open({
+  require("discourse-graphs.components.ModifyNodeModal").open({
     nodeTypes = plugin.settings.nodeTypes,
     plugin = plugin,
     initialTitle = params.initialTitle or "",

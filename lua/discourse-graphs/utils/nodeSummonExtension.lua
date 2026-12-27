@@ -15,6 +15,7 @@ M.LSP_CLIENT_NAME = "discourse-graphs"
 
 local CONTEXT = "Node search trigger"
 local LINK_OPENER = "[["
+local LAST_LINK_OPENER = ".*()%[%["
 local LINK_CLOSER = "]]"
 local COMPLETION_ITEM_KIND_REFERENCE = 18
 local INSERT_TEXT_FORMAT_SNIPPET = 2
@@ -27,16 +28,6 @@ local MARKDOWN_EXTENSION = "md"
 
 ---@type table<integer, boolean>
 local hasTypedByBuffer = {}
-
-local findLast = function(text, delimiter)
-  local last = nil
-  local position = text:find(delimiter, 1, true)
-  while position do
-    last = position
-    position = text:find(delimiter, position + 1, true)
-  end
-  return last
-end
 
 ---@param bufnr integer
 ---@param position EditorPosition
@@ -84,7 +75,7 @@ local openOnTypedTrigger = function(plugin, bufnr)
 end
 
 local findLinkStart = function(before)
-  local opened = findLast(before, LINK_OPENER)
+  local opened = before:match(LAST_LINK_OPENER)
   if not opened then
     return nil
   end

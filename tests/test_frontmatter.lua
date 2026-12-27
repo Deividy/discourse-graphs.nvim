@@ -523,4 +523,35 @@ T["frontmatter: a saved buffer is changed and written"] = function()
   )
 end
 
+T["processFrontMatter: an open CRLF note is changed"] = function()
+  local path = helpers.makeWorkspace() .. "/Notes/Windows note.md"
+  helpers.writeFile(path, "---\r\na: 1\r\n---\r\nBody\r\n")
+  helpers.editFile(path)
+  local result = frontmatter.processFrontMatter(path, function(fm)
+    fm.b = 2
+  end)
+  eq(result.outcome, "written")
+  eq(helpers.readFile(path), "---\r\na: 1\r\nb: 2\r\n---\r\nBody\r\n")
+end
+
+T["applyFrontMatter: a block after a byte order mark is kept"] = function()
+  local content = "\239\187\191---\na: 1\n---\nBody\n"
+  eq(
+    frontmatter.applyFrontMatter(content, function(fm)
+      fm.b = 2
+    end),
+    "\239\187\191---\na: 1\nb: 2\n---\nBody\n"
+  )
+end
+
+T["applyFrontMatter: strings of blanks and newlines survive"] = function()
+  local text = ("long text "):rep(5)
+  for _, value in ipairs({ " \n", text .. "\n \nmore\n  " }) do
+    local content = frontmatter.applyFrontMatter("", function(fm)
+      fm.value = value
+    end)
+    eq(frontmatter.parseFrontmatter(content).frontmatter.value, value)
+  end
+end
+
 return T

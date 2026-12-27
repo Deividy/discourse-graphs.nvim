@@ -4,7 +4,7 @@ local fileChangeSync = require("discourse-graphs.utils.fileChangeSync")
 local contentBuilder =
   require("discourse-graphs.utils.upsertNodesAsContentWithEmbeddings")
 local http = require("discourse-graphs.utils.http")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local fileChangeListener = require("discourse-graphs.utils.fileChangeListener")
 local pluginModule = require("discourse-graphs.plugin")
 local supabaseContext = require("discourse-graphs.utils.supabaseContext")
 local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
@@ -28,12 +28,9 @@ local loadedPlugins = {}
 
 local cleanup = function()
   fileChangeSync.DEBOUNCE_DELAY_MS = upstreamDebounceMs
-  local fileChangeListener = lazyRequire.optional("utils.fileChangeListener")
   for _, plugin in ipairs(loadedPlugins) do
     fileChangeSync.unload(plugin)
-    if fileChangeListener then
-      fileChangeListener.unload(plugin)
-    end
+    fileChangeListener.unload(plugin)
   end
   loadedPlugins = {}
   support.cleanup()
@@ -300,10 +297,6 @@ end
 T["sync: an edit on disk reaches the database through the queue"] = function()
   local workspaceState = makeSyncedWorkspace()
   local plugin = workspaceState.plugin
-  local fileChangeListener = lazyRequire.optional("utils.fileChangeListener")
-  if not fileChangeListener then
-    MiniTest.skip("utils.fileChangeListener is not available yet")
-  end
   pluginModule.saveSettings(plugin, function(settings)
     settings.syncModeEnabled = true
   end)

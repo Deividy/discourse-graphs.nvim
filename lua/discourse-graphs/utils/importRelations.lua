@@ -6,12 +6,12 @@ local errors = require("discourse-graphs.utils.errors")
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local http = require("discourse-graphs.utils.http")
 local json = require("discourse-graphs.utils.json")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local lists = require("discourse-graphs.utils.lists")
 local pluginModule = require("discourse-graphs.plugin")
 local rid = require("discourse-graphs.utils.rid")
 local schemaMatching = require("discourse-graphs.utils.schemaMatching")
 local sourceTriple = require("discourse-graphs.utils.sourceTriple")
+local tldrawColors = require("discourse-graphs.utils.tldrawColors")
 local types = require("discourse-graphs.types")
 local uuidv7 = require("discourse-graphs.utils.generateUid").uuidv7
 local values = require("discourse-graphs.utils.values")
@@ -19,9 +19,7 @@ local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
 
-local FEATURE = "Import nodes from another space"
 local PAGE_SIZE = 1000
-local DEFAULT_TLDRAW_COLOR = "black"
 local RELATION_INSTANCE_COLUMNS = "id, space_id, source_local_id, schema_id,"
   .. " reference_content, refs, created, last_modified, author_id,"
   .. " concepts_of_relation!inner(id, space_id, source_local_id, schema_id)"
@@ -81,13 +79,11 @@ local mapRelationTypeToLocal = function(params)
   end
 
   local now = date.now()
-  local tldrawColors = lazyRequire.optional("utils.tldrawColors")
   local newRelationType = json.object({
     id = params.sourceRelationTypeId,
     label = label,
     complement = complement,
-    color = tldrawColors and tldrawColors.DEFAULT_TLDRAW_COLOR
-      or DEFAULT_TLDRAW_COLOR,
+    color = tldrawColors.DEFAULT_TLDRAW_COLOR,
     created = now,
     modified = now,
     importedFromRid = schemaMatching.buildSchemaRid({
@@ -134,21 +130,17 @@ local findOrCreateTriple = function(params)
 end
 
 local fetchRelationInstancesFromSpace = function(params)
-  local query = {
-    select = RELATION_INSTANCE_COLUMNS,
-    space_id = "eq." .. params.spaceId,
-    is_schema = "eq.false",
-    is_relation = "eq.true",
-    order = "id",
-  }
-  if params.sourceLocalIds then
-    query.source_local_id = http.inList(params.sourceLocalIds)
-  end
-  local err, instances = async.call(
-    http.getAllPages,
-    params.client,
-    { table = "my_concepts", query = query, limit = PAGE_SIZE }
-  )
+  local err, instances = async.call(http.getAllPages, params.client, {
+    table = "my_concepts",
+    query = {
+      select = RELATION_INSTANCE_COLUMNS,
+      space_id = "eq." .. params.spaceId,
+      is_schema = "eq.false",
+      is_relation = "eq.true",
+      order = "id",
+    },
+    limit = PAGE_SIZE,
+  })
   if err then
     console.warn("Error fetching relation instances:", err)
     return {}
@@ -202,7 +194,7 @@ local toRelationKey = function(concept)
 end
 
 local readLocalNodeTypeId = function(params)
-  local relationsStore = lazyRequire.need("utils.relationsStore", FEATURE)
+  local relationsStore = require("discourse-graphs.utils.relationsStore")
   local file = relationsStore.resolveEndpointToFile(
     params.plugin,
     params.endpointId,
@@ -263,7 +255,7 @@ end
 
 local importRelation = function(params, entry)
   local plugin, rel = params.plugin, entry.rel
-  local relationsStore = lazyRequire.need("utils.relationsStore", FEATURE)
+  local relationsStore = require("discourse-graphs.utils.relationsStore")
   local sourceRelationTypeId = rel.schema_id and params.schemaMap[rel.schema_id]
   if not sourceRelationTypeId then
     return false

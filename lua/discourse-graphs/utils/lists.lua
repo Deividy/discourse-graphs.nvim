@@ -4,19 +4,21 @@ local M = {}
 ---@param items T[]
 ---@param isMatch fun(item: T): boolean?
 ---@return T?
+---@return integer?
 function M.find(items, isMatch)
-  for _, item in ipairs(items) do
+  for index, item in ipairs(items) do
     if isMatch(item) then
-      return item
+      return item, index
     end
   end
-  return nil
+  return nil, nil
 end
 
 ---@generic T
 ---@param items T[]
 ---@param id unknown
 ---@return T?
+---@return integer?
 function M.findById(items, id)
   return M.find(items, function(item)
     return item.id == id

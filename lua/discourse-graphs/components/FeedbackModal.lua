@@ -3,7 +3,6 @@ local console = require("discourse-graphs.utils.console")
 local constants = require("discourse-graphs.constants")
 local jsString = require("discourse-graphs.utils.jsString")
 local json = require("discourse-graphs.utils.json")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local mimeType = require("discourse-graphs.utils.mimeType")
 local notice = require("discourse-graphs.utils.notice").notice
 local picker = require("discourse-graphs.components.picker")
@@ -176,7 +175,7 @@ function M.submit(fields, callback)
     screenshot = result
   end
 
-  local http = lazyRequire.need("utils.http", "Send feedback")
+  local http = require("discourse-graphs.utils.http")
   http.request({
     method = "POST",
     url = endpoint,

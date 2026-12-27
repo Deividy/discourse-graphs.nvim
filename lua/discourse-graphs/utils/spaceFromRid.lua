@@ -1,5 +1,6 @@
 local console = require("discourse-graphs.utils.console")
 local http = require("discourse-graphs.utils.http")
+local lists = require("discourse-graphs.utils.lists")
 local rid = require("discourse-graphs.utils.rid")
 
 local M = {}
@@ -30,14 +31,9 @@ end
 ---@param spaceUris string[]
 ---@param callback fun(err?: DgError, spaceIdsByUri?: table<string, integer>)
 function M.getSpaceIdsBySpaceUris(client, spaceUris, callback)
-  local unique = {}
-  local isListed = {}
-  for _, spaceUri in ipairs(spaceUris) do
-    if spaceUri ~= "" and not isListed[spaceUri] then
-      isListed[spaceUri] = true
-      table.insert(unique, spaceUri)
-    end
-  end
+  local unique = lists.toUniqueList(vim.tbl_filter(function(spaceUri)
+    return spaceUri ~= ""
+  end, spaceUris))
   if #unique == 0 then
     callback(nil, {})
     return

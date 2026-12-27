@@ -62,23 +62,12 @@ end
 function M.render(title, graph)
   local script = readAsset("js")
   local data = vim.json.encode(toPageData(graph)):gsub("<", "\\u003c")
-  local safeTitle = canvasHtml.escapeHtml(title)
-  return table.concat({
-    "<!DOCTYPE html>",
-    '<html lang="en">',
-    "<head>",
-    '<meta charset="utf-8" />',
-    string.format(
-      '<meta http-equiv="Content-Security-Policy" content="%s" />',
-      canvasHtml.makePolicy(script)
-    ),
-    '<meta name="viewport" content="width=device-width, initial-scale=1" />',
-    string.format("<title>%s</title>", safeTitle),
-    string.format("<style>%s</style>", readAsset("css")),
-    "</head>",
-    "<body>",
-    "<header>",
-    string.format("<h1>%s</h1>", safeTitle),
+  local parts = canvasHtml.makeHead({
+    title = title,
+    style = readAsset("css"),
+    script = script,
+  })
+  vim.list_extend(parts, {
     '<input id="search" type="search" placeholder="Search nodes" aria-label="Search nodes" />',
     '<div id="types" role="group" aria-label="Node types"></div>',
     '<button id="reset" type="button">Fit to window</button>',
@@ -95,7 +84,8 @@ function M.render(title, graph)
     "</body>",
     "</html>",
     "",
-  }, "\n")
+  })
+  return table.concat(parts, "\n")
 end
 
 ---@param plugin DiscourseGraphPlugin

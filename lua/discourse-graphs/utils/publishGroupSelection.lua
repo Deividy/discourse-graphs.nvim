@@ -5,7 +5,6 @@ local errors = require("discourse-graphs.utils.errors")
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local groups = require("discourse-graphs.utils.groups")
 local http = require("discourse-graphs.utils.http")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local lists = require("discourse-graphs.utils.lists")
 local notice = require("discourse-graphs.utils.notice").notice
 local publishNode = require("discourse-graphs.utils.publishNode")
@@ -14,7 +13,6 @@ local values = require("discourse-graphs.utils.values")
 
 local M = {}
 
-local FEATURE = "Publish current node to lab space"
 local INFO_NOTICE_MS = 3000
 local ERROR_NOTICE_MS = 5000
 local SECRET_TOKEN_EXPIRY_INTERVAL = "45s"
@@ -32,7 +30,7 @@ M.getPublishedToGroups = publishNode.getPublishedToGroups
 ---@field isPublishToAll? boolean
 
 local needSync = function()
-  return lazyRequire.need("utils.syncDgNodesToSupabase", FEATURE)
+  return require("discourse-graphs.utils.syncDgNodesToSupabase")
 end
 
 local toPlural = function(count)

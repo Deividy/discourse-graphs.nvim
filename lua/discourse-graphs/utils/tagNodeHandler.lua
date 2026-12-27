@@ -7,7 +7,6 @@ local errors = require("discourse-graphs.utils.errors")
 local getNodeTagColors =
   require("discourse-graphs.utils.colorUtils").getNodeTagColors
 local jsString = require("discourse-graphs.utils.jsString")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local nonProseMask = require("discourse-graphs.utils.maskNonProse")
 local notice = require("discourse-graphs.utils.notice").notice
 local pluginRegistry = require("discourse-graphs.plugin")
@@ -158,12 +157,12 @@ local replaceTaggedLine = function(params)
   end
 
   if params.relationshipId and params.relationshipTargetFile then
-    lazyRequire
-      .need("components.canvas.utils.relationJsonUtils", "Add relation")
-      .addRelationIfRequested(params.plugin, resolved.file, {
-        relationshipId = params.relationshipId,
-        relationshipTargetFile = params.relationshipTargetFile,
-      })
+    local relationJsonUtils =
+      require("discourse-graphs.components.canvas.utils.relationJsonUtils")
+    relationJsonUtils.addRelationIfRequested(params.plugin, resolved.file, {
+      relationshipId = params.relationshipId,
+      relationshipTargetFile = params.relationshipTargetFile,
+    })
   end
 
   local lastLine = vim.api.nvim_buf_line_count(editor.bufnr) - 1
@@ -183,9 +182,7 @@ end
 
 ---@param params CreateNodeFromTagParams
 function M.createNodeFromTag(params)
-  local ok, err = xpcall(replaceTaggedLine, function(tagError)
-    return tagError
-  end, params)
+  local ok, err = pcall(replaceTaggedLine, params)
   if ok then
     return
   end
@@ -223,7 +220,7 @@ function M.createNodeFromTagAtCursor(params)
   local lineNumber = cursor.line
   local lineText = editorUtils.getLine(editor, lineNumber)
   local nodeTypes = plugin.settings.nodeTypes
-  local codeReferences = lazyRequire.need("utils.codeReferences")
+  local codeReferences = require("discourse-graphs.utils.codeReferences")
   if params.file and codeReferences.isCodeFile(params.file) then
     codeReferences.openConvertCodeToNodeModal({
       plugin = plugin,

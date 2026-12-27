@@ -1,11 +1,11 @@
 local errors = require("discourse-graphs.utils.errors")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local notice = require("discourse-graphs.utils.notice").notice
 local scratchView = require("discourse-graphs.components.scratchView")
 local SchemaSelectionPanel =
   require("discourse-graphs.components.SchemaSelectionPanel")
 local specExport = require("discourse-graphs.utils.specExport")
 local specValidation = require("discourse-graphs.utils.specValidation")
+local templates = require("discourse-graphs.utils.templates")
 local useSchemaSelection =
   require("discourse-graphs.components.useSchemaSelection")
 
@@ -15,11 +15,6 @@ local BUFFER_NAME = "discourse-graphs://export-schema"
 local EXPORT_NOTICE_MS = 6000
 local TITLE = "Export discourse graph schema"
 
-local getTemplateFiles = function(plugin)
-  local templates = lazyRequire.optional("utils.templates")
-  return templates and templates.getTemplateFiles(plugin) or {}
-end
-
 ---@param plugin DiscourseGraphPlugin
 ---@return SchemaSelectionSource
 function M.getSource(plugin)
@@ -27,7 +22,7 @@ function M.getSource(plugin)
     nodeTypes = plugin.settings.nodeTypes,
     relationTypes = plugin.settings.relationTypes,
     relationTriples = plugin.settings.discourseRelations,
-    templateNames = getTemplateFiles(plugin),
+    templateNames = templates.getTemplateFiles(plugin),
   }
 end
 

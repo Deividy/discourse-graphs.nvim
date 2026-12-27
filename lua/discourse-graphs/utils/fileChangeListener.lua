@@ -36,7 +36,6 @@ local CREATE_CHANGE_TYPES = { "title", "content" }
 ---@field specialPaths table<string, boolean>
 ---@field watchers table<string, uv.uv_fs_event_t>
 ---@field debounceTimer? uv.uv_timer_t
----@field settleTimer? uv.uv_timer_t
 ---@field rescanTimer? uv.uv_timer_t
 ---@field isProcessing boolean
 ---@field isWatching boolean
@@ -102,12 +101,7 @@ local makeToken = function(path)
   if not stats or stats.type ~= "file" then
     return nil
   end
-  return string.format(
-    "%d:%d:%d",
-    stats.mtime.sec,
-    stats.mtime.nsec,
-    stats.size
-  )
+  return workspace.makeToken(stats)
 end
 
 local isFolder = function(path)
@@ -434,17 +428,6 @@ local watchBuffers = function(state)
   })
 end
 
-local rescanOnceSettled = function(state)
-  state.settleTimer = vim.defer_fn(
-    errors.guard("Watch file changes", function()
-      if state.isWatching then
-        rescan(state)
-      end
-    end),
-    M.WATCH_SETTLE_DELAY_MS
-  )
-end
-
 ---@param plugin DiscourseGraphPlugin
 ---@param subscriber FileChangeSubscriber
 ---@return fun()
@@ -475,7 +458,7 @@ function M.initialize(plugin)
   scan(state)
   watchBuffers(state)
   watchFolders(state)
-  rescanOnceSettled(state)
+  rescanSoon(state)
 end
 
 ---@param plugin DiscourseGraphPlugin
@@ -487,7 +470,6 @@ function M.unload(plugin)
 
   state.isWatching = false
   stopTimer(state, "debounceTimer")
-  stopTimer(state, "settleTimer")
   stopTimer(state, "rescanTimer")
   for _, folder in ipairs(vim.tbl_keys(state.watchers)) do
     stopWatcher(state, folder)

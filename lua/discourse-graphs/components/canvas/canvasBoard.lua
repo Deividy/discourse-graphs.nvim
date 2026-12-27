@@ -1,5 +1,7 @@
 local canvasOutline =
   require("discourse-graphs.components.canvas.canvasOutline")
+local canvasRecords =
+  require("discourse-graphs.components.canvas.utils.canvasRecords")
 local relationTypeUtils =
   require("discourse-graphs.components.canvas.utils.relationTypeUtils")
 
@@ -265,23 +267,15 @@ local listArrows = function(page)
 end
 
 local getExtent = function(boxes, arrows)
-  local minX, minY, maxX, maxY
-  local include = function(x, y)
-    minX, maxX = math.min(minX or x, x), math.max(maxX or x, x)
-    minY, maxY = math.min(minY or y, y), math.max(maxY or y, y)
-  end
-  for _, box in ipairs(boxes) do
-    include(box.bounds.x, box.bounds.y)
-    include(box.bounds.x + box.bounds.w, box.bounds.y + box.bounds.h)
-  end
+  local boundsList = vim.tbl_map(function(box)
+    return box.bounds
+  end, boxes)
   for _, arrow in ipairs(arrows) do
-    include(arrow.terminals.start.x, arrow.terminals.start.y)
-    include(arrow.terminals["end"].x, arrow.terminals["end"].y)
+    for _, point in pairs(arrow.terminals) do
+      table.insert(boundsList, { x = point.x, y = point.y, w = 0, h = 0 })
+    end
   end
-  if not minX then
-    return nil
-  end
-  return { x = minX, y = minY, w = maxX - minX, h = maxY - minY }
+  return canvasRecords.getUnion(boundsList)
 end
 
 local chooseUnitsPerColumn = function(extent, options)
@@ -563,7 +557,7 @@ local drawArrow = function(grid, scale, rectsById, item)
   local to = toTerminalRect(scale, rectsById, item.terminals["end"])
   local cells, directions = findPath(grid, rectsById, from, to)
   if not cells then
-    return false
+    return
   end
 
   local cell = { item = item, color = getItemColor(item), isArrow = true }
@@ -571,7 +565,6 @@ local drawArrow = function(grid, scale, rectsById, item)
     putPathCell(grid, cells[index], glyph, cell)
   end
   drawLabel(grid, cells, item, cell)
-  return true
 end
 
 local composeLine = function(cells, firstColumn, lastColumn)

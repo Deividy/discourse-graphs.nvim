@@ -565,6 +565,16 @@ T["completion: omni completion inserts the chosen title"] = function()
   eq(readChildBody(), expected)
 end
 
+T["summon: near the bottom the menu opens above the line"] = function()
+  startChild()
+  child.type_keys("G", "o", ("line<CR>"):rep(40), "see @")
+  local anchor = child.lua_get(
+    "vim.api.nvim_win_get_config("
+      .. "NodeSummonMenu.getActiveNodeSummonMenu().menuWinid).anchor"
+  )
+  eq(anchor, "SW")
+end
+
 T["completion: unloading stops the source of that workspace"] = function()
   local plugin, bufnr = openNote()
   nodeSummonExtension.attach(plugin, bufnr)

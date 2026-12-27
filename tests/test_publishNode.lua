@@ -3,7 +3,6 @@ local support = dofile("tests/fixtures/sync/support.lua")
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local groups = require("discourse-graphs.utils.groups")
 local http = require("discourse-graphs.utils.http")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local publishGroupSelection =
   require("discourse-graphs.utils.publishGroupSelection")
 local PublishGroupSuggestModal =
@@ -46,9 +45,6 @@ end
 local skipWithoutBackend = function()
   if not support.isBackendConfigured() then
     MiniTest.skip(support.SKIP_MESSAGE)
-  end
-  if not lazyRequire.optional("utils.syncDgNodesToSupabase") then
-    MiniTest.skip("utils.syncDgNodesToSupabase is not written yet")
   end
 end
 
@@ -515,6 +511,50 @@ T["publish: a full sync corrects groups and keeps new relations"] = function()
   eq(relations[missing].publishedToGroupId, { "group-1" })
   eq(relations[extra].publishedToGroupId, {})
   eq(type(relations[addedLater]), "table")
+end
+
+T["publish: a relation kept in the backend stays shared"] = function()
+  local plugin = helpers.getPlugin(helpers.makeWorkspace())
+  local writes = answerRequests({
+    Concept = { { source_local_id = "kept" } },
+    ResourceAccess = { { source_local_id = "kept" } },
+  })
+  groups.getAvailableGroupIds = function(_, callback)
+    callback(nil, { "group-1" })
+  end
+  local received = {}
+  publishNode.ensurePublishedRelationsAccuracy({
+    client = {},
+    context = { spaceId = 7 },
+    plugin = plugin,
+    allNodesById = {},
+    relationInstancesData = { relations = {} },
+    deletesOrphans = false,
+  }, function(err)
+    table.insert(received, err or "ok")
+  end)
+  eq(received, { "ok" })
+  eq(writes, {})
+end
+
+T["publish: a note that cannot be read keeps its files"] = function()
+  local plugin = helpers.getPlugin(helpers.makeWorkspace())
+  local writes = answerRequests({})
+  local file = getNode(plugin, CLAIM_PATH)
+  assert(vim.uv.fs_unlink(file.absolutePath))
+  local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
+  local failure
+  sync.syncPublishedNodeAssets({
+    plugin = plugin,
+    client = {},
+    nodeId = CLAIM_ID,
+    spaceId = 7,
+    file = file,
+  }, function(err)
+    failure = err
+  end)
+  eq(failure ~= nil, true)
+  eq(writes, {})
 end
 
 return T

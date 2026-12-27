@@ -12,7 +12,6 @@ local discourseNodeShapeUtils =
   require("discourse-graphs.components.canvas.shapes.discourseNodeShapeUtils")
 local errors = require("discourse-graphs.utils.errors")
 local json = require("discourse-graphs.utils.json")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local nodeShapeUtils =
   require("discourse-graphs.components.canvas.shapes.DiscourseNodeShape")
 local relationBinding =
@@ -22,12 +21,12 @@ local relationShapeUtils =
 local relationTypeUtils =
   require("discourse-graphs.components.canvas.utils.relationTypeUtils")
 local tldraw = require("discourse-graphs.components.canvas.utils.tldraw")
+local tldrawColors = require("discourse-graphs.utils.tldrawColors")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
 
 local M = {}
 
 local NO_SOURCE_TITLE = "(no source)"
-local DEFAULT_TLDRAW_COLOR = "black"
 local DEFAULT_SIZE_STYLE = "m"
 local DEFAULT_FONT_STYLE = "draw"
 local DROPPED_FONT_STYLE = "sans"
@@ -355,14 +354,6 @@ function M.createDiscourseNodeShape(params)
   return result
 end
 
-local toTldrawColor = function(color)
-  local tldrawColors = lazyRequire.optional("utils.tldrawColors")
-  if not tldrawColors then
-    return DEFAULT_TLDRAW_COLOR
-  end
-  return tldrawColors.toTldrawColor(color)
-end
-
 local addRelationRecords = function(data, params)
   local source, target = params.source, params.target
   local relationType = params.relationType
@@ -377,7 +368,7 @@ local addRelationRecords = function(data, params)
     parentId = pageId,
     meta = { relationInstanceId = params.relationInstanceId },
     props = {
-      color = toTldrawColor(relationType.color),
+      color = tldrawColors.toTldrawColor(relationType.color),
       text = params.text,
       relationTypeId = relationType.id,
     },
@@ -562,7 +553,7 @@ function M.replaceArrowWithRelation(params)
     if not arrow then
       return nil, arrowError
     end
-    local color = toTldrawColor(relationType.color)
+    local color = tldrawColors.toTldrawColor(relationType.color)
     local meta = json.copy(arrow.meta)
     meta.relationInstanceId = params.relationInstanceId
     shapeId = canvasRecords.createShapeId()

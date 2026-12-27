@@ -1,5 +1,4 @@
 local QueryEngine = require("discourse-graphs.services.QueryEngine")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local metadataCache = require("discourse-graphs.utils.metadataCache")
 
 local M = {}
@@ -15,10 +14,8 @@ local M = {}
 ---@return DiscourseNodeInWorkspace[]?
 ---@return DgError?
 function M.collectDiscourseNodesFromWorkspace(plugin, includeImported)
-  local ensureNodeInstanceId = lazyRequire.need(
-    "utils.nodeInstanceId",
-    "Collect discourse nodes"
-  ).ensureNodeInstanceId
+  local ensureNodeInstanceId =
+    require("discourse-graphs.utils.nodeInstanceId").ensureNodeInstanceId
   local queryEngine = QueryEngine.new(plugin)
   local files = queryEngine:getFilesWithNodeTypeId({
     excludeImported = includeImported ~= true,

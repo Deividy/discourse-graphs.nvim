@@ -7,8 +7,8 @@ local canvasRecords =
 local console = require("discourse-graphs.utils.console")
 local createNode = require("discourse-graphs.utils.createNode")
 local errors = require("discourse-graphs.utils.errors")
+local fileManager = require("discourse-graphs.utils.fileManager")
 local jsString = require("discourse-graphs.utils.jsString")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local showToast =
   require("discourse-graphs.components.canvas.utils.toastUtils").showToast
 local workspace = require("discourse-graphs.utils.workspace")
@@ -45,7 +45,7 @@ local getImageFileFromShape = function(params)
 end
 
 local embedImageInNode = function(plugin, nodeFile, imageFile)
-  local link = assetStore.fileToLinktext(plugin, imageFile, nodeFile.path)
+  local link = fileManager.fileToLinktext(plugin, imageFile, nodeFile.path)
   local result = workspace.append(nodeFile, string.format("\n![[%s]]\n", link))
   if result.error then
     error(result.error, 0)
@@ -81,7 +81,7 @@ local convertShape = function(params, submitted, imageFile)
 end
 
 local openModal = function(params, options)
-  lazyRequire.need("components.ModifyNodeModal").open({
+  require("discourse-graphs.components.ModifyNodeModal").open({
     plugin = params.plugin,
     nodeTypes = params.plugin.settings.nodeTypes,
     initialNodeType = params.nodeType,

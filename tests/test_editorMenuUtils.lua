@@ -148,6 +148,7 @@ T["convert image: a name that cannot be a node creates nothing"] = function()
     nodeForm.press("<CR>")
   end)
   eq(#notices, 1)
+  eq(vim.api.nvim_win_get_config(0).relative, "editor")
   eq(workspace.exists(workspacePath .. "/DiscourseGraph/CLM - a | b.md"), false)
 end
 

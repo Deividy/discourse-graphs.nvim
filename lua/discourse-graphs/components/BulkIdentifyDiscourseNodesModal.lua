@@ -104,13 +104,17 @@ local identifyCandidate = function(candidate)
   return false
 end
 
+local listSelected = function(candidates)
+  return vim.tbl_filter(function(candidate)
+    return candidate.selected
+  end, candidates)
+end
+
 ---@param candidates BulkImportCandidate[]
 ---@param onProgress? fun(current: integer, total: integer)
 ---@return BulkIdentifyResult
 function M.handleBulkIdentify(candidates, onProgress)
-  local selectedCandidates = vim.tbl_filter(function(candidate)
-    return candidate.selected
-  end, candidates)
+  local selectedCandidates = listSelected(candidates)
 
   local successCount = 0
   for index, candidate in ipairs(selectedCandidates) do
@@ -185,25 +189,6 @@ local setAll = function(list, field, value)
   for _, item in ipairs(list) do
     item[field] = value
   end
-end
-
-local hasEnabledPattern = function(patterns)
-  for _, pattern in ipairs(patterns) do
-    if pattern.enabled then
-      return true
-    end
-  end
-  return false
-end
-
-local countSelected = function(candidates)
-  local count = 0
-  for _, candidate in ipairs(candidates) do
-    if candidate.selected then
-      count = count + 1
-    end
-  end
-  return count
 end
 
 local renderInPlace = function(state)
@@ -305,13 +290,16 @@ local renderPatternsStep = function(state)
   addButton(rows, "Cancel", function()
     state.view.close()
   end)
+  local hasEnabled = vim.iter(state.patterns):any(function(pattern)
+    return pattern.enabled
+  end)
   addButton(
     rows,
     state.isScanning and "Scanning..." or "Scan Workspace",
     function()
       scan(state)
     end,
-    state.isScanning or not hasEnabledPattern(state.patterns)
+    state.isScanning or not hasEnabled
   )
   return rows
 end
@@ -331,7 +319,7 @@ local groupByDirectory = function(candidates)
 end
 
 local addFolderRows = function(rows, group)
-  local selectedCount = countSelected(group.candidates)
+  local selectedCount = #listSelected(group.candidates)
   local areAllSelected = selectedCount == #group.candidates
   local mark = selectedCount > 0 and PARTIAL_MARK or UNSELECTED_MARK
   table.insert(rows, {
@@ -365,7 +353,7 @@ end
 
 local identify = function(state)
   state.step = "identifying"
-  state.progress = { current = 0, total = countSelected(state.candidates) }
+  state.progress = { current = 0, total = #listSelected(state.candidates) }
   renderInPlace(state)
   M.handleBulkIdentify(state.candidates, function(current, total)
     state.progress = { current = current, total = total }
@@ -402,7 +390,7 @@ local renderReviewStep = function(state)
   addButton(rows, "Back", function()
     state.step = "patterns"
   end)
-  local selectedCount = countSelected(state.candidates)
+  local selectedCount = #listSelected(state.candidates)
   addButton(
     rows,
     string.format("Identify selected as discourse nodes (%d)", selectedCount),

@@ -1,4 +1,4 @@
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local fileChangeListener = require("discourse-graphs.utils.fileChangeListener")
 local relationsEndpointIndex =
   require("discourse-graphs.utils.relationsEndpointIndex")
 local relationsStore = require("discourse-graphs.utils.relationsStore")
@@ -66,10 +66,6 @@ function M.invalidate(plugin)
 end
 
 local subscribeToFileChanges = function(plugin)
-  local fileChangeListener = lazyRequire.optional("utils.fileChangeListener")
-  if not fileChangeListener or not fileChangeListener.onChange then
-    return nil
-  end
   local relationsFilePath = workspace.toWorkspaceRelativePath(
     plugin,
     workspace.getRelationsFilePath(plugin.workspacePath)

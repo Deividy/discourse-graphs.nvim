@@ -1,4 +1,3 @@
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local metadataCache = require("discourse-graphs.utils.metadataCache")
 
 local M = {}
@@ -72,16 +71,8 @@ function M.useAuthorNames(params, onChange)
     return userNames
   end
 
-  local supabaseContext = lazyRequire.optional("utils.supabaseContext")
-  local importNodes = lazyRequire.optional("utils.importNodes")
-  local canFetch = supabaseContext
-    and supabaseContext.getLoggedInClient
-    and importNodes
-    and importNodes.fetchUserNames
-  if not canFetch then
-    return userNames
-  end
-
+  local importNodes = require("discourse-graphs.utils.importNodes")
+  local supabaseContext = require("discourse-graphs.utils.supabaseContext")
   supabaseContext.getLoggedInClient(plugin, function(clientError, client)
     if clientError or not client then
       return

@@ -1,19 +1,12 @@
+local unicode = require("discourse-graphs.utils.unicode")
+
 local M = {}
 
 local WIKILINK_PREFIX = "[["
 local ENCODED_BYTE = "%%(%x%x)"
 local MALFORMED_ESCAPE = "%%%x?[^%x]"
 local TRAILING_ESCAPE = "%%%x?$"
-local LAST_ASCII_BYTE = 127
-local UTF8_SEQUENCES = {
-  "^[\194-\223][\128-\191]",
-  "^\224[\160-\191][\128-\191]",
-  "^[\225-\236\238\239][\128-\191][\128-\191]",
-  "^\237[\128-\159][\128-\191]",
-  "^\240[\144-\191][\128-\191][\128-\191]",
-  "^[\241-\243][\128-\191][\128-\191][\128-\191]",
-  "^\244[\128-\143][\128-\191][\128-\191]",
-}
+local SURROGATE = "\237[\160-\191]"
 
 M.INTERNAL_LINK_PATTERNS = {
   "%[%[[^%]]+%]%]",
@@ -52,31 +45,6 @@ function M.findInternalLinks(text)
   return links
 end
 
-local findSequenceEnd = function(bytes, position)
-  if bytes:byte(position) <= LAST_ASCII_BYTE then
-    return position
-  end
-  for _, sequence in ipairs(UTF8_SEQUENCES) do
-    local _, stop = bytes:find(sequence, position)
-    if stop then
-      return stop
-    end
-  end
-  return nil
-end
-
-local isWellFormedUtf8 = function(bytes)
-  local position = 1
-  while position <= #bytes do
-    local stop = findSequenceEnd(bytes, position)
-    if not stop then
-      return false
-    end
-    position = stop + 1
-  end
-  return true
-end
-
 ---@param rawPath string
 ---@return string
 function M.decodeURIComponent(rawPath)
@@ -86,7 +54,8 @@ function M.decodeURIComponent(rawPath)
   local decoded = rawPath:gsub(ENCODED_BYTE, function(hex)
     return string.char(tonumber(hex, 16))
   end)
-  return isWellFormedUtf8(decoded) and decoded or rawPath
+  local isWellFormed = unicode.isValid(decoded) and not decoded:find(SURROGATE)
+  return isWellFormed and decoded or rawPath
 end
 
 ---@param match string

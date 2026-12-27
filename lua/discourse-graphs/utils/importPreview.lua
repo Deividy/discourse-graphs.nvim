@@ -4,15 +4,13 @@ local errors = require("discourse-graphs.utils.errors")
 local http = require("discourse-graphs.utils.http")
 local importRelations = require("discourse-graphs.utils.importRelations")
 local json = require("discourse-graphs.utils.json")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local lists = require("discourse-graphs.utils.lists")
 local rid = require("discourse-graphs.utils.rid")
+local schemaMatching = require("discourse-graphs.utils.schemaMatching")
 local supabaseContext = require("discourse-graphs.utils.supabaseContext")
 local values = require("discourse-graphs.utils.values")
 
 local M = {}
-
-local FEATURE = "Import nodes from another space"
 
 ---@class RelationTriplet
 ---@field sourceNodeTypeName string
@@ -55,20 +53,20 @@ local selectByIds = function(client, columns, ids)
 end
 
 local resolveLocalNodeTypeId = function(plugin, remoteId, remoteName)
-  local nodeTypes = plugin.settings.nodeTypes
-  local match = lists.findById(nodeTypes, remoteId)
-    or lists.find(nodeTypes, function(nodeType)
-      return nodeType.name == remoteName
-    end)
+  local match = schemaMatching.findLocalNodeTypeMatch({
+    localNodeTypes = plugin.settings.nodeTypes,
+    id = remoteId,
+    name = remoteName,
+  })
   return match and match.id or remoteId
 end
 
 local resolveLocalRelTypeId = function(plugin, remoteId, remoteLabel)
-  local relationTypes = plugin.settings.relationTypes
-  local match = lists.findById(relationTypes, remoteId)
-    or lists.find(relationTypes, function(relationType)
-      return relationType.label == remoteLabel
-    end)
+  local match = schemaMatching.findLocalRelationTypeMatch({
+    localRelationTypes = plugin.settings.relationTypes,
+    id = remoteId,
+    label = remoteLabel,
+  })
   return match and match.id or remoteId
 end
 
@@ -165,13 +163,9 @@ local collectRelationTypes = function(state, client, matchingRelations)
       local complement = values.toNonEmptyString(literal.complement) or ""
       state.relationTypeIdToInfo[relTypeLocalId] =
         { label = label, complement = complement }
-      local matchByLabel = lists.find(
-        plugin.settings.relationTypes,
-        function(rt)
-          return rt.label == label
-        end
-      )
-      if not matchByLabel then
+      local hasMatch = resolveLocalRelTypeId(plugin, relTypeLocalId, label)
+        ~= relTypeLocalId
+      if not hasMatch then
         table.insert(
           state.newRelationTypeSchemas,
           { id = relTypeLocalId, label = label, complement = complement }
@@ -237,23 +231,24 @@ local toTriplet = function(state, match, lookups)
     destSchema.source_local_id
   )
 
-  local localSourceId = resolveLocalNodeTypeId(
-    plugin,
-    sourceSchema.source_local_id,
-    sourceNodeTypeName
-  )
-  local localDestId =
-    resolveLocalNodeTypeId(plugin, destSchema.source_local_id, destNodeTypeName)
-  local localRelTypeId =
-    resolveLocalRelTypeId(plugin, relTypeLocalId, relInfo.label)
-  local existing = lists.find(
-    plugin.settings.discourseRelations or {},
-    function(relation)
-      return relation.sourceId == localSourceId
-        and relation.destinationId == localDestId
-        and relation.relationshipTypeId == localRelTypeId
-    end
-  )
+  local existing = schemaMatching.findExistingTriple({
+    discourseRelations = plugin.settings.discourseRelations or {},
+    sourceId = resolveLocalNodeTypeId(
+      plugin,
+      sourceSchema.source_local_id,
+      sourceNodeTypeName
+    ),
+    destinationId = resolveLocalNodeTypeId(
+      plugin,
+      destSchema.source_local_id,
+      destNodeTypeName
+    ),
+    relationshipTypeId = resolveLocalRelTypeId(
+      plugin,
+      relTypeLocalId,
+      relInfo.label
+    ),
+  })
   return tripletKey,
     {
       sourceNodeTypeName = sourceNodeTypeName,
@@ -265,7 +260,7 @@ end
 
 local computeImportPreview = function(params)
   local plugin, selectedNodes = params.plugin, params.selectedNodes
-  local relationsStore = lazyRequire.need("utils.relationsStore", FEATURE)
+  local relationsStore = require("discourse-graphs.utils.relationsStore")
   local clientError, client =
     async.call(supabaseContext.getLoggedInClient, plugin)
   needValue(clientError, client, "Cannot get Supabase client")
@@ -291,7 +286,7 @@ local computeImportPreview = function(params)
   collectNodeTypes(state, client)
 
   local queryEngine =
-    lazyRequire.need("services.QueryEngine", FEATURE).new(plugin)
+    require("discourse-graphs.services.QueryEngine").new(plugin)
   local infoError, importedInfo =
     async.call(relationsStore.getImportedNodesInfo, {
       queryEngine = queryEngine,

@@ -594,6 +594,14 @@ local applyTag = function(tag, text, value)
   return isResolved and resolved or text
 end
 
+local finishNode = function(state, properties, text, value)
+  local tagged = applyTag(properties.tag, text, value)
+  if properties.anchor then
+    state.anchors[properties.anchor:sub(2)] = { value = tagged }
+  end
+  return tagged
+end
+
 local readAlias = function(state)
   local name = state.text:match("^%*([^ \t\n,%[%]{}]*)", state.position)
   if name == "" then
@@ -634,11 +642,7 @@ local readFlowNode = function(state, minimumIndent)
   else
     value = vim.NIL
   end
-  value = applyTag(properties.tag, text, value)
-  if properties.anchor then
-    state.anchors[properties.anchor:sub(2)] = { value = value }
-  end
-  return value
+  return finishNode(state, properties, text, value)
 end
 
 local isFlowValueIndicator = function(state, wasJsonLike)
@@ -768,11 +772,7 @@ local tryReadImplicitKey = function(state)
     else
       fail("Not a key")
     end
-    value = applyTag(properties.tag, text, value)
-    if properties.anchor then
-      state.anchors[properties.anchor:sub(2)] = { value = value }
-    end
-    return value
+    return finishNode(state, properties, text, value)
   end)
   skipInlineSpace(state)
   local isKey = ok
@@ -955,11 +955,7 @@ readNode = function(state, parentIndent, isMapValue)
       if isEmpty then
         state.position = properties.stop
         state.depth = state.depth - 1
-        local value = applyTag(properties.tag, "", vim.NIL)
-        if properties.anchor then
-          state.anchors[properties.anchor:sub(2)] = { value = value }
-        end
-        return value
+        return finishNode(state, properties, "", vim.NIL)
       end
       hasNewline = hasNewline and hasBreak or hasBreak
     end
@@ -972,12 +968,8 @@ readNode = function(state, parentIndent, isMapValue)
     isMapValue or isAfterProperties,
     hasNewline
   )
-  value = applyTag(properties.tag, text, value)
-  if properties.anchor then
-    state.anchors[properties.anchor:sub(2)] = { value = value }
-  end
   state.depth = state.depth - 1
-  return value
+  return finishNode(state, properties, text, value)
 end
 
 local parseDocument = function(yaml)

@@ -5,6 +5,7 @@ local discourseLinkFrontmatter =
   require("discourse-graphs.utils.discourseLinkFrontmatter")
 local errors = require("discourse-graphs.utils.errors")
 local json = require("discourse-graphs.utils.json")
+local lists = require("discourse-graphs.utils.lists")
 local nodeInstanceIdUtils = require("discourse-graphs.utils.nodeInstanceId")
 local listRelations =
   require("discourse-graphs.utils.relationsEndpointIndex").listRelations
@@ -80,11 +81,7 @@ function M.loadRelations(plugin)
     return defaultRelationsFile(),
       errors.new("malformedJson", MALFORMED_RELATIONS_MESSAGE)
   end
-  return json.object({
-    version = data.version,
-    lastModified = data.lastModified,
-    relations = data.relations,
-  }, types.RELATIONS_FILE_KEYS)
+  return data, nil
 end
 
 local copyKeys = function(target, source)
@@ -110,7 +107,7 @@ function M.saveRelations(plugin, data)
   if loadError then
     return nil, loadError
   end
-  local toWrite = copyKeys(json.object({}, types.RELATIONS_FILE_KEYS), data)
+  local toWrite = copyKeys(json.object({}, json.keys(data)), data)
   toWrite.lastModified = date.now()
   local content = json.encode(toWrite, JSON_INDENT)
   local path = workspace.getRelationsFilePath(plugin.workspacePath)
@@ -285,26 +282,14 @@ end
 ---@return RelationInstance[]
 function M.getRelationsForFile(plugin, file)
   local frontmatter = getFileFrontmatter(plugin, file)
-  local nodeInstanceId = frontmatter and frontmatter.nodeInstanceId
-  local importedFromRid = frontmatter and frontmatter.importedFromRid
-
-  local relationsFile = M.loadRelations(plugin)
-  local all = listRelations(relationsFile.relations)
-
-  local ids = {}
-  if values.isTruthy(nodeInstanceId) then
-    ids[nodeInstanceId] = true
-  end
-  if values.isTruthy(importedFromRid) then
-    ids[importedFromRid] = true
-  end
-  if next(ids) == nil then
-    return {}
-  end
-
+  local endpointIds = lists.toSet(
+    discourseLinkFrontmatter.getEndpointIdsFromFrontmatter(frontmatter)
+  )
   return vim.tbl_filter(function(relation)
-    return ids[relation.source] or ids[relation.destination] or false
-  end, all)
+    return endpointIds[relation.source]
+      or endpointIds[relation.destination]
+      or false
+  end, listRelations(M.loadRelations(plugin).relations))
 end
 
 ---@param plugin DiscourseGraphPlugin

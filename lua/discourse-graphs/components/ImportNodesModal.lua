@@ -5,7 +5,6 @@ local importNodes = require("discourse-graphs.utils.importNodes")
 local importPreview = require("discourse-graphs.utils.importPreview")
 local importSelection = require("discourse-graphs.utils.importSelection")
 local json = require("discourse-graphs.utils.json")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local notice = require("discourse-graphs.utils.notice").notice
 local picker = require("discourse-graphs.components.picker")
 local pluginModule = require("discourse-graphs.plugin")
@@ -15,7 +14,6 @@ local supabaseContext = require("discourse-graphs.utils.supabaseContext")
 
 local M = {}
 
-local FEATURE = "Import nodes from another space"
 local FAILURE_NOTICE_MS = 5000
 local SUCCESS_NOTICE_MS = 3000
 
@@ -85,41 +83,27 @@ local toGroupsWithNodes = function(importableNodes)
 end
 
 local loadImportableNodes = function(plugin)
-  local clientError, client =
-    async.call(supabaseContext.getLoggedInClient, plugin)
-  if clientError then
-    error(clientError, 0)
-  end
+  local client = async.await(supabaseContext.getLoggedInClient, plugin)
   if not client then
     return closeWith("Cannot get Supabase client")
   end
-  local contextError, context =
-    async.call(supabaseContext.getSupabaseContext, plugin)
-  if contextError then
-    error(contextError, 0)
-  end
+  local context = async.await(supabaseContext.getSupabaseContext, plugin)
   if not context then
     return closeWith("Cannot get Supabase context")
   end
 
-  local groups = lazyRequire.need("utils.groups", FEATURE)
-  local groupsError, groupIds = async.call(groups.getAvailableGroupIds, client)
-  if groupsError then
-    error(groupsError, 0)
-  end
+  local groups = require("discourse-graphs.utils.groups")
+  local groupIds = async.await(groups.getAvailableGroupIds, client)
   if #groupIds == 0 then
     return closeWith("You are not a member of any groups")
   end
 
-  local _, userNamesByLocalId =
-    async.call(importNodes.fetchUserNames, plugin, client)
-  local listingError, listing = async.call(
+  local userNamesByLocalId =
+    async.await(importNodes.fetchUserNames, plugin, client)
+  local listing = async.await(
     sharedNodes.listGroupSharedNodes,
     { client = client, currentSpaceId = context.spaceId }
   )
-  if listingError then
-    error(listingError, 0)
-  end
 
   local localNodeInstanceIds = importNodes.getLocalNodeInstanceIds(plugin)
   local importableNodes = {}
@@ -138,7 +122,7 @@ local loadImportableNodes = function(plugin)
 
   return {
     groupsWithNodes = toGroupsWithNodes(importableNodes),
-    userNamesByLocalId = userNamesByLocalId or {},
+    userNamesByLocalId = userNamesByLocalId,
   }
 end
 
@@ -364,7 +348,7 @@ end
 ---@param plugin DiscourseGraphPlugin
 function M.open(plugin)
   showProgress(
-    "Loading importable nodes..." .. " Fetching groups and published nodes"
+    "Loading importable nodes... Fetching groups and published nodes"
   )
   async.run(function()
     return loadImportableNodes(plugin)

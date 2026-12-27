@@ -1,7 +1,7 @@
 local discourseLinkFrontmatter =
   require("discourse-graphs.utils.discourseLinkFrontmatter")
 local errors = require("discourse-graphs.utils.errors")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local fileChangeListener = require("discourse-graphs.utils.fileChangeListener")
 local overlayPostProcessor =
   require("discourse-graphs.utils.discourseContextOverlayPostProcessor")
 local pluginRegistry = require("discourse-graphs.plugin")
@@ -115,15 +115,12 @@ function M.registerDiscourseContextOverlayRefresh(plugin)
     end
   end
 
-  local fileChangeListener = lazyRequire.optional("utils.fileChangeListener")
-  if fileChangeListener and fileChangeListener.onChange then
-    table.insert(
-      state.unsubscribes,
-      fileChangeListener.onChange(plugin, function(change)
-        onMetadataChanged(change.filePath)
-      end)
-    )
-  end
+  table.insert(
+    state.unsubscribes,
+    fileChangeListener.onChange(plugin, function(change)
+      onMetadataChanged(change.filePath)
+    end)
+  )
   vim.api.nvim_create_autocmd("BufWritePost", {
     group = state.augroup,
     callback = errors.guard(FEATURE, function(event)

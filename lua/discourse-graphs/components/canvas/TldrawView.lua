@@ -8,12 +8,16 @@ local canvasOutline =
   require("discourse-graphs.components.canvas.canvasOutline")
 local canvasRecords =
   require("discourse-graphs.components.canvas.utils.canvasRecords")
+local console = require("discourse-graphs.utils.console")
 local constants = require("discourse-graphs.constants")
+local editorUtils = require("discourse-graphs.utils.editor")
 local externalContentHandlers =
   require("discourse-graphs.components.canvas.utils.externalContentHandlers")
 local errors = require("discourse-graphs.utils.errors")
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local internalLinkParsing =
+  require("discourse-graphs.utils.internalLinkParsing")
+local metadataCache = require("discourse-graphs.utils.metadataCache")
 local notice = require("discourse-graphs.utils.notice").notice
 local picker = require("discourse-graphs.components.picker")
 local relationTypeUtils =
@@ -197,16 +201,7 @@ local describe = function(view, content)
   })
 end
 
-local writeVisualView = function(plugin, file, content)
-  local description, describeError = canvasOperations.describeCanvas({
-    plugin = plugin,
-    file = file,
-    content = content,
-  })
-  if not description then
-    return nil, describeError
-  end
-
+local writeVisualView = function(file, description)
   local path = visualViewPathsByFile[file.absolutePath]
   if not path then
     local name = file.basename:gsub("[^%w%-_]", "-")
@@ -249,8 +244,11 @@ local render = function(view)
   vim.bo[view.bufnr].modifiable = false
   applyHighlights(view.bufnr, rendering.highlights)
 
-  if content and visualViewPathsByFile[view.file.absolutePath] then
-    writeVisualView(view.plugin, view.file, content)
+  if description and visualViewPathsByFile[view.file.absolutePath] then
+    local _, writeError = writeVisualView(view.file, description)
+    if writeError then
+      console.error("Failed to refresh the visual view", writeError)
+    end
   end
 end
 
@@ -356,14 +354,6 @@ local showChange = function(canvasFile, shapeId)
 end
 
 local reportResult = function(result)
-  if result.outcome == "diverged" then
-    notice(
-      "The canvas changed on disk while saving; nothing was written.",
-      ERROR_NOTICE_MS,
-      vim.log.levels.WARN
-    )
-    return
-  end
   if result.error then
     notice(errors.message(result.error))
   end
@@ -398,12 +388,8 @@ function M.addUrlToCanvas(params)
 end
 
 local readFrontmatter = function(plugin, file)
-  local metadataCache = lazyRequire.optional("utils.metadataCache")
-  if metadataCache then
-    local cache = metadataCache.getFileCache(plugin, file)
-    return cache and cache.frontmatter or {}
-  end
-  return frontmatterUtils.getFrontmatter(file) or {}
+  local cache = metadataCache.getFileCache(plugin, file)
+  return cache and cache.frontmatter or {}
 end
 
 local listCanvases = function(plugin)
@@ -513,26 +499,16 @@ local getLinkedFileUnderCursor = function(plugin, editor, file)
   if not editor or not file then
     return nil
   end
-  local cursor = vim.api.nvim_win_get_cursor(editor.winid)
-  local line = vim.api.nvim_buf_get_lines(
-    editor.bufnr,
-    cursor[1] - 1,
-    cursor[1],
-    false
-  )[1] or ""
-  local column = cursor[2] + 1
-  local searchFrom = 1
-  while true do
-    local first, last, target = line:find("%[%[(.-)%]%]", searchFrom)
-    if not first then
-      return nil
+  local cursor = editorUtils.getCursor(editor)
+  local line = editorUtils.getLine(editor, cursor.line)
+  for _, link in ipairs(internalLinkParsing.findInternalLinks(line)) do
+    if cursor.ch >= link.index and cursor.ch < link.index + #link.match then
+      local linktext = internalLinkParsing.extractLinktext(link.match)
+      local path = vim.trim((linktext:gsub("#.*$", "")))
+      return metadataCache.getFirstLinkpathDest(plugin, path, file.path)
     end
-    if column >= first and column <= last then
-      local linkPath = vim.trim((target:gsub("[|#].*$", "")))
-      return assetStore.makeLinkResolver(plugin, file)(linkPath)
-    end
-    searchFrom = last + 1
   end
+  return nil
 end
 
 local getCanvasFile = function(params)
@@ -572,47 +548,46 @@ function M.addRelationToCanvas(params)
     return
   end
 
-  local direction = relationTypeUtils.getRelationDirection({
+  local isReverseOnly = relationTypeUtils.isReverseOnly({
     discourseRelations = plugin.settings.discourseRelations,
-    relationTypeId = relationType.id,
+    relationType = relationType,
     sourceNodeTypeId = source.nodeTypeId,
     targetNodeTypeId = target.nodeTypeId,
   })
-  local isReverseOnly = direction.reverse and not direction.direct
 
-  lazyRequire
-    .need("components.canvas.utils.relationJsonUtils", RELATION_FEATURE)
-    .persistRelationBetweenNodeShapes({
+  local relationJsonUtils =
+    require("discourse-graphs.components.canvas.utils.relationJsonUtils")
+  relationJsonUtils.persistRelationBetweenNodeShapes({
+    plugin = plugin,
+    canvasFile = canvasFile,
+    startNode = (isReverseOnly and target or source).shape,
+    endNode = (isReverseOnly and source or target).shape,
+    relationTypeId = relationType.id,
+  }, function(persisted)
+    local result = canvasOperations.addDiscourseRelationShape({
       plugin = plugin,
       canvasFile = canvasFile,
-      startNode = (isReverseOnly and target or source).shape,
-      endNode = (isReverseOnly and source or target).shape,
+      sourceShapeId = source.id,
+      targetShapeId = target.id,
       relationTypeId = relationType.id,
-    }, function(persisted)
-      local result = canvasOperations.addDiscourseRelationShape({
-        plugin = plugin,
-        canvasFile = canvasFile,
-        sourceShapeId = source.id,
-        targetShapeId = target.id,
-        relationTypeId = relationType.id,
-        relationInstanceId = persisted and persisted.relationInstanceId,
-      })
-      reportResult(result)
-      showChange(canvasFile, result.shapeId)
-      if not persisted or persisted.alreadyExisted then
-        return
-      end
-      showToast({
-        severity = "success",
-        title = "Relation Created",
-        description = string.format(
-          "Added %s relation between %s and %s",
-          relationType.label,
-          persisted.sourceFile.basename,
-          persisted.targetFile.basename
-        ),
-      })
-    end)
+      relationInstanceId = persisted and persisted.relationInstanceId,
+    })
+    reportResult(result)
+    showChange(canvasFile, result.shapeId)
+    if not persisted or persisted.alreadyExisted then
+      return
+    end
+    showToast({
+      severity = "success",
+      title = "Relation Created",
+      description = string.format(
+        "Added %s relation between %s and %s",
+        relationType.label,
+        persisted.sourceFile.basename,
+        persisted.targetFile.basename
+      ),
+    })
+  end)
 end
 
 local formatNode = function(node)
@@ -620,14 +595,6 @@ local formatNode = function(node)
 end
 
 local pickRelationType = function(plugin, pair, onChoice)
-  if pair.source.id == pair.target.id then
-    showToast({
-      severity = "warning",
-      title = "Relation",
-      description = "Target must be a different discourse node",
-    })
-    return
-  end
   local sourceNodeTypeId = pair.source.nodeTypeId or ""
   local targetNodeTypeId = pair.target.nodeTypeId or ""
   if sourceNodeTypeId == "" or targetNodeTypeId == "" then
@@ -638,14 +605,14 @@ local pickRelationType = function(plugin, pair, onChoice)
     })
     return
   end
-  lazyRequire
-    .need("components.canvas.overlays.RelationTypeDropdown", RELATION_FEATURE)
-    .open({
-      plugin = plugin,
-      sourceNodeTypeId = sourceNodeTypeId,
-      targetNodeTypeId = targetNodeTypeId,
-      onSelect = onChoice,
-    })
+  local RelationTypeDropdown =
+    require("discourse-graphs.components.canvas.overlays.RelationTypeDropdown")
+  RelationTypeDropdown.open({
+    plugin = plugin,
+    sourceNodeTypeId = sourceNodeTypeId,
+    targetNodeTypeId = targetNodeTypeId,
+    onSelect = onChoice,
+  })
 end
 
 local pickTarget = function(nodes, source, onChoice)
@@ -734,11 +701,11 @@ end
 ---@return string?
 ---@return DgError?
 function M.writeVisualView(params)
-  local content, readError = workspace.read(params.file)
-  if not content then
-    return nil, readError
+  local description, describeError = describeFile(params.plugin, params.file)
+  if not description then
+    return nil, describeError
   end
-  return writeVisualView(params.plugin, params.file, content)
+  return writeVisualView(params.file, description)
 end
 
 ---@param params TldrawViewParams
@@ -784,7 +751,9 @@ local openItem = function(view)
     return
   end
   local url =
-    lazyRequire.need("components.canvas.TextLinkDialog").readLinkUrl(item.shape)
+    require("discourse-graphs.components.canvas.TextLinkDialog").readLinkUrl(
+      item.shape
+    )
   if url ~= "" then
     vim.ui.open(url)
   end
@@ -809,13 +778,13 @@ local makeOnChange = function(view)
 end
 
 local createNode = function(view)
-  lazyRequire
-    .need("components.canvas.utils.nodeCreationFlow")
-    .openCreateDiscourseNodeAt({
-      plugin = view.plugin,
-      canvasFile = view.file,
-      onChange = makeOnChange(view),
-    })
+  local nodeCreationFlow =
+    require("discourse-graphs.components.canvas.utils.nodeCreationFlow")
+  nodeCreationFlow.openCreateDiscourseNodeAt({
+    plugin = view.plugin,
+    canvasFile = view.file,
+    onChange = makeOnChange(view),
+  })
 end
 
 local readModel = function(view)
@@ -836,8 +805,9 @@ local withStoredItem = function(run)
 end
 
 local convertArrow = function(view, shape, model)
-  local arrowConversion =
-    lazyRequire.need("components.canvas.utils.convertArrowToDiscourseRelation")
+  local arrowConversion = require(
+    "discourse-graphs.components.canvas.utils.convertArrowToDiscourseRelation"
+  )
   local arrow = { plugin = view.plugin, model = model, arrowId = shape.id }
   local convertTo = function(relationTypeId)
     arrowConversion.convertArrowToDiscourseRelation({
@@ -871,19 +841,19 @@ local convertItem = withStoredItem(function(view, shape, model)
     convertArrow(view, shape, model)
     return
   end
-  lazyRequire
-    .need("components.canvas.utils.convertToDiscourseNode")
-    .convertToDiscourseNode({
-      plugin = view.plugin,
-      canvasFile = view.file,
-      model = model,
-      shape = shape,
-      onChange = makeOnChange(view),
-    })
+  local nodeConversion =
+    require("discourse-graphs.components.canvas.utils.convertToDiscourseNode")
+  nodeConversion.convertToDiscourseNode({
+    plugin = view.plugin,
+    canvasFile = view.file,
+    model = model,
+    shape = shape,
+    onChange = makeOnChange(view),
+  })
 end)
 
 local editLink = withStoredItem(function(view, shape)
-  lazyRequire.need("components.canvas.TextLinkDialog").open({
+  require("discourse-graphs.components.canvas.TextLinkDialog").open({
     plugin = view.plugin,
     canvasFile = view.file,
     shape = shape,
@@ -895,7 +865,7 @@ local openRelations = withStoredItem(function(view, shape, model, item)
   if item.kind ~= "node" then
     return
   end
-  lazyRequire.need("components.canvas.overlays.RelationPanel").open({
+  require("discourse-graphs.components.canvas.overlays.RelationPanel").open({
     plugin = view.plugin,
     canvasFile = view.file,
     model = model,
@@ -909,7 +879,9 @@ local renameNode = function(view)
   if not item or not item.file then
     return
   end
-  lazyRequire.need("components.canvas.utils.renameNode").openRenameNode({
+  local renameNode =
+    require("discourse-graphs.components.canvas.utils.renameNode")
+  renameNode.openRenameNode({
     plugin = view.plugin,
     canvasFile = view.file,
     shapeId = item.id,

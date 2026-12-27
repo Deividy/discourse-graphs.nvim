@@ -1,7 +1,6 @@
 local console = require("discourse-graphs.utils.console")
 local errors = require("discourse-graphs.utils.errors")
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
 local getNodeTypeById =
   require("discourse-graphs.utils.typeUtils").getNodeTypeById
@@ -181,10 +180,8 @@ function M.initialize(plugin)
   if plugin.settings.syncModeEnabled ~= true then
     return
   end
-  local fileChangeListener = lazyRequire.optional("utils.fileChangeListener")
-  if not fileChangeListener then
-    return
-  end
+  local fileChangeListener =
+    require("discourse-graphs.utils.fileChangeListener")
 
   local state = {
     plugin = plugin,

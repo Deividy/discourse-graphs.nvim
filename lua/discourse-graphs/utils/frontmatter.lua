@@ -7,7 +7,7 @@ local yamlWriter = require("discourse-graphs.utils.yamlWriter")
 
 local M = {}
 
-local OPENING = "^%-%-%-\r?\n"
+local OPENING = "^\239?\187?\191?%-%-%-\r?\n"
 local CLOSING = "\n%-%-%-[ \t]*()\r?(\n?)"
 local MARKDOWN_EXTENSION = "md"
 
@@ -64,14 +64,11 @@ end
 ---@return ParsedFrontmatter
 function M.parseFrontmatter(content)
   local split = splitFrontmatter(content)
-  if split.yaml == nil then
-    return { frontmatter = json.object({}), body = split.body }
-  end
-  local data = M.parseYaml(split.yaml)
-  if not json.isObject(data) then
-    return { frontmatter = json.object({}), body = split.body }
-  end
-  return { frontmatter = data, body = split.body }
+  local data = split.yaml and M.parseYaml(split.yaml)
+  return {
+    frontmatter = json.isObject(data) and data or json.object({}),
+    body = split.body,
+  }
 end
 
 ---@param content string

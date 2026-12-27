@@ -427,7 +427,7 @@ gone. With sync mode on, the code is uploaded with the node.
 - The canvas is shown as text. The width of text is estimated, so the size of
   a new node can differ.
 - A link added to a canvas has no fetched title or image, and images cannot
-  be dropped on a canvas.
+  be dropped on a canvas. `obsidian://` links are not opened.
 - Renaming a code file does not update the nodes that reference it: they say
   "(changed)" until the path in `codeReferences` is corrected.
 - On Linux the creation time of an imported file cannot be set.

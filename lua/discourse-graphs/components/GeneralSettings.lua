@@ -3,12 +3,14 @@ local console = require("discourse-graphs.utils.console")
 local constants = require("discourse-graphs.constants")
 local errors = require("discourse-graphs.utils.errors")
 local jsString = require("discourse-graphs.utils.jsString")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local nodeSearchTrigger = require("discourse-graphs.utils.nodeSearchTrigger")
 local notice = require("discourse-graphs.utils.notice").notice
 local picker = require("discourse-graphs.components.picker")
 local scratchView = require("discourse-graphs.components.scratchView")
 local specExport = require("discourse-graphs.utils.specExport")
 local specValidation = require("discourse-graphs.utils.specValidation")
+local values = require("discourse-graphs.utils.values")
+local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
 
@@ -17,7 +19,6 @@ local NAME_WIDTH = 40
 local CHECKED_MARK = "[x]"
 local UNCHECKED_MARK = "[ ]"
 local EMPTY_VALUE = "(empty)"
-local FOLDER_PLACEHOLDER = "Example: folder 1/folder"
 local MAX_FOLDER_SUGGESTIONS = 10
 local LAST_BMP_CODE_POINT = 0xFFFF
 local FOLDER_COMPLETION = "customlist,"
@@ -30,7 +31,6 @@ local SYNC_DOCS_PATH = "/advanced-features/sync-and-import"
 ---@field type "toggle" | "folder" | "text" | "action"
 ---@field name string
 ---@field description string|fun(plugin: DiscourseGraphPlugin): string
----@field placeholder? string
 ---@field button? string
 ---@field needsSyncMode? boolean
 ---@field toValue? fun(text: string): string?
@@ -55,10 +55,6 @@ local toNodeTagHotkey = function(text)
 end
 
 local validateNodeSearchTrigger = function(value, settings)
-  local nodeSearchTrigger = lazyRequire.optional("utils.nodeSearchTrigger")
-  if not nodeSearchTrigger then
-    return nil
-  end
   return nodeSearchTrigger.validateNodeSearchTrigger({
     value = value,
     nodeTagHotkey = settings.nodeTagHotkey,
@@ -72,9 +68,9 @@ local openExportModal = function(plugin)
 end
 
 local openGroupManagement = function(plugin)
-  lazyRequire
-    .need("utils.publishGroupSelection", "Manage groups")
-    .openGroupManagement(plugin)
+  require("discourse-graphs.utils.publishGroupSelection").openGroupManagement(
+    plugin
+  )
 end
 
 ---@type GeneralSetting[]
@@ -94,7 +90,6 @@ M.SETTINGS = {
       .. "This is used as a fallback when a node type does not have a "
       .. "specific folder path set. Leave empty to create nodes in the root "
       .. "folder.",
-    placeholder = FOLDER_PLACEHOLDER,
   },
   {
     key = "canvasFolderPath",
@@ -102,7 +97,6 @@ M.SETTINGS = {
     name = "Canvas folder path",
     description = "Folder where new Discourse Graph canvases will be "
       .. "created. Leave empty to create canvases in the root folder.",
-    placeholder = FOLDER_PLACEHOLDER,
   },
   {
     key = "nodeTagHotkey",
@@ -111,7 +105,6 @@ M.SETTINGS = {
     description = "Key to press in insert mode, at the start of a line or "
       .. "after a space, to open the node tags menu. "
       .. 'Default: "\\".',
-    placeholder = "\\",
     toValue = toNodeTagHotkey,
   },
   {
@@ -121,7 +114,6 @@ M.SETTINGS = {
     description = "Characters to type at the start of a line or after a "
       .. "space to search for a node and insert a link to it. Leave empty "
       .. 'to turn it off. Default: "@".',
-    placeholder = "@",
     validate = validateNodeSearchTrigger,
   },
   {
@@ -204,7 +196,7 @@ local INFO_LINKS = {
 }
 
 local initializeSyncMode = function(plugin)
-  local sync = lazyRequire.need("utils.syncDgNodesToSupabase", "Sync mode")
+  local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
   sync.initializeSupabaseSync(plugin, function(err)
     if err then
       notice(
@@ -214,11 +206,11 @@ local initializeSyncMode = function(plugin)
     end
     notice("Sync mode initialized successfully")
   end)
-  lazyRequire.need("utils.fileChangeSync", "Sync mode").initialize(plugin)
+  require("discourse-graphs.utils.fileChangeSync").initialize(plugin)
 end
 
 local updateUsername = function(plugin, username)
-  local supabaseContext = lazyRequire.need("utils.supabaseContext", "Username")
+  local supabaseContext = require("discourse-graphs.utils.supabaseContext")
   supabaseContext.updateUsername(plugin, username, function(err)
     if err then
       console.error("Failed to update username:", err)
@@ -232,7 +224,7 @@ local AFTER_SAVE = {
       initializeSyncMode(plugin)
       return
     end
-    lazyRequire.need("utils.syncDgNodesToSupabase", "Sync mode").unload(plugin)
+    require("discourse-graphs.utils.syncDgNodesToSupabase").unload(plugin)
   end,
   username = updateUsername,
 }
@@ -257,10 +249,7 @@ end
 local collectFolders
 collectFolders = function(folderPath, relativePath, folders)
   for name, kind in vim.fs.dir(folderPath) do
-    local isListed = kind == "directory"
-      and name ~= "node_modules"
-      and not vim.startswith(name, ".")
-    if isListed then
+    if kind == "directory" and not workspace.isIgnoredName(name) then
       local path = relativePath == "" and name or relativePath .. "/" .. name
       table.insert(folders, path)
       collectFolders(vim.fs.joinpath(folderPath, name), path, folders)
@@ -310,7 +299,10 @@ local editText = function(context, setting)
     prompt = string.format("%s: ", setting.name),
     default = settings[setting.key] or "",
   }, function(text)
-    local value = text and setting.toValue and setting.toValue(text) or text
+    local value = text
+    if text and setting.toValue then
+      value = setting.toValue(text)
+    end
     if value == nil then
       return
     end
@@ -348,16 +340,16 @@ local EDITORS = {
   end,
 }
 
+local formatText = function(value)
+  return values.toNonEmptyString(value) or EMPTY_VALUE
+end
+
 local FORMATTERS = {
   toggle = function(value)
     return value == true and CHECKED_MARK or UNCHECKED_MARK
   end,
-  folder = function(value)
-    return value ~= nil and value ~= "" and value or EMPTY_VALUE
-  end,
-  text = function(value)
-    return value ~= nil and value ~= "" and value or EMPTY_VALUE
-  end,
+  folder = formatText,
+  text = formatText,
   action = function(_, setting)
     return string.format("<%s>", setting.button)
   end,

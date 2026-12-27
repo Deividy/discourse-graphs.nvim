@@ -875,14 +875,13 @@ T["schema: a failed import says why and leaves the file alone"] = function()
     }))
   )
   local templates = require("discourse-graphs.utils.templates")
-  helpers.standIn(
-    "utils.templates",
-    vim.tbl_extend("force", templates, {
-      createTemplateFile = function()
-        error("disk full", 0)
-      end,
-    })
-  )
+  local original = templates.createTemplateFile
+  MiniTest.finally(function()
+    templates.createTemplateFile = original
+  end)
+  templates.createTemplateFile = function()
+    error("disk full", 0)
+  end
   helpers.answerInputWith({ filePath })
   openPreviewOf(plugin)
   eq(

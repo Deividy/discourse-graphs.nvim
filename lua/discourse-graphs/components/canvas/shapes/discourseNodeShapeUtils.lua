@@ -47,14 +47,10 @@ local isImageFile = function(file)
   return file ~= nil and IMAGE_EXTENSIONS[file.extension:lower()] == true
 end
 
----@class NodeImage
----@field url? string
----@field file? TFile
-
 ---@param plugin DiscourseGraphPlugin
 ---@param file TFile
----@return NodeImage?
-function M.getFirstImageForFile(plugin, file)
+---@return string?
+function M.getFirstImageSrcForFile(plugin, file)
   local content, readError = workspace.read(file)
   if not content then
     console.warn("getFirstImageSrcForFile: failed to extract image", readError)
@@ -68,7 +64,7 @@ function M.getFirstImageForFile(plugin, file)
     local target = markdownTarget or rest:match(WIKILINK_EMBED)
     target = target and jsString.trim(target)
     if markdownTarget and isExternalUrl(target) then
-      return { url = target }
+      return target
     end
     local imageFile = target
       and metadataCache.getFirstLinkpathDest(
@@ -77,19 +73,11 @@ function M.getFirstImageForFile(plugin, file)
         file.path
       )
     if isImageFile(imageFile) then
-      return { file = imageFile }
+      return nil
     end
     position = content:find("![", position + 1, true)
   end
   return nil
-end
-
----@param plugin DiscourseGraphPlugin
----@param file TFile
----@return string?
-function M.getFirstImageSrcForFile(plugin, file)
-  local image = M.getFirstImageForFile(plugin, file)
-  return image and image.url
 end
 
 return M

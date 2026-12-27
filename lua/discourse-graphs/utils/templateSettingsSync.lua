@@ -1,5 +1,4 @@
 local json = require("discourse-graphs.utils.json")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local notice = require("discourse-graphs.utils.notice").notice
 local pluginRegistry = require("discourse-graphs.plugin")
 local workspace = require("discourse-graphs.utils.workspace")
@@ -42,11 +41,7 @@ end
 ---@return TemplateSettingsSyncResult?
 function M.applyTemplateSettingsSync(params)
   local plugin = params.plugin
-  local templates = lazyRequire.optional("utils.templates")
-  if not templates then
-    return nil
-  end
-
+  local templates = require("discourse-graphs.utils.templates")
   local preview =
     syncTemplates(templates, plugin, json.copy(plugin.settings), params)
   if #preview.updatedNodeTypeNames == 0 or not preview.action then
@@ -77,10 +72,7 @@ end
 
 ---@param plugin DiscourseGraphPlugin
 function M.initialize(plugin)
-  local fileChangeListener = lazyRequire.optional("utils.fileChangeListener")
-  if
-    not fileChangeListener or unsubscribeByWorkspacePath[plugin.workspacePath]
-  then
+  if unsubscribeByWorkspacePath[plugin.workspacePath] then
     return
   end
 
@@ -93,8 +85,9 @@ function M.initialize(plugin)
       })
     end
   end
-  unsubscribeByWorkspacePath[plugin.workspacePath] =
-    fileChangeListener.onChange(plugin, onChange)
+  unsubscribeByWorkspacePath[plugin.workspacePath] = require(
+    "discourse-graphs.utils.fileChangeListener"
+  ).onChange(plugin, onChange)
 end
 
 ---@param plugin DiscourseGraphPlugin

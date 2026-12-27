@@ -866,4 +866,36 @@ T["canvas: a created node has its own reference and draw font"] = function()
   eq(created.props.src ~= model.recordsById["shape:claim"].props.src, true)
 end
 
+T["canvas: a word that is partly bold stays one word"] = function()
+  local content = vim.tbl_map(function(text)
+    return { type = "text", text = text }
+  end, { "un", "believ", "able" })
+  local richText =
+    { type = "doc", content = { { type = "paragraph", content = content } } }
+  eq(
+    canvasRecords.getShapeText({ props = { richText = richText } }),
+    "unbelievable"
+  )
+end
+
+T["canvas: a new relation keeps what another program just saved"] = function()
+  local plugin = makeWorkspace()
+  local path = workspace.getDataFilePath(plugin.workspacePath)
+  local data = assert(workspace.readJson(path))
+  data.nodesFolderPath = "Moved"
+  assert(workspace.modify(path, json.encode(data, 2)))
+  eq(
+    relationTypeUtils.associateRelationTypeWithNodePair({
+      plugin = plugin,
+      relationTypeId = SUPPORTS_ID,
+      sourceNodeTypeId = QUESTION_TYPE_ID,
+      targetNodeTypeId = QUESTION_TYPE_ID,
+    }),
+    true
+  )
+  local saved = assert(workspace.readJson(path))
+  eq(saved.nodesFolderPath, "Moved")
+  eq(#saved.discourseRelations, #data.discourseRelations + 1)
+end
+
 return T

@@ -1,4 +1,3 @@
-local console = require("discourse-graphs.utils.console")
 local extractContentFromTitle = require(
   "discourse-graphs.utils.extractContentFromTitle"
 ).extractContentFromTitle
@@ -19,7 +18,6 @@ local M = {}
 
 local MIN_QUERY_LENGTH = 2
 local IMPORT_FOLDER_PREFIX = "import/"
-local VALID_ID_PATTERN = "^[-.+%w_]+$"
 local MIN_CONSECUTIVE_MATCHES = 2
 local EARLY_MATCH_RATIO = 0.7
 local NO_FRONTMATTER = {}
@@ -40,14 +38,6 @@ QueryEngine.__index = QueryEngine
 
 local readFrontmatter = function(plugin, file)
   return metadataCache.getFrontmatter(plugin, file) or NO_FRONTMATTER
-end
-
-local reverse = function(items)
-  local reversed = {}
-  for index = #items, 1, -1 do
-    table.insert(reversed, items[index])
-  end
-  return reversed
 end
 
 local toLinkedFileName = function(relation)
@@ -141,19 +131,10 @@ function M.new(plugin)
   return setmetatable({ plugin = plugin }, QueryEngine)
 end
 
----@return boolean
-function QueryEngine:functional()
-  return false
-end
-
 ---@param nodeTypes DiscourseNode[]
 ---@return SearchableNode[]
 function QueryEngine:getSearchableNodes(nodeTypes)
-  local isConfiguredTypeId = {}
-  for _, nodeType in ipairs(nodeTypes) do
-    isConfiguredTypeId[nodeType.id] = true
-  end
-
+  local isConfiguredTypeId = lists.toSet(lists.listIds(nodeTypes))
   local nodes = {}
   for _, file in ipairs(self:getFilesWithNodeTypeId()) do
     local nodeTypeId = readFrontmatter(self.plugin, file).nodeTypeId
@@ -216,22 +197,7 @@ function QueryEngine:searchDiscourseNodesByTitle(query, nodeTypeId)
       table.insert(files, file)
     end
   end
-  return reverse(files)
-end
-
----@param nodeInstanceId string
----@return TFile?
-function QueryEngine:getDiscourseNodeById(nodeInstanceId)
-  if not nodeInstanceId:match(VALID_ID_PATTERN) then
-    console.error("Malformed id:", nodeInstanceId)
-    return nil
-  end
-  for _, file in ipairs(workspace.getMarkdownFiles(self.plugin)) do
-    if readFrontmatter(self.plugin, file).nodeInstanceId == nodeInstanceId then
-      return file
-    end
-  end
-  return nil
+  return vim.iter(files):rev():totable()
 end
 
 ---@param params { query: string, compatibleNodeTypeIds: string[], activeFile: TFile, selectedRelationType: string }
@@ -259,7 +225,7 @@ function QueryEngine:searchCompatibleNodeByTitle(params)
       table.insert(files, file)
     end
   end
-  return reverse(files)
+  return vim.iter(files):rev():totable()
 end
 
 ---@param target string

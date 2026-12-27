@@ -1,7 +1,6 @@
 local codeReferences = require("discourse-graphs.utils.codeReferences")
 local collectGraph = require("discourse-graphs.utils.collectGraph").collectGraph
 local jsString = require("discourse-graphs.utils.jsString")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local localeDate = require("discourse-graphs.utils.localeDate")
 local picker = require("discourse-graphs.components.picker")
 local pluginRegistry = require("discourse-graphs.plugin")
@@ -250,7 +249,7 @@ function M.createBaseForNodeType(plugin, nodeType)
       g = {
         desc = "Open graph view",
         callback = function()
-          lazyRequire.need("components.graphView").open(state.plugin)
+          require("discourse-graphs.components.graphView").open(state.plugin)
         end,
       },
       R = {

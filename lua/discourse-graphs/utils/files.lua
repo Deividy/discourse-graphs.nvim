@@ -143,7 +143,10 @@ local hashBlock = function(padded, offset, hash)
   end
 end
 
-local readBinary = function(filePath)
+---@param filePath string
+---@return string?
+---@return DgError?
+function M.readBinary(filePath)
   local file, openError = io.open(filePath, "rb")
   if not file then
     return nil, errors.new("unreadable", tostring(openError))
@@ -177,7 +180,7 @@ end
 ---@param callback fun(err?: DgError, hashvalue?: string)
 function M.addFile(params, callback)
   local client = params.client
-  local content, readError = readBinary(params.filePath)
+  local content, readError = M.readBinary(params.filePath)
   if not content then
     callback(readError, nil)
     return

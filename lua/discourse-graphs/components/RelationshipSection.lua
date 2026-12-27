@@ -38,7 +38,6 @@ M.KEYMAPS = {
 }
 
 local SEARCH_ERRORS = {
-  noEngine = "Search engine not initialized",
   noNodeType = "Active file does not have a node type",
   noRelationType = "Please select a relationship type first",
   noCompatibleTypes = "No compatible node types available "
@@ -90,12 +89,9 @@ function M.getAvailableRelationTypes(plugin, activeNodeTypeId)
 
   local options = {}
   local hasOption = function(relationTypeId, isSource)
-    for _, option in ipairs(options) do
-      if option.id == relationTypeId and option.isSource == isSource then
-        return true
-      end
-    end
-    return false
+    return vim.iter(options):any(function(option)
+      return option.id == relationTypeId and option.isSource == isSource
+    end)
   end
 
   for _, relation in ipairs(plugin.settings.discourseRelations) do
@@ -153,9 +149,6 @@ end
 local searchCompatibleNodes = function(params)
   local plugin = params.plugin
   local queryEngine = relationsStore.getQueryEngine(plugin)
-  if not queryEngine.searchCompatibleNodeByTitle then
-    return {}, SEARCH_ERRORS.noEngine
-  end
 
   local activeNodeTypeId = getActiveNodeTypeId(plugin, params.activeFile)
   if not activeNodeTypeId then
@@ -295,12 +288,9 @@ function M.buildGroupedRelations(relations, activeIds, plugin)
   end
 
   local hasEntry = function(group, relation)
-    for _, entry in ipairs(group.linkedEntries) do
-      if entry.relation.id == relation.id then
-        return true
-      end
-    end
-    return false
+    return vim.iter(group.linkedEntries):any(function(entry)
+      return entry.relation.id == relation.id
+    end)
   end
 
   for _, relation in ipairs(relations) do

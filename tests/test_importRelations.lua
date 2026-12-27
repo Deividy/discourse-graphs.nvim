@@ -13,7 +13,6 @@ local importRelations = require("discourse-graphs.utils.importRelations")
 local importSelection = require("discourse-graphs.utils.importSelection")
 local importedNodeContent =
   require("discourse-graphs.utils.importedNodeContent")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local rid = require("discourse-graphs.utils.rid")
 local sourceTriple = require("discourse-graphs.utils.sourceTriple")
 local spaceAuthorDisplay = require("discourse-graphs.utils.spaceAuthorDisplay")
@@ -32,22 +31,9 @@ local CLAIM_ID = "019d7372-cace-7db2-ae9a-112f98f64454"
 local QUESTION_ID = "019d7372-cabd-7711-9949-64e7118e47ba"
 local OTHER_SPACE_URI = "obsidian:a1b2c3d4e5f60718"
 
-local REQUIRED_MODULES = {
-  "utils.syncDgNodesToSupabase",
-  "utils.publishGroupSelection",
-  "utils.groups",
-  "utils.relationsStore",
-  "services.QueryEngine",
-}
-
 local skipWithoutBackend = function()
   if not support.isBackendConfigured() then
     MiniTest.skip(support.SKIP_MESSAGE)
-  end
-  for _, name in ipairs(REQUIRED_MODULES) do
-    if not lazyRequire.optional(name) then
-      MiniTest.skip(name .. " is not written yet")
-    end
   end
 end
 

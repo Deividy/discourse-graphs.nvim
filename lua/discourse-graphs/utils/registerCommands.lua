@@ -4,7 +4,7 @@ local editorUtils = require("discourse-graphs.utils.editor")
 local errors = require("discourse-graphs.utils.errors")
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local jsString = require("discourse-graphs.utils.jsString")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local lists = require("discourse-graphs.utils.lists")
 local NodeTypeModal = require("discourse-graphs.components.NodeTypeModal")
 local notice = require("discourse-graphs.utils.notice").notice
 local pluginRegistry = require("discourse-graphs.plugin")
@@ -71,8 +71,8 @@ end
 ---@return fun(params: ModifyNodeSubmitParams): boolean
 function M.createModifyNodeModalSubmitHandler(plugin, editor)
   return function(params)
-    local addRelationIfRequested = lazyRequire.need(
-      "components.canvas.utils.relationJsonUtils"
+    local addRelationIfRequested = require(
+      "discourse-graphs.components.canvas.utils.relationJsonUtils"
     ).addRelationIfRequested
     local relationParams = {
       relationshipId = params.relationshipId,
@@ -91,7 +91,7 @@ function M.createModifyNodeModalSubmitHandler(plugin, editor)
       return true
     end
 
-    local createNode = lazyRequire.need("utils.createNode")
+    local createNode = require("discourse-graphs.utils.createNode")
     local newFile = createNode.createDiscourseNode({
       plugin = plugin,
       nodeType = params.nodeType,
@@ -107,27 +107,31 @@ function M.createModifyNodeModalSubmitHandler(plugin, editor)
 end
 
 local openModifyNodeModal = function(params)
-  lazyRequire.need("components.ModifyNodeModal").open(params)
+  require("discourse-graphs.components.ModifyNodeModal").open(params)
 end
 
 local getCodeFile = function(plugin, editor)
   local file = workspace.getActiveFile(plugin, editor.bufnr)
   local isCode = file
     and vim.bo[editor.bufnr].buftype == ""
-    and lazyRequire.need("utils.codeReferences").isCodeFile(file)
+    and require("discourse-graphs.utils.codeReferences").isCodeFile(file)
   return isCode and file or nil
 end
 
 local openConvertCodeToNodeModal = function(params)
-  lazyRequire.need("utils.codeReferences").openConvertCodeToNodeModal(params)
+  require("discourse-graphs.utils.codeReferences").openConvertCodeToNodeModal(
+    params
+  )
 end
 
 local needActiveNodeFile = function(plugin, editor)
   local codeFile = getCodeFile(plugin, editor)
   local note = codeFile
-    and lazyRequire
-      .need("utils.codeReferences")
-      .getNodeAtCursor(plugin, editor, codeFile)
+    and require("discourse-graphs.utils.codeReferences").getNodeAtCursor(
+      plugin,
+      editor,
+      codeFile
+    )
   return note or needActiveFile(plugin, editor)
 end
 
@@ -167,7 +171,7 @@ local openConvertPageModal = function(plugin, file, initialNodeType)
     initialNodeType = initialNodeType,
     disableExistingNodeSearch = true,
     describeResult = function(nodeType, title)
-      return lazyRequire.need("utils.createNode").describeConversion({
+      return require("discourse-graphs.utils.createNode").describeConversion({
         plugin = plugin,
         file = file,
         nodeType = nodeType,
@@ -175,7 +179,8 @@ local openConvertPageModal = function(plugin, file, initialNodeType)
       })
     end,
     onSubmit = function(params)
-      return lazyRequire.need("utils.createNode").convertPageToDiscourseNode({
+      local createNode = require("discourse-graphs.utils.createNode")
+      return createNode.convertPageToDiscourseNode({
         plugin = plugin,
         file = file,
         nodeType = params.nodeType,
@@ -222,7 +227,7 @@ local convertInto = function(plugin, editor, argument)
   if not file then
     return
   end
-  local editorMenuUtils = lazyRequire.need("utils.editorMenuUtils")
+  local editorMenuUtils = require("discourse-graphs.utils.editorMenuUtils")
   local isImage = editorMenuUtils.isImageFile(file)
   if not isImage and isAlreadyDiscourseNode(plugin, file) then
     notice("Current page is already a discourse node", INFO_NOTICE_MS)
@@ -300,7 +305,7 @@ local modifyDiscourseNode = function(plugin, editor)
     initialNodeType = typeUtils.getNodeTypeById(plugin, nodeTypeId),
     disableExistingNodeSearch = true,
     onSubmit = function(params)
-      return lazyRequire.need("utils.createNode").modifyDiscourseNode({
+      return require("discourse-graphs.utils.createNode").modifyDiscourseNode({
         plugin = plugin,
         file = file,
         nodeType = params.nodeType,
@@ -314,7 +319,7 @@ local refreshImportedNodes = function(plugin)
   if not isSyncModeEnabled(plugin) then
     return
   end
-  local importNodes = lazyRequire.need("utils.importNodes")
+  local importNodes = require("discourse-graphs.utils.importNodes")
   importNodes.refreshAllImportedFiles(plugin, function(err, result)
     if err then
       notice(
@@ -356,7 +361,7 @@ local refreshImportedNodes = function(plugin)
 end
 
 local syncNodes = function(plugin, deletesOrphans)
-  local sync = lazyRequire.need("utils.syncDgNodesToSupabase")
+  local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
   local options = { deletesOrphans = deletesOrphans }
   sync.syncAllNodesAndRelations(plugin, options, function(err)
     if err then
@@ -373,7 +378,7 @@ local syncNodes = function(plugin, deletesOrphans)
 end
 
 local cleanupAndSyncNodes = function(plugin)
-  local sync = lazyRequire.need("utils.syncDgNodesToSupabase")
+  local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
   sync.cleanupOrphanedNodes(plugin, function(err)
     if err then
       notice(
@@ -391,7 +396,7 @@ local syncDiscourseNodesToSupabase = function(plugin)
   if not isSyncModeEnabled(plugin) then
     return
   end
-  local sync = lazyRequire.need("utils.syncDgNodesToSupabase")
+  local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
   sync.findOrphans(plugin, function(err, orphanedIds)
     if err or #orphanedIds == 0 then
       syncNodes(plugin, false)
@@ -436,9 +441,12 @@ local publishDiscourseNode = function(plugin, editor)
     notice("Please sync the node first")
     return
   end
-  lazyRequire
-    .need("utils.publishGroupSelection")
-    .openPublishGroupPicker({ plugin = plugin, file = file })
+  local publishGroupSelection =
+    require("discourse-graphs.utils.publishGroupSelection")
+  publishGroupSelection.openPublishGroupPicker({
+    plugin = plugin,
+    file = file,
+  })
 end
 
 local setTldrawViewState = function(viewType)
@@ -447,12 +455,10 @@ local setTldrawViewState = function(viewType)
     if not file then
       return
     end
-    local TldrawView = lazyRequire.need("components.canvas.TldrawView")
+    local TldrawView = require("discourse-graphs.components.canvas.TldrawView")
     if not TldrawView.isCanvasFile(file) then
-      notice(
-        lazyRequire.need("components.canvas.utils.tldraw").NOT_A_CANVAS_MESSAGE,
-        INFO_NOTICE_MS
-      )
+      local tldraw = require("discourse-graphs.components.canvas.utils.tldraw")
+      notice(tldraw.NOT_A_CANVAS_MESSAGE, INFO_NOTICE_MS)
       return
     end
     TldrawView.setViewState({
@@ -465,13 +471,13 @@ end
 
 local callWithPlugin = function(moduleName, functionName)
   return function(plugin)
-    lazyRequire.need(moduleName)[functionName](plugin)
+    require("discourse-graphs." .. moduleName)[functionName](plugin)
   end
 end
 
 local callWithEditor = function(moduleName, functionName)
   return function(plugin, editor)
-    lazyRequire.need(moduleName)[functionName]({
+    require("discourse-graphs." .. moduleName)[functionName]({
       plugin = plugin,
       editor = editor,
       file = workspace.getActiveFile(plugin, editor.bufnr),
@@ -493,7 +499,9 @@ end
 local addRelation = function(plugin, editor)
   local codeFile = getCodeFile(plugin, editor)
   local note = codeFile and needActiveNodeFile(plugin, editor)
-  lazyRequire.need("components.RelationshipSection").openAddRelationship({
+  local RelationshipSection =
+    require("discourse-graphs.components.RelationshipSection")
+  RelationshipSection.openAddRelationship({
     plugin = plugin,
     editor = editor,
     file = note or workspace.getActiveFile(plugin, editor.bufnr),
@@ -501,7 +509,7 @@ local addRelation = function(plugin, editor)
 end
 
 local createBaseForNodeType = function(plugin)
-  local baseForNodeType = lazyRequire.need("utils.baseForNodeType")
+  local baseForNodeType = require("discourse-graphs.utils.baseForNodeType")
   baseForNodeType.selectNodeType(plugin, function(nodeType)
     baseForNodeType.createBaseForNodeType(plugin, nodeType)
   end)
@@ -539,7 +547,7 @@ M.COMMANDS = {
       if not isSyncModeEnabled(plugin) then
         return
       end
-      lazyRequire.need("components.ImportNodesModal").open(plugin)
+      require("discourse-graphs.components.ImportNodesModal").open(plugin)
     end,
   },
   {
@@ -703,12 +711,7 @@ M.COMMANDS = {
 ---@param id string
 ---@return DiscourseGraphsCommand?
 function M.findCommand(id)
-  for _, command in ipairs(M.COMMANDS) do
-    if command.id == id then
-      return command
-    end
-  end
-  return nil
+  return (lists.findById(M.COMMANDS, id))
 end
 
 local runWithPlugin = function(command, commandOptions, argument)
@@ -775,13 +778,9 @@ function M.complete(argLead, commandLine)
   if (commandLine or ""):match("%s" .. vim.pesc(CONVERT_INTO_ID) .. "%s") then
     return vim.fn.getcompletion(argLead, "file")
   end
-  local ids = {}
-  for _, command in ipairs(M.COMMANDS) do
-    if vim.startswith(command.id, argLead) then
-      table.insert(ids, command.id)
-    end
-  end
-  return ids
+  return vim.tbl_filter(function(id)
+    return vim.startswith(id, argLead)
+  end, lists.listIds(M.COMMANDS))
 end
 
 return M

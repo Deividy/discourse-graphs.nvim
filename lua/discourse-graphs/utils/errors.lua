@@ -10,7 +10,6 @@ local ERROR_NOTICE_MS = 5000
 ---| "unreadable"
 ---| "malformedJson"
 ---| "malformedFrontmatter"
----| "diverged"
 ---| "invalidArgument"
 ---| "network"
 ---| "unknown"
@@ -23,7 +22,6 @@ M.ERROR_CODES = {
   "unreadable",
   "malformedJson",
   "malformedFrontmatter",
-  "diverged",
   "invalidArgument",
   "network",
   "unknown",

@@ -10,13 +10,13 @@ Tired of finding out why something works like that, and two months later having 
 
 This is an unofficial port of [Discourse Graphs](https://discoursegraphs.com), with the same commands and the same names.
 
-***Zero deps*** - It needs neovim 0.11+ and that's it. No other plugin, no server, no account. Everything is markdown and json in your project.
+Everything is markdown and json in your project.
 
 ---
 
 ## Install
 
-With lazy.nvim:
+It needs neovim 0.11+. With lazy.nvim:
 
 ```lua
 { "Deividy/discourse-graphs.nvim", lazy = false }
@@ -70,7 +70,7 @@ No need to memorize anything: type `:DG ` and press `<Tab>`.
 
 ![A table with the name, type, relations, date and code of each node](assets/images/table.png)
 
-![A graph where evidence supports claims and claims inform questions](assets/images/graph.png)
+![A graph where three pieces of evidence support a claim](assets/images/graph.png)
 
 ### Create and edit nodes
 
@@ -94,6 +94,8 @@ No need to memorize anything: type `:DG ` and press `<Tab>`.
 
 ### Canvas
 
+![A canvas with an evidence that supports a claim and informs a question](assets/images/canvas.png)
+
 | command | what it does |
 | :- | :- |
 | `:DG create-discourse-graph-canvas` | Create a canvas |
@@ -116,7 +118,7 @@ No need to memorize anything: type `:DG ` and press `<Tab>`.
 
 ### Sync
 
-These need a Discourse Graphs backend. It's all off by default, nothing leaves your machine until you configure it: `:help discourse-graphs-sync`.
+Share your graph with your group. It's off by default and needs a Discourse Graphs backend: `:help discourse-graphs-sync`.
 
 | command | what it does |
 | :- | :- |

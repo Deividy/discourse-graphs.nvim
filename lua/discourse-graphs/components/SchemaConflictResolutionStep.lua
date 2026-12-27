@@ -1,7 +1,7 @@
 local jsString = require("discourse-graphs.utils.jsString")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local schemaFieldDiff = require("discourse-graphs.utils.schemaFieldDiff")
 local scratchView = require("discourse-graphs.components.scratchView")
+local templates = require("discourse-graphs.utils.templates")
 local tldrawColors = require("discourse-graphs.utils.tldrawColors")
 
 local M = {}
@@ -207,7 +207,6 @@ local addConflict = function(rows, conflict, params)
 end
 
 local getCopiedTemplateNames = function(params)
-  local templates = lazyRequire.optional("utils.templates")
   local names = {}
   for _, conflict in ipairs(params.conflicts) do
     local isCopied = conflict.category == "template"
@@ -216,7 +215,7 @@ local getCopiedTemplateNames = function(params)
         schemaId = conflict.schemaId,
         field = schemaFieldDiff.TEMPLATE_CONTENT_FIELD,
       })
-    if isCopied and templates then
+    if isCopied then
       table.insert(
         names,
         string.format(

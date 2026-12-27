@@ -106,7 +106,7 @@ T["settings view: general settings have upstream's names"] = function()
   Settings.open(plugin)
   eq(vim.api.nvim_buf_get_name(0), "discourse-graphs://settings")
   eq(vim.bo.modifiable, false)
-  eq(helpers.getLines()[1], "Discourse Graphs settings  0.2.0")
+  eq(helpers.getLines()[1], "Discourse Graphs settings  0.2.1")
   eq(
     helpers.getLines()[2],
     "[General]   Node types    Relation types    Discourse relations "
@@ -155,7 +155,7 @@ T["settings view: a folder is trimmed, a hotkey is one key"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   Settings.open(plugin)
   local shown =
-    helpers.answerInputWith({ "  Nodes/Inbox  ", "\\#", "", "a😀" })
+    helpers.answerInputWith({ "  Nodes/Inbox  ", "\\#", "", "a😀", "😀" })
   activate("Default discourse nodes folder path")
   eq(shown[1], {
     prompt = "Default discourse nodes folder path: ",
@@ -168,6 +168,7 @@ T["settings view: a folder is trimmed, a hotkey is one key"] = function()
     eq(readData(plugin).nodeTagHotkey, "#")
     activate("Node tag hotkey")
     eq(readData(plugin).nodeTagHotkey, "")
+    activate("Node tag hotkey")
     activate("Node tag hotkey")
   end)
   eq(readData(plugin).nodeTagHotkey, "a")
@@ -502,14 +503,13 @@ T["settings view: a failed template import says why"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   plugin.settings.syncModeEnabled = true
   local templates = require("discourse-graphs.utils.templates")
-  helpers.standIn(
-    "utils.templates",
-    vim.tbl_extend("force", templates, {
-      createTemplateFileWithUniqueName = function()
-        error("disk full", 0)
-      end,
-    })
-  )
+  local original = templates.createTemplateFileWithUniqueName
+  MiniTest.finally(function()
+    templates.createTemplateFileWithUniqueName = original
+  end)
+  templates.createTemplateFileWithUniqueName = function()
+    error("disk full", 0)
+  end
   helpers.standIn("utils.templateImport", {
     fetchTemplateImportCandidates = function(_, callback)
       callback(nil, {
@@ -837,6 +837,25 @@ T["settings view: q closes without asking"] = function()
   helpers.press("q")
   eq(vim.fn.bufnr("discourse-graphs://settings"), -1)
   eq(readData(plugin).showIdsInFrontmatter, false)
+end
+
+T["settings view: accepting keeps what another program just saved"] = function()
+  local plugin = helpers.getPlugin(helpers.makeWorkspace())
+  addImportedSchema(plugin)
+  Settings.open(plugin, "relations")
+  local path = workspace.getDataFilePath(plugin.workspacePath)
+  local data = assert(workspace.readJson(path))
+  local added = vim.tbl_extend("force", {}, data.relationTypes[1])
+  added.id = "relation_other"
+  table.insert(data.relationTypes, added)
+  assert(workspace.modify(path, json.encode(data, 2)))
+
+  helpers.gotoLine("refines")
+  helpers.press("A")
+  local saved = readData(plugin)
+  eq(findBy(saved.discourseRelations, "id", "rel3_remote").status, "accepted")
+  eq(findBy(saved.relationTypes, "id", "relation_remote").status, "accepted")
+  eq(type(findBy(saved.relationTypes, "id", "relation_other")), "table")
 end
 
 return T

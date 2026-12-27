@@ -1,6 +1,5 @@
 local SOURCE_SLOT = require("discourse-graphs.constants").SOURCE_SLOT
 local json = require("discourse-graphs.utils.json")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local referenceIdOf = require("discourse-graphs.utils.sourceSlot").referenceIdOf
 
 local M = {}
@@ -132,7 +131,7 @@ function M.nodeInstanceToCrossApp(params)
   local changedContent = params.changedContent or {}
   local title = nodeData.file.basename
   local extractNodeContent =
-    lazyRequire.need("utils.createNode", "Sync").extractNodeContent
+    require("discourse-graphs.utils.createNode").extractNodeContent
   local direct = { localId = nodeData.nodeInstanceId, value = title }
   if changedContent.titleEmbedding then
     direct.embedding = { value = changedContent.titleEmbedding }

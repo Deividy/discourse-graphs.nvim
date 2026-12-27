@@ -1,15 +1,9 @@
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
+local toNonEmptyString =
+  require("discourse-graphs.utils.values").toNonEmptyString
 local uuidv7 = require("discourse-graphs.utils.generateUid").uuidv7
 
 local M = {}
-
-local toExistingId = function(frontmatter)
-  local existingId = frontmatter and frontmatter["nodeInstanceId"]
-  if type(existingId) == "string" and existingId ~= "" then
-    return existingId
-  end
-  return nil
-end
 
 ---@param plugin DiscourseGraphPlugin
 ---@param file TFile
@@ -17,7 +11,7 @@ end
 ---@return string?
 ---@return DgError?
 function M.ensureNodeInstanceId(plugin, file, frontmatter)
-  local existingId = toExistingId(frontmatter)
+  local existingId = toNonEmptyString(frontmatter.nodeInstanceId)
   if existingId then
     return existingId, nil
   end

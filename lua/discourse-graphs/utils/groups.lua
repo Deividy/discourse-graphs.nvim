@@ -1,3 +1,4 @@
+local async = require("discourse-graphs.utils.async")
 local console = require("discourse-graphs.utils.console")
 local contextFunctions = require("discourse-graphs.utils.contextFunctions")
 local errors = require("discourse-graphs.utils.errors")
@@ -23,32 +24,6 @@ local SPACE_SHARING_SELECT = "space_id,group_id,sharing_permissions,"
 
 local getUserId = function(client)
   return client.session and client.session.userId or ""
-end
-
-local forEachSeries = function(items, step, done)
-  local visit
-  visit = function(index)
-    if index > #items then
-      done(nil)
-      return
-    end
-    step(items[index], function(err)
-      if err then
-        done(err)
-        return
-      end
-      visit(index + 1)
-    end)
-  end
-  visit(1)
-end
-
-local toBatches = function(items, batchSize)
-  local batches = {}
-  for start = 1, #items, batchSize do
-    table.insert(batches, vim.list_slice(items, start, start + batchSize - 1))
-  end
-  return batches
 end
 
 local toFetchGroupsError = function(err)
@@ -123,8 +98,8 @@ local collectFromBatch = function(batch, mapItem)
   return lists.toUniqueList(values)
 end
 
-local getGrantedGroupIdsByRid = function(params, callback)
-  local partialRids = toPartialRids(params.rids, params.sharingByUrl)
+local getGrantedGroupIdsByRid = function(client, rids, sharingByUrl)
+  local partialRids = toPartialRids(rids, sharingByUrl)
   local groupCount = #collectFromBatch(partialRids, function(node)
     return node.sharing.partialAccessGroupIds
   end)
@@ -133,9 +108,9 @@ local getGrantedGroupIdsByRid = function(params, callback)
     math.min(LOCAL_ID_BATCH_SIZE, math.floor(MAX_ROWS / groupCount))
   )
   local groupIdsByRid = {}
-
-  local fetchBatch = function(batch, done)
-    http.select(params.client, "ResourceAccess", {
+  for start = 1, #partialRids, batchSize do
+    local batch = vim.list_slice(partialRids, start, start + batchSize - 1)
+    local rows = async.await(http.select, client, "ResourceAccess", {
       select = "account_uid,space_id,source_local_id",
       space_id = http.inList(collectFromBatch(batch, function(node)
         return { node.sharing.spaceId }
@@ -146,40 +121,27 @@ local getGrantedGroupIdsByRid = function(params, callback)
       source_local_id = http.inList(collectFromBatch(batch, function(node)
         return { node.sourceLocalId }
       end)),
-    }, function(err, rows)
-      if err then
-        done(err)
-        return
-      end
-      local nodeByResource = {}
-      for _, node in ipairs(batch) do
-        local key = toResourceKey(node.sharing.spaceId, node.sourceLocalId)
-        nodeByResource[key] = node
-      end
-      for _, row in ipairs(rows) do
-        local key = toResourceKey(row.space_id, row.source_local_id)
-        local node = nodeByResource[key]
-        local isPartialGroup = node
-          and vim.list_contains(
-            node.sharing.partialAccessGroupIds,
-            row.account_uid
-          )
-        if isPartialGroup then
-          groupIdsByRid[node.rid] = groupIdsByRid[node.rid] or {}
-          table.insert(groupIdsByRid[node.rid], row.account_uid)
-        end
-      end
-      done(nil)
-    end)
-  end
-
-  forEachSeries(toBatches(partialRids, batchSize), fetchBatch, function(err)
-    if err then
-      callback(err, nil)
-      return
+    })
+    local nodeByResource = {}
+    for _, node in ipairs(batch) do
+      local key = toResourceKey(node.sharing.spaceId, node.sourceLocalId)
+      nodeByResource[key] = node
     end
-    callback(nil, groupIdsByRid)
-  end)
+    for _, row in ipairs(rows) do
+      local node =
+        nodeByResource[toResourceKey(row.space_id, row.source_local_id)]
+      local isPartialGroup = node
+        and vim.list_contains(
+          node.sharing.partialAccessGroupIds,
+          row.account_uid
+        )
+      if isPartialGroup then
+        groupIdsByRid[node.rid] = groupIdsByRid[node.rid] or {}
+        table.insert(groupIdsByRid[node.rid], row.account_uid)
+      end
+    end
+  end
+  return groupIdsByRid
 end
 
 ---@param client DGSupabaseClient
@@ -263,6 +225,7 @@ function M.ensurePartialSpaceAccess(params, callback)
       options = { ignoreDuplicates = true },
     }, function(upsertError)
       if not contextFunctions.isIgnorableUpsertError(upsertError) then
+        console.error("Could not give access to the space:", upsertError)
         local missing = {}
         for _, access in ipairs(missingAccess) do
           missing[access.account_uid] = access.permissions
@@ -281,48 +244,31 @@ end
 ---@param params { client: DGSupabaseClient, rids: string[] }
 ---@param callback fun(err?: DgError, groupIdsByRid?: table<string, string[]>)
 function M.getPublishedGroupIdsByRid(params, callback)
-  local result = {}
-  local spaceUriByRid = {}
-  local spaceUris = {}
-  for _, nodeRid in ipairs(params.rids) do
-    result[nodeRid] = {}
-    spaceUriByRid[nodeRid] = rid.ridToSpaceUriAndLocalId(nodeRid).spaceUri
-    table.insert(spaceUris, spaceUriByRid[nodeRid])
-  end
-  if #params.rids == 0 then
-    callback(nil, result)
-    return
-  end
-
-  getSpaceSharingByUrl({
-    client = params.client,
-    spaceUris = lists.toUniqueList(spaceUris),
-  }, function(sharingError, sharingByUrl)
-    if sharingError then
-      callback(sharingError, nil)
-      return
+  async.run(function()
+    if #params.rids == 0 then
+      return {}
     end
-    getGrantedGroupIdsByRid({
-      client = params.client,
-      rids = params.rids,
-      sharingByUrl = sharingByUrl,
-    }, function(grantError, grantedGroupIdsByRid)
-      if grantError then
-        callback(grantError, nil)
-        return
-      end
-      for nodeRid, spaceUri in pairs(spaceUriByRid) do
-        local sharing = sharingByUrl[spaceUri]
-        if sharing then
-          result[nodeRid] = vim.list_extend(
-            vim.list_extend({}, sharing.fullAccessGroupIds),
-            grantedGroupIdsByRid[nodeRid] or {}
-          )
-        end
-      end
-      callback(nil, result)
-    end)
-  end)
+    local client, rids = params.client, params.rids
+    local spaceUris = vim.tbl_map(function(nodeRid)
+      return rid.ridToSpaceUriAndLocalId(nodeRid).spaceUri
+    end, rids)
+    local sharingByUrl = async.await(getSpaceSharingByUrl, {
+      client = client,
+      spaceUris = lists.toUniqueList(spaceUris),
+    })
+    local grantedGroupIdsByRid =
+      getGrantedGroupIdsByRid(client, rids, sharingByUrl)
+
+    local result = {}
+    for index, nodeRid in ipairs(rids) do
+      local sharing = sharingByUrl[spaceUris[index]] or {}
+      result[nodeRid] = vim.list_extend(
+        vim.list_slice(sharing.fullAccessGroupIds or {}),
+        grantedGroupIdsByRid[nodeRid] or {}
+      )
+    end
+    return result
+  end, callback)
 end
 
 return M

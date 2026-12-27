@@ -3,14 +3,15 @@ local RelationshipSection =
 local codeReferences = require("discourse-graphs.utils.codeReferences")
 local colorUtils = require("discourse-graphs.utils.colorUtils")
 local config = require("discourse-graphs.config")
+local console = require("discourse-graphs.utils.console")
 local discourseLinkFrontmatter =
   require("discourse-graphs.utils.discourseLinkFrontmatter")
 local errors = require("discourse-graphs.utils.errors")
 local getSourceDates =
   require("discourse-graphs.components.sourceDates").getSourceDates
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local notice = require("discourse-graphs.utils.notice").notice
 local pluginRegistry = require("discourse-graphs.plugin")
+local publishNode = require("discourse-graphs.utils.publishNode")
 local relationsIndex = require("discourse-graphs.utils.relationsIndex")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
 local types = require("discourse-graphs.types")
@@ -125,7 +126,6 @@ local addHeader = function(content, state, frontmatter)
   local plugin, nodeType = state.plugin, state.nodeType
   local isTruthy = values.isTruthy
   local name = isTruthy(nodeType.name) and nodeType.name or UNNAMED_NODE_TYPE
-  local isImported = isTruthy(frontmatter.importedFromRid)
 
   if isTruthy(nodeType.color) then
     addLine(content, string.format("%s %s", COLOR_DOT, name), nil, {
@@ -141,18 +141,18 @@ local addHeader = function(content, state, frontmatter)
     { kind = "createBase" }
   )
 
-  if isImported then
-    local label = state.isRefreshing and REFRESHING_LABEL or REFRESH_LABEL
-    addLine(content, string.format("[%s]", label), { kind = "refresh" })
-  end
-  local canPublish = plugin.settings.syncModeEnabled == true and not isImported
-  if canPublish then
-    addLine(content, string.format("[%s]", PUBLISH_LABEL), { kind = "publish" })
-  end
-
-  if not isImported then
+  if not isTruthy(frontmatter.importedFromRid) then
+    if plugin.settings.syncModeEnabled then
+      local groupCount = #publishNode.getPublishedToGroups(frontmatter)
+      local label = groupCount > 0
+          and string.format("Published (%d)", groupCount)
+        or PUBLISH_LABEL
+      addLine(content, string.format("[%s]", label), { kind = "publish" })
+    end
     return
   end
+  local label = state.isRefreshing and REFRESHING_LABEL or REFRESH_LABEL
+  addLine(content, string.format("[%s]", label), { kind = "refresh" })
   addLine(
     content,
     string.format(
@@ -164,7 +164,7 @@ local addHeader = function(content, state, frontmatter)
     { group = "WarningMsg", endCol = #VIEW_ONLY_LABEL }
   )
   local sourceDates = getSourceDates({
-    isImported = isImported,
+    isImported = true,
     lastModified = frontmatter.lastModified,
     stat = workspace.stat(state.activeFile),
   })
@@ -349,8 +349,7 @@ local handleRefresh = function()
   if not activeFile or state.isRefreshing then
     return
   end
-  local importNodes =
-    lazyRequire.need("utils.importNodes", "Refresh from source")
+  local importNodes = require("discourse-graphs.utils.importNodes")
 
   state.isRefreshing = true
   updateView()
@@ -360,6 +359,7 @@ local handleRefresh = function()
       state.isRefreshing = false
       updateView()
       if err then
+        console.error("Refresh failed:", err)
         notice(
           string.format("Refresh failed: %s", errors.message(err)),
           ERROR_NOTICE_MS
@@ -383,15 +383,18 @@ end
 
 local HEADER_ACTIONS = {
   createBase = function()
-    lazyRequire
-      .need("utils.baseForNodeType")
-      .createBaseForNodeType(view.plugin, view.nodeType)
+    require("discourse-graphs.utils.baseForNodeType").createBaseForNodeType(
+      view.plugin,
+      view.nodeType
+    )
   end,
   refresh = handleRefresh,
   publish = function()
-    lazyRequire
-      .need("components.PublishGroupDropdown", "Publish to a group")
-      .open({ plugin = view.plugin, file = view.activeFile })
+    require("discourse-graphs.components.PublishGroupDropdown").open({
+      plugin = view.plugin,
+      file = view.activeFile,
+      onPublish = updateView,
+    })
   end,
 }
 

@@ -241,23 +241,15 @@ toJsonValue = function(value)
   if type(value) ~= "table" or value == vim.NIL then
     return value
   end
-  if json.isObject(value) then
-    local object = json.object({}, json.keys(value))
-    for _, key in ipairs(json.keys(value)) do
-      object[key] = toJsonValue(value[key])
-    end
-    return object
+  if not json.isObject(value) then
+    return vim.tbl_map(toJsonValue, value)
   end
-  if type(next(value)) == "string" then
-    local keys = vim.tbl_keys(value)
-    table.sort(keys)
-    local object = json.object({}, keys)
-    for _, key in ipairs(keys) do
-      object[key] = toJsonValue(value[key])
-    end
-    return object
+  local keys = json.keys(value)
+  local object = json.object({}, keys)
+  for _, key in ipairs(keys) do
+    object[key] = toJsonValue(value[key])
   end
-  return vim.tbl_map(toJsonValue, value)
+  return object
 end
 
 local toAuthHeaders = function(client)

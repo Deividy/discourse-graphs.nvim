@@ -7,7 +7,6 @@ local ImportNodesModal = require("discourse-graphs.components.ImportNodesModal")
 local importNodes = require("discourse-graphs.utils.importNodes")
 local importPreview = require("discourse-graphs.utils.importPreview")
 local json = require("discourse-graphs.utils.json")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local sharedNodes = require("discourse-graphs.utils.sharedNodes")
 local supabaseContext = require("discourse-graphs.utils.supabaseContext")
 local workspace = require("discourse-graphs.utils.workspace")
@@ -30,22 +29,9 @@ local MISSING_CONFIG =
 local ASSET_PATH = "DiscourseGraph/attachments/shrubbery.png"
 local ASSET_BYTES = "\137PNG\r\n\26\n\0\1\2\255"
 
-local REQUIRED_MODULES = {
-  "utils.syncDgNodesToSupabase",
-  "utils.publishNode",
-  "utils.groups",
-  "utils.relationsStore",
-  "services.QueryEngine",
-}
-
 local skipWithoutBackend = function()
   if not support.isBackendConfigured() then
     MiniTest.skip(support.SKIP_MESSAGE)
-  end
-  for _, name in ipairs(REQUIRED_MODULES) do
-    if not lazyRequire.optional(name) then
-      MiniTest.skip(name .. " is not written yet")
-    end
   end
 end
 
@@ -634,6 +620,112 @@ T["import: an imported note carries the dates of its source"] = function()
   local stats =
     assert(workspace.stat(assert(findImportedFile(pair.target, CLAIM_ID))))
   eq({ stats.ctime, stats.mtime }, { CREATED_AT, MODIFIED_AT })
+end
+
+local answerSelect = function(answer)
+  local original = {
+    select = http.select,
+    client = supabaseContext.getLoggedInClient,
+    context = supabaseContext.getSupabaseContext,
+  }
+  MiniTest.finally(function()
+    http.select = original.select
+    supabaseContext.getLoggedInClient = original.client
+    supabaseContext.getSupabaseContext = original.context
+  end)
+  http.select = function(_, tableName, query, callback)
+    callback(nil, answer(tableName, query))
+  end
+  supabaseContext.getLoggedInClient = function(_, callback)
+    callback(nil, {})
+  end
+  supabaseContext.getSupabaseContext = function(_, callback)
+    callback(nil, { spaceId = 7 })
+  end
+end
+
+T["import: a remote note that does not parse replaces nothing"] = function()
+  local plugin = helpers.getPlugin(helpers.makeWorkspace())
+  local nodeType = plugin.settings.nodeTypes[1]
+  local yaml
+  answerSelect(function(tableName, query)
+    if tableName == "my_spaces" then
+      local space = { id = 9, name = "Remote", platform = "Obsidian" }
+      space.url = "obsidian:remote"
+      return { space }
+    end
+    if tableName == "my_contents" then
+      local date = "2024-01-01T00:00:00"
+      local content = { author_id = 1, created = date, last_modified = date }
+      local full = string.format("---\n%s\n---\nRemote body\n", yaml)
+      return {
+        vim.tbl_extend(
+          "error",
+          content,
+          { text = "Remote", variant = "direct" }
+        ),
+        vim.tbl_extend("error", content, { text = full, variant = "full" }),
+      }
+    end
+    if tableName ~= "my_concepts" or query.is_relation == "eq.true" then
+      return {}
+    end
+    if query.is_schema == "eq.true" then
+      return { { id = 5, source_local_id = nodeType.id, name = nodeType.name } }
+    end
+    return { { id = 4, source_local_id = "node-1", schema_id = 5 } }
+  end)
+  local import = function(text)
+    yaml = text
+    local result
+    importNodes.importSelectedNodes({
+      plugin = plugin,
+      selectedNodes = {
+        {
+          nodeInstanceId = "node-1",
+          spaceId = 9,
+          title = "Remote",
+          spaceName = "Remote",
+          groupId = "",
+        },
+      },
+    }, function(_, value)
+      result = value
+    end)
+    return result
+  end
+
+  eq(import("title: [unclosed").failed, 1)
+  eq(findImportedFile(plugin, "node-1"), nil)
+  eq(import("title: fine").success, 1)
+  local before = workspace.read(assert(findImportedFile(plugin, "node-1")))
+  eq(import("title: [unclosed").failed, 1)
+  eq(workspace.read(assert(findImportedFile(plugin, "node-1"))), before)
+end
+
+T["import: the preview matches a type as the import does"] = function()
+  local plugin = helpers.getPlugin(helpers.makeWorkspace())
+  local name = plugin.settings.nodeTypes[1].name:upper()
+  answerSelect(function(tableName, query)
+    if tableName ~= "my_concepts" then
+      return {}
+    end
+    if query.is_schema == "eq.true" then
+      return { { id = 5, source_local_id = "remote", name = name } }
+    end
+    if query.is_relation == "eq.false" then
+      return { { id = 4, source_local_id = "node-1", schema_id = 5 } }
+    end
+    return {}
+  end)
+  local preview
+  importPreview.computeImportPreview({
+    plugin = plugin,
+    selectedNodes = { { spaceId = 9, nodeInstanceId = "node-1" } },
+  }, function(_, value)
+    preview = value
+  end)
+  eq(preview.newNodeTypeSchemas, {})
 end
 
 return T

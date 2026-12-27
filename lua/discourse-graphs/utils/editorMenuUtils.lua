@@ -2,7 +2,6 @@ local ModifyNodeModal = require("discourse-graphs.components.ModifyNodeModal")
 local createDiscourseNode =
   require("discourse-graphs.utils.createNode").createDiscourseNode
 local editorUtils = require("discourse-graphs.utils.editor")
-local errors = require("discourse-graphs.utils.errors")
 local fileManager = require("discourse-graphs.utils.fileManager")
 local internalLinkParsing =
   require("discourse-graphs.utils.internalLinkParsing")
@@ -117,17 +116,15 @@ function M.openConvertImageToNodeModal(params)
         })
 
       if not targetFile then
-        return
+        return false
       end
 
       local imageLink =
         fileManager.fileToLinktext(plugin, imageFile, targetFile.path)
-      local result =
-        workspace.append(targetFile, string.format("\n![[%s]]\n", imageLink))
-      if result.outcome ~= "written" then
-        local message = string.format("Could not write %s", targetFile.path)
-        error(result.error or errors.new("unreadable", message), 0)
-      end
+      workspace.assertWritten(
+        workspace.append(targetFile, string.format("\n![[%s]]\n", imageLink)),
+        targetFile
+      )
       replaceImageEmbedInEditor(plugin, imageFile, targetFile)
     end,
   })

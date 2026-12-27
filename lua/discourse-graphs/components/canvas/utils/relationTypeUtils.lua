@@ -1,16 +1,13 @@
 local date = require("discourse-graphs.utils.date")
-local errors = require("discourse-graphs.utils.errors")
 local generateUid = require("discourse-graphs.utils.generateUid").generateUid
 local json = require("discourse-graphs.utils.json")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local nodeShape =
   require("discourse-graphs.components.canvas.shapes.DiscourseNodeShape")
+local tldrawColors = require("discourse-graphs.utils.tldrawColors")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
 local types = require("discourse-graphs.types")
 
 local M = {}
-
-local FALLBACK_COLOR = "#1d1d1d"
 
 ---@class RelationDirection
 ---@field direct boolean
@@ -69,26 +66,29 @@ function M.getRelationDirection(params)
 end
 
 ---@param params { discourseRelations: DiscourseRelation[], relationType: DiscourseRelationType, sourceNodeTypeId: string, targetNodeTypeId: string }
----@return string
-function M.getRelationLabelForDirection(params)
+---@return boolean
+function M.isReverseOnly(params)
   local direction = M.getRelationDirection({
     discourseRelations = params.discourseRelations,
     relationTypeId = params.relationType.id,
     sourceNodeTypeId = params.sourceNodeTypeId,
     targetNodeTypeId = params.targetNodeTypeId,
   })
-  if direction.reverse and not direction.direct then
-    return params.relationType.complement
-  end
-  return params.relationType.label
+  return direction.reverse and not direction.direct
+end
+
+---@param params { discourseRelations: DiscourseRelation[], relationType: DiscourseRelationType, sourceNodeTypeId: string, targetNodeTypeId: string }
+---@return string
+function M.getRelationLabelForDirection(params)
+  return M.isReverseOnly(params) and params.relationType.complement
+    or params.relationType.label
 end
 
 ---@param color string?
 ---@return string
 function M.toPaletteColor(color)
-  local tldrawColors = lazyRequire.optional("utils.tldrawColors")
-  local palette = tldrawColors and tldrawColors.COLOR_PALETTE or {}
-  return palette[color] or palette["black"] or FALLBACK_COLOR
+  local palette = tldrawColors.COLOR_PALETTE
+  return palette[color] or palette["black"]
 end
 
 ---@param params { settings: Settings, sourceNodeTypeId: string, targetNodeTypeId: string }
@@ -140,18 +140,32 @@ local withoutId = function(items, id)
   end, items)
 end
 
-local append = function(items, item)
-  return vim.list_extend(vim.list_slice(items), { item })
+local saveTypes = function(plugin, addedTypes)
+  local pluginRegistry = require("discourse-graphs.plugin")
+  local result = pluginRegistry.saveSettings(plugin, function(settings)
+    for key, item in pairs(addedTypes) do
+      table.insert(settings[key], item)
+    end
+  end)
+  if not result.error then
+    return true, nil
+  end
+  for key, item in pairs(addedTypes) do
+    plugin.settings[key] = withoutId(plugin.settings[key], item.id)
+  end
+  return nil, result.error
 end
 
-local saveSettings = function(plugin)
-  local result = require("discourse-graphs.plugin").saveSettings(plugin)
-  local isSaved = result.outcome == "written" or result.outcome == "unchanged"
-  if isSaved and not result.error then
-    return nil
-  end
-  return result.error
-    or errors.new("diverged", "The settings changed on disk while saving")
+local makeRelation = function(params, relationTypeId)
+  local now = date.now()
+  return json.object({
+    id = generateUid("rel3"),
+    sourceId = params.sourceNodeTypeId,
+    destinationId = params.targetNodeTypeId,
+    relationshipTypeId = relationTypeId,
+    created = now,
+    modified = now,
+  }, types.DISCOURSE_RELATION_KEYS)
 end
 
 ---@class RelationTypeForNodePairParams
@@ -164,33 +178,15 @@ end
 ---@return boolean?
 ---@return DgError?
 function M.associateRelationTypeWithNodePair(params)
-  local plugin = params.plugin
-  local now = date.now()
-  local relation = json.object({
-    id = generateUid("rel3"),
-    sourceId = params.sourceNodeTypeId,
-    destinationId = params.targetNodeTypeId,
-    relationshipTypeId = params.relationTypeId,
-    created = now,
-    modified = now,
-  }, types.DISCOURSE_RELATION_KEYS)
-  plugin.settings.discourseRelations =
-    append(plugin.settings.discourseRelations, relation)
-
-  local saveError = saveSettings(plugin)
-  if not saveError then
-    return true, nil
-  end
-  plugin.settings.discourseRelations =
-    withoutId(plugin.settings.discourseRelations, relation.id)
-  return nil, saveError
+  return saveTypes(params.plugin, {
+    discourseRelations = makeRelation(params, params.relationTypeId),
+  })
 end
 
 ---@param params { plugin: DiscourseGraphPlugin, label: string, complement: string, color: TldrawColorName, sourceNodeTypeId: string, targetNodeTypeId: string }
 ---@return DiscourseRelationType?
 ---@return DgError?
 function M.createRelationTypeForNodePair(params)
-  local plugin = params.plugin
   local now = date.now()
   local relationType = json.object({
     id = generateUid("rel"),
@@ -200,21 +196,14 @@ function M.createRelationTypeForNodePair(params)
     created = now,
     modified = now,
   }, types.DISCOURSE_RELATION_TYPE_KEYS)
-  plugin.settings.relationTypes =
-    append(plugin.settings.relationTypes, relationType)
-
-  local isAssociated, saveError = M.associateRelationTypeWithNodePair({
-    plugin = plugin,
-    relationTypeId = relationType.id,
-    sourceNodeTypeId = params.sourceNodeTypeId,
-    targetNodeTypeId = params.targetNodeTypeId,
+  local isSaved, saveError = saveTypes(params.plugin, {
+    relationTypes = relationType,
+    discourseRelations = makeRelation(params, relationType.id),
   })
-  if isAssociated then
-    return relationType, nil
+  if not isSaved then
+    return nil, saveError
   end
-  plugin.settings.relationTypes =
-    withoutId(plugin.settings.relationTypes, relationType.id)
-  return nil, saveError
+  return relationType, nil
 end
 
 return M

@@ -1,4 +1,5 @@
 local errors = require("discourse-graphs.utils.errors")
+local unicode = require("discourse-graphs.utils.unicode")
 
 local M = {}
 
@@ -192,31 +193,6 @@ function M.copy(value)
   return setmetatable(object, makeObjectMeta(keys))
 end
 
-local toUtf8 = function(codePoint)
-  if codePoint < 0x80 then
-    return string.char(codePoint)
-  end
-  if codePoint < 0x800 then
-    return string.char(
-      0xC0 + math.floor(codePoint / 0x40),
-      0x80 + codePoint % 0x40
-    )
-  end
-  if codePoint < 0x10000 then
-    return string.char(
-      0xE0 + math.floor(codePoint / 0x1000),
-      0x80 + math.floor(codePoint / 0x40) % 0x40,
-      0x80 + codePoint % 0x40
-    )
-  end
-  return string.char(
-    0xF0 + math.floor(codePoint / 0x40000),
-    0x80 + math.floor(codePoint / 0x1000) % 0x40,
-    0x80 + math.floor(codePoint / 0x40) % 0x40,
-    0x80 + codePoint % 0x40
-  )
-end
-
 local makeSyntaxError = function(text, position)
   local found = position > #text and "end of JSON input"
     or string.format("token %s", text:sub(position, position))
@@ -244,16 +220,16 @@ local decodeUnicodeEscape = function(text, position)
 
   local isHighSurrogate = codePoint >= 0xD800 and codePoint <= 0xDBFF
   if not isHighSurrogate then
-    return toUtf8(codePoint), nextPosition
+    return unicode.toChar(codePoint), nextPosition
   end
 
   local lowHex = text:match("^\\u(%x%x%x%x)", nextPosition)
   local low = lowHex and tonumber(lowHex, 16)
   if not low or low < 0xDC00 or low > 0xDFFF then
-    return toUtf8(codePoint), nextPosition
+    return unicode.toChar(codePoint), nextPosition
   end
-  return toUtf8(0x10000 + (codePoint - 0xD800) * 0x400 + (low - 0xDC00)),
-    nextPosition + 6
+  local fullCodePoint = 0x10000 + (codePoint - 0xD800) * 0x400 + (low - 0xDC00)
+  return unicode.toChar(fullCodePoint), nextPosition + 6
 end
 
 local decodeString = function(text, position)

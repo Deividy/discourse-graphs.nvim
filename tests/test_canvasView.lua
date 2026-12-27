@@ -719,6 +719,19 @@ T["canvas view: only a discourse node of this folder is dropped"] = function()
   eq(helpers.readFile(file.absolutePath), before)
 end
 
+T["canvas view: a Markdown link under the cursor is that node"] = function()
+  local plugin = makeWorkspace()
+  local note = vim.fs.joinpath(plugin.workspacePath, "Plain.md")
+  local path = CLAIM_PATH:gsub(" ", "%%20")
+  helpers.writeFile(note, string.format("[claim](%s)\n", path))
+  helpers.editFile(note)
+  local shown = helpers.answerSelectWith({ 1 })
+  helpers.captureNotices(function()
+    vim.cmd("DiscourseGraphs add-discourse-node-to-canvas")
+  end)
+  eq(shown[1].prompt, "Add CLM - Swallows can carry coconuts to canvas")
+end
+
 T["canvas view: a web link becomes tldraw's bookmark"] = function()
   local plugin = makeWorkspace()
   local file = openPreview(plugin, UPSTREAM_CANVAS_PATH)
@@ -943,6 +956,20 @@ T["canvas view: a text shape takes a checked link"] = function()
   eq(shown[1].default, "")
   eq(pressOnShape(text.id, "l"), {})
   eq(readModel(file).recordsById[text.id].meta.url, "http://x.test/a")
+end
+
+T["canvas view: the link of a locked shape says it is locked"] = function()
+  local plugin = makeWorkspace()
+  local file = openPreview(plugin, UPSTREAM_CANVAS_PATH)
+  local text = listShapes(file, "text")[1]
+  tldraw.updateCanvasFile({
+    file = file,
+    update = function(data)
+      canvasRecords.makeModel(data).recordsById[text.id].isLocked = true
+    end,
+  })
+  helpers.answerInputWith({ "https://x.test/a" })
+  eq(pressOnShape(text.id, "l"), { "The shape is locked" })
 end
 
 T["canvas view: a relation drawn backwards is stored forwards"] = function()

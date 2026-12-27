@@ -15,7 +15,6 @@ local internalLinkParsing =
   require("discourse-graphs.utils.internalLinkParsing")
 local json = require("discourse-graphs.utils.json")
 local jsString = require("discourse-graphs.utils.jsString")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local lists = require("discourse-graphs.utils.lists")
 local notice = require("discourse-graphs.utils.notice").notice
 local pluginModule = require("discourse-graphs.plugin")
@@ -30,7 +29,6 @@ local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
 
-local FEATURE = "Import nodes from another space"
 local ASSETS_BUCKET_NAME = "assets"
 local FOLDER_OCCUPANT = "folder"
 local HASH_SUFFIX_LENGTH = 8
@@ -113,7 +111,7 @@ local saveSettings = function(plugin, fn)
 end
 
 local newQueryEngine = function(plugin)
-  return lazyRequire.need("services.QueryEngine", FEATURE).new(plugin)
+  return require("discourse-graphs.services.QueryEngine").new(plugin)
 end
 
 local readFrontmatter = function(file)
@@ -268,7 +266,7 @@ local makeLinkResolver = function(params)
   local targetFile, originalNodePath =
     params.targetFile, params.originalNodePath
   local oldPathToNewPath = params.oldPathToNewPath
-  local metadataCache = lazyRequire.need("utils.metadataCache", FEATURE)
+  local metadataCache = require("discourse-graphs.utils.metadataCache")
   local noteDir = workspace.getParentPath(targetFile.path)
   local noteParts = splitPath(noteDir)
   local pathParts = vim.split(targetFile.path, "/", { plain = true })
@@ -511,16 +509,6 @@ local disambiguateAssetPath = function(assetPath, filehash, suffixLength)
   return dir .. stem .. suffix .. extension
 end
 
-local readBinary = function(absolutePath)
-  local file = io.open(absolutePath, "rb")
-  if not file then
-    return nil
-  end
-  local content = file:read("*a")
-  file:close()
-  return content
-end
-
 local toAbsolutePath = function(plugin, path)
   return vim.fs.joinpath(plugin.workspacePath, path)
 end
@@ -536,7 +524,7 @@ local occupantHash = function(plugin, path, claimedPaths)
   if stats.type ~= "file" then
     return FOLDER_OCCUPANT
   end
-  return files.sha256(readBinary(toAbsolutePath(plugin, path)) or "")
+  return files.sha256(files.readBinary(toAbsolutePath(plugin, path)) or "")
 end
 
 local resolveAssetTargetPath = function(params)
@@ -802,7 +790,7 @@ local truncateToUtf8Bytes = function(text, maxBytes)
 end
 
 local createImportedTemplate = function(plugin, newNodeType, parsed)
-  local templates = lazyRequire.need("utils.templates", FEATURE)
+  local templates = require("discourse-graphs.utils.templates")
   local result = templates.createTemplateFile({
     plugin = plugin,
     templateName = newNodeType.template,
@@ -926,10 +914,7 @@ local processFileContent = function(params)
   local previousFile = workspace.getFileByPath(plugin, params.filePath)
   local importedAssets = previousFile
     and readFrontmatter(previousFile).importedAssets
-  local file = writeRawContent(plugin, params.filePath, params.rawContent)
-  setFileTimes(file.absolutePath, stat)
-
-  needWritten(frontmatterUtils.processFrontMatter(file, function(fm)
+  local addMetadata = function(fm)
     fm.nodeTypeId = params.nodeTypeId
     fm.nodeInstanceId = params.nodeInstanceId
     fm.importedFromRid = rid.spaceUriAndLocalIdToRid(
@@ -942,7 +927,11 @@ local processFileContent = function(params)
     if params.authorId and params.authorId ~= 0 then
       fm.authorId = params.authorId
     end
-  end))
+  end
+  local content, frontmatterError =
+    frontmatterUtils.applyFrontMatter(params.rawContent, addMetadata)
+  raiseIfError(frontmatterError)
+  local file = writeRawContent(plugin, params.filePath, content)
   setFileTimes(file.absolutePath, stat)
   return file
 end
@@ -1058,7 +1047,7 @@ end
 
 local addSourceRelation = function(params, node, sourceFile, listLegacy)
   local plugin = params.plugin
-  local relationsStore = lazyRequire.need("utils.relationsStore", FEATURE)
+  local relationsStore = require("discourse-graphs.utils.relationsStore")
   local current = readParsedFrontmatter(node.file)
   local source = readParsedFrontmatter(sourceFile)
   local sourceNodeType =
@@ -1179,7 +1168,7 @@ local findFreeImportPath = function(plugin, desiredFilePath, importedFromRid)
 end
 
 local renameToTitle = function(plugin, processedFile, names)
-  local fileManager = lazyRequire.need("utils.fileManager", FEATURE)
+  local fileManager = require("discourse-graphs.utils.fileManager")
   local currentDir = processedFile.path:find("/", 1, true)
       and workspace.getParentPath(processedFile.path)
     or names.importFolderPath
@@ -1209,7 +1198,7 @@ end
 
 local importNode = function(space, node)
   local plugin, client = space.plugin, space.client
-  local createNode = lazyRequire.need("utils.createNode", FEATURE)
+  local createNode = require("discourse-graphs.utils.createNode")
   local importedFromRid =
     rid.spaceUriAndLocalIdToRid(space.spaceUri, node.nodeInstanceId, "note")
   local existingFile = space.importedFiles[importedFromRid]
@@ -1337,7 +1326,7 @@ end
 
 local importRelationsOfImportedNodes = function(params, run)
   local plugin, client = params.plugin, run.client
-  local relationsStore = lazyRequire.need("utils.relationsStore", FEATURE)
+  local relationsStore = require("discourse-graphs.utils.relationsStore")
   local precomputedData = params.precomputedData or {}
 
   local keyToRelationEndpointId = precomputedData.keyToRelationEndpointId
@@ -1514,7 +1503,6 @@ importNodes = function(params)
 end
 
 M.parseFrontmatter = frontmatterUtils.parseFrontmatter
-M.getSpaceNameIdFromRid = spaceFromRid.getSpaceNameIdFromRid
 
 M.sanitizeFileName = importFolderMetadata.sanitizeFileName
 
@@ -1663,7 +1651,7 @@ end
 ---@param params { nodeTypeName: string, sourceSpaceName: string }
 ---@return string?
 function M.getUntitledTemplateFileName(params)
-  local templates = lazyRequire.need("utils.templates", FEATURE)
+  local templates = require("discourse-graphs.utils.templates")
   local templateName = M.sanitizeFileName(params.nodeTypeName)
   local sourceName = M.sanitizeFileName(params.sourceSpaceName)
   local fileName = templates.getImportedTemplateFileName({

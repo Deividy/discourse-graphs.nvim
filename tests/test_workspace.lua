@@ -252,21 +252,6 @@ T["process: a missing file is unreadable unless it may be created"] = function()
   eq(helpers.readFile(path), "x")
 end
 
-T["process: a version it was not shown is never overwritten"] = function()
-  local path = helpers.makeWorkspace() .. "/Notes/Plain note.md"
-  local lastKnown = helpers.readFile(path)
-  helpers.writeFile(path, "Changed by Obsidian.\n")
-  local wasCalled = false
-  local result = workspace.process(path, function()
-    wasCalled = true
-    return "mine"
-  end, { lastKnown = lastKnown })
-  eq(result.outcome, "diverged")
-  eq(result.onDisk, "Changed by Obsidian.\n")
-  eq(wasCalled, false)
-  eq(helpers.readFile(path), "Changed by Obsidian.\n")
-end
-
 T["process: a write that lands mid transform is merged, not lost"] = function()
   local path = helpers.makeWorkspace() .. "/Notes/Plain note.md"
   local calls = 0

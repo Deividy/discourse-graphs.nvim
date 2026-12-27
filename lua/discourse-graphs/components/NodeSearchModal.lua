@@ -22,6 +22,7 @@ local jsString = require("discourse-graphs.utils.jsString")
 local nodeTypeHighlights =
   require("discourse-graphs.components.nodeTypeHighlights")
 local notice = require("discourse-graphs.utils.notice").notice
+local scratchView = require("discourse-graphs.components.scratchView")
 local splitFrontmatter =
   require("discourse-graphs.utils.splitFrontmatter").splitFrontmatter
 local workspace = require("discourse-graphs.utils.workspace")
@@ -149,9 +150,10 @@ function M.getResults(modal)
   for index = 1, math.min(#sorted, MAX_VISIBLE_RESULTS) do
     local nodeType = nodeTypesById[sorted[index].nodeTypeId]
     if nodeType then
-      local row = vim.tbl_extend("force", sorted[index], {})
-      row.nodeType = nodeType
-      table.insert(rows, row)
+      table.insert(
+        rows,
+        vim.tbl_extend("force", sorted[index], { nodeType = nodeType })
+      )
     end
   end
   return rows
@@ -361,9 +363,7 @@ local renderPreview = function(modal)
 end
 
 local formatBadgeColumn = function(row)
-  local badge = row.nodeType.badge
-  local padding = BADGE_COLUMN_WIDTH - vim.fn.strdisplaywidth(badge)
-  return badge .. string.rep(" ", math.max(padding, 1))
+  return scratchView.pad(row.nodeType.badge, BADGE_COLUMN_WIDTH)
 end
 
 local formatRow = function(row)

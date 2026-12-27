@@ -1,6 +1,5 @@
 local config = require("discourse-graphs.config")
 local errors = require("discourse-graphs.utils.errors")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 
 local M = {}
 
@@ -12,10 +11,10 @@ local UNSELECTED_MARK = "[ ] "
 M.ADAPTER_NAMES = { "snacks", "telescope", "fzf-lua", "mini.pick" }
 
 local ADAPTER_MODULES = {
-  snacks = "components.pickers.snacks",
-  telescope = "components.pickers.telescope",
-  ["fzf-lua"] = "components.pickers.fzfLua",
-  ["mini.pick"] = "components.pickers.miniPick",
+  snacks = "discourse-graphs.components.pickers.snacks",
+  telescope = "discourse-graphs.components.pickers.telescope",
+  ["fzf-lua"] = "discourse-graphs.components.pickers.fzfLua",
+  ["mini.pick"] = "discourse-graphs.components.pickers.miniPick",
 }
 
 ---@class PickerOptions
@@ -25,14 +24,11 @@ local ADAPTER_MODULES = {
 ---@field isSelected? fun(item: unknown): boolean
 
 ---@alias PickerOnChoice fun(item: unknown?, index: integer?)
----@alias PickerOnChoices fun(items: unknown[]?)
 ---@alias PickerSelect fun(items: unknown[], options: PickerOptions, onChoice: PickerOnChoice)
----@alias PickerSelectMany fun(items: unknown[], options: PickerOptions, onChoices: PickerOnChoices)
 
 ---@class PickerAdapter
 ---@field isAvailable fun(): boolean
 ---@field select PickerSelect
----@field selectMany? PickerSelectMany
 
 ---@class InputOptions
 ---@field prompt? string
@@ -46,11 +42,8 @@ local ADAPTER_MODULES = {
 ---@field cancelLabel? string
 
 local findAdapter = function(name)
-  local adapter = lazyRequire.optional(ADAPTER_MODULES[name])
-  if adapter and adapter.isAvailable() then
-    return adapter
-  end
-  return nil
+  local adapter = require(ADAPTER_MODULES[name])
+  return adapter.isAvailable() and adapter or nil
 end
 
 local resolveAdapter = function()
@@ -154,11 +147,6 @@ end
 ---@param onChoices fun(items: unknown[]?)
 function M.selectMany(items, options, onChoices)
   local guarded = errors.guard(options.prompt or "Select", onChoices)
-  local adapter = resolveAdapter()
-  if adapter and adapter.selectMany then
-    adapter.selectMany(items, options, guarded)
-    return
-  end
   local isSelectedByIndex = findInitialSelection(items, options)
   selectManyWithUi(items, options, guarded, isSelectedByIndex)
 end

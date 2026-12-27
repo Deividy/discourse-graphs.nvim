@@ -14,7 +14,6 @@ local TLDRAW_FILE_FORMAT_VERSION = 1
 local SCHEMA_VERSION = 2
 local JSON_GAP = "\t"
 local MAX_UNREADABLE_SAVE_RETRIES = 3
-local MAX_DIVERGED_SAVE_RETRIES = 3
 local CANVAS_FILENAME_DATE_FORMAT = "%Y-%m-%d-%H%M"
 
 local DEFAULT_SEQUENCES = {
@@ -246,27 +245,19 @@ end
 ---@param params CanvasUpdateParams
 ---@return WriteResult
 function M.updateCanvasFile(params)
-  local unreadableRetries, divergedRetries = 0, 0
-  while true do
+  for attempt = 0, MAX_UNREADABLE_SAVE_RETRIES do
+    if attempt > 0 then
+      vim.wait(constants.DEFAULT_SAVE_DELAY)
+    end
     local result, isUnreadable = processCanvasFile(params)
-    local isDiverged = result.outcome == "diverged"
-    if not isUnreadable and not isDiverged then
+    if not isUnreadable then
       return result
     end
-
-    unreadableRetries = unreadableRetries + (isUnreadable and 1 or 0)
-    divergedRetries = divergedRetries + (isDiverged and 1 or 0)
-    if unreadableRetries > MAX_UNREADABLE_SAVE_RETRIES then
-      return {
-        outcome = "unreadable",
-        error = errors.new("unreadable", M.INVALID_CANVAS_DATA_MESSAGE),
-      }
-    end
-    if divergedRetries > MAX_DIVERGED_SAVE_RETRIES then
-      return result
-    end
-    vim.wait(constants.DEFAULT_SAVE_DELAY)
   end
+  return {
+    outcome = "unreadable",
+    error = errors.new("unreadable", M.INVALID_CANVAS_DATA_MESSAGE),
+  }
 end
 
 return M

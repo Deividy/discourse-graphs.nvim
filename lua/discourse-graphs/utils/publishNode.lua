@@ -7,7 +7,6 @@ local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local groups = require("discourse-graphs.utils.groups")
 local http = require("discourse-graphs.utils.http")
 local json = require("discourse-graphs.utils.json")
-local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local lists = require("discourse-graphs.utils.lists")
 local relationsEndpointIndex =
   require("discourse-graphs.utils.relationsEndpointIndex")
@@ -17,8 +16,6 @@ local values = require("discourse-graphs.utils.values")
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
-
-local FEATURE = "Publish current node to lab space"
 
 ---@class PublishNodeParams
 ---@field plugin DiscourseGraphPlugin
@@ -34,11 +31,11 @@ local FEATURE = "Publish current node to lab space"
 ---@field skipFrontmatterUpdate? boolean
 
 local needRelationsStore = function()
-  return lazyRequire.need("utils.relationsStore", FEATURE)
+  return require("discourse-graphs.utils.relationsStore")
 end
 
 local needSync = function()
-  return lazyRequire.need("utils.syncDgNodesToSupabase", FEATURE)
+  return require("discourse-graphs.utils.syncDgNodesToSupabase")
 end
 
 local toSet = function(items)
@@ -47,10 +44,6 @@ local toSet = function(items)
     set[value] = true
   end
   return set
-end
-
-local toUniqueList = function(items)
-  return json.keys(toSet(items))
 end
 
 local listGroupIds = function(relation)
@@ -160,16 +153,10 @@ local publishSchema = function(params, callback)
       callback()
       return
     end
-    http.upsert(params.client, {
-      table = "ResourceAccess",
-      values = toAccessRecord(
-        params.groupId,
-        params.nodeTypeId,
-        params.spaceId
-      ),
-      options = { ignoreDuplicates = true },
-    }, function(publishError)
-      if not contextFunctions.isIgnorableUpsertError(publishError) then
+    local record =
+      toAccessRecord(params.groupId, params.nodeTypeId, params.spaceId)
+    upsertResourceAccess(params.client, record, function(publishError)
+      if publishError then
         console.error("Error publishing schema:", publishError)
       end
       callback()
@@ -209,6 +196,19 @@ local getVisibleOtherNodes = function(params, callback)
   end)
 end
 
+local addGroup = function(relation, group)
+  if not relation then
+    return false
+  end
+  local groupIds = listGroupIds(relation)
+  if vim.list_contains(groupIds, group) then
+    return false
+  end
+  table.insert(groupIds, group)
+  relation.publishedToGroupId = groupIds
+  return true
+end
+
 local markRelationsPublished = function(plugin, relations, params)
   local relationsStore = needRelationsStore()
   local relData = relationsStore.loadRelations(plugin)
@@ -216,16 +216,7 @@ local markRelationsPublished = function(plugin, relations, params)
   for _, relation in ipairs(relations) do
     local savedRel = params.resourceIds[relation.id]
       and relData.relations[relation.id]
-    if savedRel then
-      local publishedTo = savedRel.publishedToGroupId
-      if type(publishedTo) ~= "table" then
-        savedRel.publishedToGroupId = { params.myGroup }
-        dataChanged = true
-      elseif not vim.list_contains(publishedTo, params.myGroup) then
-        table.insert(publishedTo, params.myGroup)
-        dataChanged = true
-      end
-    end
+    dataChanged = addGroup(savedRel, params.myGroup) or dataChanged
   end
   if not dataChanged then
     return nil
@@ -243,19 +234,6 @@ local removeGroup = function(relation, group)
     end
   end
   return false
-end
-
-local addGroup = function(relation, group)
-  if not relation then
-    return false
-  end
-  local groupIds = listGroupIds(relation)
-  if vim.list_contains(groupIds, group) then
-    return false
-  end
-  table.insert(groupIds, group)
-  relation.publishedToGroupId = groupIds
-  return true
 end
 
 local difference = function(left, right)
@@ -289,6 +267,7 @@ local getSyncedRelationIds = function(params, callback)
       return row.source_local_id
     end, rows or {}))
     local orphanRelationIds = difference(syncedRelationIds, relationIds)
+    syncedRelationIds = difference(syncedRelationIds, orphanRelationIds)
     if not params.deletesOrphans or next(orphanRelationIds) == nil then
       callback(nil, syncedRelationIds)
       return
@@ -297,8 +276,8 @@ local getSyncedRelationIds = function(params, callback)
       space_id = "eq." .. params.spaceId,
       source_local_id = http.inList(json.keys(orphanRelationIds)),
     }, function(deleteError)
-      if not deleteError then
-        syncedRelationIds = difference(syncedRelationIds, orphanRelationIds)
+      if deleteError then
+        console.error("Could not delete orphan relations:", deleteError)
       end
       callback(nil, syncedRelationIds)
     end)
@@ -351,7 +330,7 @@ function M.getPublishedGroupsByNode(params, callback)
   end
   groups.getPublishedGroupIdsByRid({
     client = params.client,
-    rids = toUniqueList(importedRids),
+    rids = lists.toUniqueList(importedRids),
   }, function(err, groupIdsByRid)
     if err then
       callback(err, nil)
@@ -426,7 +405,7 @@ function M.publishNewRelation(plugin, relation, callback)
       end
     end
     async.await(upsertResourceAccess, client, entries)
-    relation.publishedToGroupId = toUniqueList(
+    relation.publishedToGroupId = lists.toUniqueList(
       vim.list_extend(vim.list_slice(listGroupIds(relation)), targetGroups)
     )
     return true
@@ -449,7 +428,7 @@ function M.publishNodeRelations(params, callback)
     vim.list_extend(relevantNodeIds, { relation.source, relation.destination })
   end
   local frontmatterById =
-    readFrontmatterById(plugin, toUniqueList(relevantNodeIds))
+    readFrontmatterById(plugin, lists.toUniqueList(relevantNodeIds))
   local otherNodeFrontmatterById = json.object({})
   for _, id in ipairs(json.keys(frontmatterById)) do
     local frontmatter = frontmatterById[id]
@@ -461,7 +440,6 @@ function M.publishNodeRelations(params, callback)
   getVisibleOtherNodes({
     client = params.client,
     myGroup = myGroup,
-    spaceId = params.spaceId,
     otherNodeFrontmatterById = otherNodeFrontmatterById,
   }, function(visibleError, visibleOtherNodes)
     if visibleError then
@@ -520,47 +498,31 @@ end
 ---@param callback fun(err?: DgError)
 function M.publishNode(params, callback)
   local plugin = params.plugin
-  getClient(plugin, function(clientError, client)
-    if clientError then
-      callback(clientError)
-      return
+  async.run(function()
+    local client = async.await(getClient, plugin)
+    local groupIds = async.await(groups.getAvailableGroupIds, client)
+    if #groupIds == 0 then
+      error(errors.new("invalidArgument", "Cannot get group"), 0)
     end
-    groups.getAvailableGroupIds(client, function(groupsError, groupIds)
-      if groupsError then
-        callback(groupsError)
-        return
-      end
-      if #groupIds == 0 then
-        callback(errors.new("invalidArgument", "Cannot get group"))
-        return
-      end
-      local myGroups = toSet(groupIds)
-      local existingPublish = M.getPublishedToGroups(params.frontmatter)
-      needSync().syncAllNodesAndRelations(plugin, {}, function(syncError)
-        if syncError then
-          callback(syncError)
-          return
-        end
-        local commonGroups = vim.tbl_filter(function(group)
-          return myGroups[group] == true
-        end, existingPublish)
-        local myGroup = params.groupId
-          or (#commonGroups > 0 and commonGroups or groupIds)[1]
-        if not myGroups[myGroup] then
-          callback(
-            errors.new("invalidArgument", "You are not a member of that group")
-          )
-          return
-        end
-        M.publishNodeToGroup({
-          plugin = plugin,
-          file = params.file,
-          frontmatter = params.frontmatter,
-          myGroup = myGroup,
-        }, callback)
-      end)
-    end)
-  end)
+    async.await(needSync().syncAllNodesAndRelations, plugin, {})
+
+    local commonGroups = vim.tbl_filter(function(group)
+      return vim.list_contains(groupIds, group)
+    end, M.getPublishedToGroups(params.frontmatter))
+    local myGroup = params.groupId or commonGroups[1] or groupIds[1]
+    if not vim.list_contains(groupIds, myGroup) then
+      error(
+        errors.new("invalidArgument", "You are not a member of that group"),
+        0
+      )
+    end
+    async.await(M.publishNodeToGroup, {
+      plugin = plugin,
+      file = params.file,
+      frontmatter = params.frontmatter,
+      myGroup = myGroup,
+    })
+  end, callback)
 end
 
 local savePublishedGroups = function(plugin, changes)
@@ -644,7 +606,7 @@ local reconcileGroup = function(params, group)
 end
 
 local publishMissingRecords = function(client, spaceId, records)
-  local groupIds = toUniqueList(vim.tbl_map(function(record)
+  local groupIds = lists.toUniqueList(vim.tbl_map(function(record)
     return record.account_uid
   end, records))
   local accessError, withAccess = async.call(

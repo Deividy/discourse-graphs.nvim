@@ -1,7 +1,6 @@
 local config = require("discourse-graphs.config")
 local console = require("discourse-graphs.utils.console")
 local date = require("discourse-graphs.utils.date")
-local errors = require("discourse-graphs.utils.errors")
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local jsString = require("discourse-graphs.utils.jsString")
 local json = require("discourse-graphs.utils.json")
@@ -281,14 +280,6 @@ function M.createTemplateFileWithUniqueName(params)
   )
 end
 
-local assertWritten = function(result, file)
-  if result.outcome == "written" or result.outcome == "unchanged" then
-    return
-  end
-  local message = string.format("Could not write %s", file.path)
-  error(result.error or errors.new("unreadable", message), 0)
-end
-
 local readFrontmatter = function(file)
   return frontmatterUtils.getFrontmatter(file) or json.object({})
 end
@@ -317,7 +308,7 @@ local applyTemplate = function(params)
     readFrontmatter(templateFile),
     readFrontmatter(targetFile)
   )
-  assertWritten(
+  workspace.assertWritten(
     frontmatterUtils.processFrontMatter(targetFile, function(fm)
       for _, key in ipairs(json.keys(mergedFrontmatter)) do
         fm[key] = mergedFrontmatter[key]
@@ -328,7 +319,10 @@ local applyTemplate = function(params)
 
   local templateBody = splitFrontmatter(templateContent).body
   if jsString.trim(templateBody) ~= "" then
-    assertWritten(workspace.append(targetFile, templateBody), targetFile)
+    workspace.assertWritten(
+      workspace.append(targetFile, templateBody),
+      targetFile
+    )
   end
   return true
 end

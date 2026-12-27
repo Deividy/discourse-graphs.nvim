@@ -1,3 +1,4 @@
+local fileManager = require("discourse-graphs.utils.fileManager")
 local QueryEngine = require("discourse-graphs.services.QueryEngine")
 local NodeTypeFilterMenu =
   require("discourse-graphs.components.NodeTypeFilterMenu")
@@ -8,6 +9,7 @@ local errors = require("discourse-graphs.utils.errors")
 local groupNodesForSummonMenu =
   require("discourse-graphs.utils.nodeSummonResults").groupNodesForSummonMenu
 local jsString = require("discourse-graphs.utils.jsString")
+local lists = require("discourse-graphs.utils.lists")
 local nodeTypeHighlights =
   require("discourse-graphs.components.nodeTypeHighlights")
 local workspace = require("discourse-graphs.utils.workspace")
@@ -21,6 +23,7 @@ local ITEM_INDENT = "  "
 local MIN_WIDTH_COLUMNS = 24
 local MAX_WIDTH_COLUMNS = 72
 local MAX_HEIGHT_LINES = 14
+local BORDER_LINES = 2
 local MENU_ZINDEX = 60
 local NORMAL_MODE_ENTERED = "*:n"
 local NAMESPACE = vim.api.nvim_create_namespace("discourse-graphs-node-summon")
@@ -96,12 +99,11 @@ local buildPanelItems = function(menu)
 end
 
 local formatGroupHeader = function(menu, nodeType)
-  local group = "DgSummonMuted"
-  for nodeIndex, candidate in ipairs(menu.plugin.settings.nodeTypes) do
-    if candidate.id == nodeType.id and (nodeType.color or "") ~= "" then
-      group = nodeTypeHighlights.getColorGroup(nodeIndex)
-    end
-  end
+  local _, nodeIndex =
+    lists.findById(menu.plugin.settings.nodeTypes, nodeType.id)
+  local hasColor = nodeIndex and (nodeType.color or "") ~= ""
+  local group = hasColor and nodeTypeHighlights.getColorGroup(nodeIndex)
+    or "DgSummonMuted"
   return {
     { COLOR_MARK, group },
     { " " .. vim.fn.toupper(nodeType.name), "DgSummonGroup" },
@@ -177,22 +179,37 @@ local formatTitle = function(menu)
   return { { text, isHighlighted and "DgSummonActive" or "DgSummonMuted" } }
 end
 
+local getPlacement = function(menu, rowCount)
+  local from = menu.triggerFrom
+  local lineRow =
+    vim.fn.screenpos(menu.editor.winid, from.line + 1, from.ch + 1).row
+  local spaceAbove = lineRow - 1
+  local spaceBelow = vim.o.lines - vim.o.cmdheight - lineRow
+  local height = math.min(rowCount, MAX_HEIGHT_LINES)
+  local opensUpward = spaceBelow < height + BORDER_LINES
+    and spaceAbove > spaceBelow
+  local space = opensUpward and spaceAbove or spaceBelow
+  return {
+    anchor = opensUpward and "SW" or "NW",
+    row = opensUpward and 0 or 1,
+    height = math.max(1, math.min(height, space - BORDER_LINES)),
+  }
+end
+
 local openWindow = function(menu, rows)
-  local config = {
+  local config = vim.tbl_extend("force", getPlacement(menu, #rows), {
     relative = "win",
     win = menu.editor.winid,
     bufpos = { menu.triggerFrom.line, menu.triggerFrom.ch },
-    row = 1,
     col = 0,
     width = measureWidth(rows),
-    height = math.min(#rows, MAX_HEIGHT_LINES),
     style = "minimal",
     border = "rounded",
     title = formatTitle(menu),
     title_pos = "right",
     focusable = false,
     zindex = MENU_ZINDEX,
-  }
+  })
   if menu.menuWinid and vim.api.nvim_win_is_valid(menu.menuWinid) then
     vim.api.nvim_win_set_config(menu.menuWinid, config)
     return
@@ -238,17 +255,15 @@ local trackTrigger = function(menu)
 end
 
 local restoreKeymaps = function(menu)
+  local bufnr = menu.editor.bufnr
   for key, saved in pairs(menu.savedKeymaps) do
-    if vim.api.nvim_buf_is_valid(menu.editor.bufnr) then
-      vim.keymap.del("i", key, { buffer = menu.editor.bufnr })
-      if saved then
-        vim.api.nvim_buf_call(menu.editor.bufnr, function()
-          vim.fn.mapset("i", false, saved)
-        end)
-      end
+    vim.keymap.del("i", key, { buffer = bufnr })
+    if saved then
+      vim.api.nvim_buf_call(bufnr, function()
+        vim.fn.mapset("i", false, saved)
+      end)
     end
   end
-  menu.savedKeymaps = {}
 end
 
 ---@param menu NodeSummonMenu
@@ -258,8 +273,8 @@ function M.close(menu)
   end
   menu.closed = true
   vim.api.nvim_del_augroup_by_id(menu.augroup)
-  restoreKeymaps(menu)
   if vim.api.nvim_buf_is_valid(menu.editor.bufnr) then
+    restoreKeymaps(menu)
     vim.api.nvim_buf_del_extmark(
       menu.editor.bufnr,
       NAMESPACE,
@@ -323,7 +338,7 @@ function M.select(menu, index)
   end
   local editor = menu.editor
   local sourceFile = workspace.getActiveFile(menu.plugin, editor.bufnr)
-  local link = editorInsertTarget.generateMarkdownLink(
+  local link = fileManager.generateMarkdownLink(
     menu.plugin,
     node.file,
     sourceFile and sourceFile.path or ""
@@ -386,11 +401,11 @@ local findActivePanelItem = function(menu)
 end
 
 local pressSelectOnly = function(menu)
-  local item = findActivePanelItem(menu)
   if not menu.isFilterOpen then
     feedKey(NodeTypeFilterMenu.SELECT_ONLY_KEY)
     return
   end
+  local item = findActivePanelItem(menu)
   if item and item.selectOnly then
     item.selectOnly()
     render(menu)
