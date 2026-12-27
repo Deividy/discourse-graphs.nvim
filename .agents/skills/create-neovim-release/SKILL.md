@@ -41,33 +41,27 @@ Stop on a failure and report it. If a tool is missing, say which check did not r
 - With a previous release, read the commits: `git log --no-merges --format='%h %s%n%b' v{PREVIOUS}..HEAD`. Without one, leave the range out.
 - If the work came through pull requests: `gh pr list --state merged --limit 100 --json number,title,mergedAt`
 
-Group the changes into:
-
-- **Features**: New functionality or meaningful enhancements
-- **Bug Fixes**: Fixes to existing behavior
-- **Internal**: Refactors, docs, tests, CI, agent skills
-
-Format it as:
+Write it like the previous release (`gh release view v{PREVIOUS}`): simple words, short sentences, and what changes for the user instead of how the code changed.
 
 ```
-# Changelog
+One or two sentences: what is new in this release.
 
-## v{VERSION}
+## New
 
-### Features
+- **Short title**: what you can do now
 
-- **Short title**: Description (#NNN or commit hash)
+## Fixes
 
-### Bug Fixes
+- **Short title**: what works now
 
-- **Short title**: Description (#NNN or commit hash)
+## Good to know
 
-### Internal
+- What to do to update, if anything, and the Neovim versions it was tested on
 
-- **Short title**: Description (#NNN or commit hash)
+**All the changes**: https://github.com/Deividy/discourse-graphs.nvim/compare/v{PREVIOUS}...v{VERSION}
 ```
 
-Omit any section that has no entries. State a change in the files written to the workspace first, because it affects people who share the workspace with Obsidian. Do not present the release as one of the Discourse Graphs team.
+Omit any section that has no entries. Leave out refactors, tests and agent skills. State a change in the files written to the workspace first, because it affects people who share the workspace with Obsidian. Do not present the release as one of the Discourse Graphs team.
 
 The changelog lives in the GitHub release only. Do not add a `CHANGELOG.md`: `tests/test_style.lua` refuses it.
 

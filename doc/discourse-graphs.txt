@@ -216,8 +216,9 @@ all types.
 browser. The page is a local file that loads nothing from the network. Run
 the command again after a change.
 
-`:DG export-json-ld` writes every node, with its text, and every relation to a
-JSON-LD file in the vocabulary of https://discoursegraphs.com/schema/dg_base.
+`:DG export-json-ld` writes every node, with its text, and every accepted
+relation to a JSON-LD file in the vocabulary of
+https://discoursegraphs.com/schema/dg_base. A tentative relation is left out.
 Links between nodes point to the nodes in the file.
 
 ==============================================================================
