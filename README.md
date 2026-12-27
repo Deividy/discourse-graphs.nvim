@@ -8,10 +8,6 @@ Tired of finding out why something works like that, and two months later having 
 
 ![Code with the names of its nodes at the end of the lines, and the context panel on the right](assets/images/code.png)
 
-This is an unofficial port of [Discourse Graphs](https://discoursegraphs.com), with the same commands and the same names.
-
-Everything is markdown and json in your project.
-
 ---
 
 ## Install
