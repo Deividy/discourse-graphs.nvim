@@ -4,6 +4,7 @@ local jsString = require("discourse-graphs.utils.jsString")
 local M = {}
 
 local INVALID_FILENAME_CHARS = "[#%^%[%]|/\\]"
+local INVALID_LINK_CHARS = "[#%^%[%]|]"
 
 ---@class ValidationResult
 ---@field isValid boolean
@@ -18,10 +19,6 @@ local INVALID_FILENAME_CHARS = "[#%^%[%]|/\\]"
 ---@field name string
 ---@field currentNode DiscourseNode
 ---@field allNodes DiscourseNode[]
-
----@class AllNodesValidation
----@field hasErrors boolean
----@field errorMap table<integer, string>
 
 local makeInvalid = function(message)
   return { isValid = false, error = message }
@@ -108,10 +105,10 @@ end
 ---@param format string
 ---@return string
 function M.normalizeImportedNodeFormat(format)
-  if M.checkInvalidChars(format).isValid then
+  if not format:find(INVALID_LINK_CHARS) then
     return format
   end
-  local withoutInvalidChars = format:gsub(INVALID_FILENAME_CHARS, "")
+  local withoutInvalidChars = format:gsub(INVALID_LINK_CHARS, "")
   return jsString.trim(jsString.collapseWhitespace(withoutInvalidChars))
 end
 

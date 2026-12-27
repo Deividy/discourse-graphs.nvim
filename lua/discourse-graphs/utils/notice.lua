@@ -4,7 +4,8 @@ local NOTICE_TITLE = "Discourse Graphs"
 local DEFAULT_NOTICE_MS = 4000
 
 local isInAutocommand = function()
-  return vim.fn.expand("<amatch>") ~= ""
+  local isExpanded, match = pcall(vim.fn.expand, "<amatch>")
+  return isExpanded and match ~= ""
 end
 
 ---@param message string
@@ -19,8 +20,8 @@ function M.notice(message, timeout, level)
     )
   end
 
-  local wouldThrow = level == vim.log.levels.ERROR and isInAutocommand()
-  if vim.in_fast_event() or wouldThrow then
+  local isError = level == vim.log.levels.ERROR
+  if vim.in_fast_event() or (isError and isInAutocommand()) then
     vim.schedule(show)
     return
   end

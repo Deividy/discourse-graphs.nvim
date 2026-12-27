@@ -216,6 +216,7 @@ function M.createNodeFromTagAtCursor(params)
   local cursor = editorUtils.getCursor(editor)
   local range = findTaggedRangeAtCursor(plugin, editor, cursor)
   if not range then
+    notice("No node tag under the cursor", INFO_NOTICE_MS)
     return
   end
 

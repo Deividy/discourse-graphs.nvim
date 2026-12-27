@@ -1,16 +1,9 @@
+local lists = require("discourse-graphs.utils.lists")
 local M = {}
 
 ---@class SchemaReferenceProbeRow
 ---@field source_local_id? string
 ---@field schema_id? integer
-
-local toSet = function(ids)
-  local set = {}
-  for _, id in ipairs(ids) do
-    set[id] = true
-  end
-  return set
-end
 
 local difference = function(left, right)
   local result = {}
@@ -29,8 +22,8 @@ end
 ---@param params { databaseSchemaIds: string[], localSchemaIds: string[] }
 ---@return { staleSchemaIds: table<string, boolean>, missingSchemaIds: table<string, boolean> }
 function M.diffSchemaIds(params)
-  local database = toSet(params.databaseSchemaIds)
-  local localIds = toSet(params.localSchemaIds)
+  local database = lists.toSet(params.databaseSchemaIds)
+  local localIds = lists.toSet(params.localSchemaIds)
   return {
     staleSchemaIds = difference(database, localIds),
     missingSchemaIds = difference(localIds, database),

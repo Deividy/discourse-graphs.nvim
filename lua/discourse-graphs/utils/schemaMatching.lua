@@ -1,4 +1,5 @@
 local jsString = require("discourse-graphs.utils.jsString")
+local lists = require("discourse-graphs.utils.lists")
 local rid = require("discourse-graphs.utils.rid")
 
 local M = {}
@@ -14,15 +15,6 @@ local SCHEMA_RID_SUBTYPE = "schema"
 ---@field existingTemplateNames table<string, boolean>
 ---@field localTemplateNames table<string, boolean>
 
-local find = function(items, isMatch)
-  for _, item in ipairs(items) do
-    if isMatch(item) then
-      return item
-    end
-  end
-  return nil
-end
-
 ---@param value string
 ---@return string
 function M.normalizeSchemaLabel(value)
@@ -32,15 +24,13 @@ end
 ---@param params { localNodeTypes: DiscourseNode[], id: string, name: string }
 ---@return DiscourseNode?
 function M.findLocalNodeTypeMatch(params)
-  local matchById = find(params.localNodeTypes, function(nodeType)
-    return nodeType.id == params.id
-  end)
+  local matchById = lists.findById(params.localNodeTypes, params.id)
   if matchById then
     return matchById
   end
 
   local normalizedName = M.normalizeSchemaLabel(params.name)
-  return find(params.localNodeTypes, function(nodeType)
+  return lists.find(params.localNodeTypes, function(nodeType)
     return M.normalizeSchemaLabel(nodeType.name) == normalizedName
   end)
 end
@@ -48,15 +38,13 @@ end
 ---@param params { localRelationTypes: DiscourseRelationType[], id: string, label: string }
 ---@return DiscourseRelationType?
 function M.findLocalRelationTypeMatch(params)
-  local matchById = find(params.localRelationTypes, function(relationType)
-    return relationType.id == params.id
-  end)
+  local matchById = lists.findById(params.localRelationTypes, params.id)
   if matchById then
     return matchById
   end
 
   local normalizedLabel = M.normalizeSchemaLabel(params.label)
-  return find(params.localRelationTypes, function(relationType)
+  return lists.find(params.localRelationTypes, function(relationType)
     return M.normalizeSchemaLabel(relationType.label) == normalizedLabel
   end)
 end
@@ -64,7 +52,7 @@ end
 ---@param params { discourseRelations: DiscourseRelation[], sourceId: string, destinationId: string, relationshipTypeId: string }
 ---@return DiscourseRelation?
 function M.findExistingTriple(params)
-  return find(params.discourseRelations, function(relation)
+  return lists.find(params.discourseRelations, function(relation)
     return relation.sourceId == params.sourceId
       and relation.destinationId == params.destinationId
       and relation.relationshipTypeId == params.relationshipTypeId

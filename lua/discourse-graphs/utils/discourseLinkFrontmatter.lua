@@ -1,24 +1,9 @@
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local toNonEmptyString =
+  require("discourse-graphs.utils.values").toNonEmptyString
 
 local M = {}
-
-local asString = function(value)
-  if type(value) == "string" and #value > 0 then
-    return value
-  end
-  return nil
-end
-
----@param value unknown
----@return boolean
-function M.isTruthy(value)
-  return value ~= nil
-    and value ~= vim.NIL
-    and value ~= false
-    and value ~= ""
-    and value ~= 0
-end
 
 ---@param plugin DiscourseGraphPlugin
 ---@param file TFile
@@ -35,15 +20,17 @@ end
 ---@param frontmatter table?
 ---@return string?
 function M.getNodeTypeIdFromFrontmatter(frontmatter)
-  return asString(frontmatter and frontmatter.nodeTypeId)
+  return toNonEmptyString(frontmatter and frontmatter.nodeTypeId)
 end
 
 ---@param frontmatter table?
 ---@return string[]
 function M.getEndpointIdsFromFrontmatter(frontmatter)
   local endpointIds = {}
-  local nodeInstanceId = asString(frontmatter and frontmatter.nodeInstanceId)
-  local importedFromRid = asString(frontmatter and frontmatter.importedFromRid)
+  local nodeInstanceId =
+    toNonEmptyString(frontmatter and frontmatter.nodeInstanceId)
+  local importedFromRid =
+    toNonEmptyString(frontmatter and frontmatter.importedFromRid)
 
   if nodeInstanceId then
     table.insert(endpointIds, nodeInstanceId)

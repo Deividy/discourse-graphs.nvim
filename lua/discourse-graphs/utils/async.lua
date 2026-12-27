@@ -16,6 +16,17 @@ function M.call(fn, ...)
   end)
 end
 
+---@param fn function
+---@param ... unknown
+---@return unknown
+function M.await(fn, ...)
+  local err, result = M.call(fn, ...)
+  if err then
+    error(err, 0)
+  end
+  return result
+end
+
 ---@generic T
 ---@param body fun(): T
 ---@return DgError?

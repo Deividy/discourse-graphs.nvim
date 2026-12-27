@@ -14,12 +14,9 @@ local READ_MODE = 292
 local RACY_WINDOW_SECONDS = 2
 local MARKDOWN_EXTENSION = "md"
 local FRONTMATTER_START = "^%-%-%-\r?\n"
-local DELIMITER_LINE = "^%-%-%-[ \t]*$"
-local FENCE_LINE = "^%s*([`~])%1%1"
 local TAG_PATTERN = "()#([^%s!\"#$%%&'()*+,.:;<=>?@^`{|}~%[%]\\]+)"
 local TAG_BOUNDARY = "^[%s*=~]?$"
 local WIKILINK = "%[%[[^\n]-%]%]"
-local BLOCK_TOGGLES = { ["$$"] = true, ["%%"] = true }
 
 ---@class TagCache
 ---@field tag string
@@ -74,17 +71,8 @@ local getMetadata = function(plugin)
   return metadata
 end
 
-local makeToken = function(stats)
-  return string.format(
-    "%d:%d:%d",
-    stats.mtime.sec,
-    stats.mtime.nsec,
-    stats.size
-  )
-end
-
 local isSettled = function(token, stats, readAtSeconds)
-  return token == makeToken(stats)
+  return token == workspace.makeToken(stats)
     and stats.mtime.sec + RACY_WINDOW_SECONDS <= readAtSeconds
 end
 
@@ -110,44 +98,6 @@ end
 
 local parseFrontmatterBlock = function(content)
   return frontmatterUtils.readFrontmatter(content) or false
-end
-
----@param lines string[]
----@return table<integer, boolean>
-function M.findNonProseLines(lines)
-  local isNonProseByLine = {}
-  local closer = nil
-  local hasFrontmatter = lines[1] ~= nil
-    and lines[1]:match(DELIMITER_LINE) ~= nil
-
-  for index, line in ipairs(lines) do
-    local text = line:gsub("\r$", "")
-    local trimmed = vim.trim(text)
-    local fence = text:match(FENCE_LINE) and trimmed:match("^[`~]+")
-    if closer then
-      isNonProseByLine[index] = true
-      if closer(text, trimmed, index) then
-        closer = nil
-      end
-    elseif index == 1 and hasFrontmatter then
-      isNonProseByLine[index] = true
-      closer = function(candidate, _, candidateIndex)
-        return candidateIndex > 1 and candidate:match(DELIMITER_LINE) ~= nil
-      end
-    elseif fence then
-      isNonProseByLine[index] = true
-      closer = function(_, candidate)
-        return candidate:match("^[`~]+$") ~= nil
-          and vim.startswith(candidate, fence)
-      end
-    elseif BLOCK_TOGGLES[trimmed] then
-      isNonProseByLine[index] = true
-      closer = function(_, candidate)
-        return candidate == trimmed
-      end
-    end
-  end
-  return isNonProseByLine
 end
 
 local isPunctuationBlock = function(char)
@@ -245,7 +195,7 @@ local readEntry = function(plugin, file)
     return nil
   end
   local entry = {
-    token = makeToken(stats),
+    token = workspace.makeToken(stats),
     readAtSeconds = os.time(),
     frontmatter = parseFrontmatterBlock(head),
   }
@@ -275,17 +225,6 @@ function M.getFileCache(plugin, file)
   return { frontmatter = entry.frontmatter or nil, tags = entry.tags }
 end
 
----@param plugin DiscourseGraphPlugin
----@param path? string
-function M.invalidate(plugin, path)
-  if not path then
-    metadataByWorkspacePath[plugin.workspacePath] = nil
-    workspace.forgetFolderOf(plugin)
-    return
-  end
-  dropPath(plugin, getMetadata(plugin), path)
-end
-
 ---@class LinkIndex
 ---@field filesByPath table<string, TFile>
 ---@field filesByName table<string, { file: TFile, path: string }[]>
@@ -304,10 +243,6 @@ function M.makeLinkIndex(plugin)
   return index
 end
 
-local getFolder = function(path)
-  return path:match("^(.*)/[^/]*$") or ""
-end
-
 local resolveRelative = function(target, sourceFolder)
   if vim.startswith(target, "./../") then
     target = target:sub(3)
@@ -317,7 +252,7 @@ local resolveRelative = function(target, sourceFolder)
   end
   while vim.startswith(target, "../") do
     target = target:sub(4)
-    sourceFolder = getFolder(sourceFolder)
+    sourceFolder = workspace.getParentPath(sourceFolder)
   end
   return sourceFolder == "" and target or sourceFolder .. "/" .. target
 end
@@ -381,7 +316,7 @@ function M.getLinkpathDest(index, linkpath, sourcePath)
     return { entries[1].file }
   end
 
-  local sourceFolder = getFolder(jsString.toLowerCase(sourcePath))
+  local sourceFolder = workspace.getParentPath(jsString.toLowerCase(sourcePath))
   local isRelative = vim.startswith(target, "./")
     or vim.startswith(target, "../")
   if isRelative then

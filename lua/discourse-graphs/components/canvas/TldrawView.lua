@@ -16,13 +16,15 @@ local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local notice = require("discourse-graphs.utils.notice").notice
 local picker = require("discourse-graphs.components.picker")
+local relationTypeUtils =
+  require("discourse-graphs.components.canvas.utils.relationTypeUtils")
 local showToast =
   require("discourse-graphs.components.canvas.utils.toastUtils").showToast
-local textShapeLink =
-  require("discourse-graphs.components.canvas.utils.textShapeLink")
 local tldraw = require("discourse-graphs.components.canvas.utils.tldraw")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
+local values = require("discourse-graphs.utils.values")
 local workspace = require("discourse-graphs.utils.workspace")
+local uuidv4 = require("discourse-graphs.utils.generateUid").uuidv4
 
 local M = {}
 
@@ -85,19 +87,12 @@ local visualViewPathsByFile = {}
 ---@type table<string, boolean>
 local isKeptAsMarkdown = {}
 
-local isTruthy = function(value)
-  return value ~= nil
-    and value ~= vim.NIL
-    and value ~= false
-    and value ~= ""
-    and value ~= 0
-end
-
 ---@param file TFile
 ---@return boolean
 function M.isCanvasFile(file)
   local frontmatter = frontmatterUtils.getFrontmatter(file)
-  return frontmatter ~= nil and isTruthy(frontmatter[constants.FRONTMATTER_KEY])
+  return frontmatter ~= nil
+    and values.isTruthy(frontmatter[constants.FRONTMATTER_KEY])
 end
 
 local findView = function(file)
@@ -215,7 +210,7 @@ local writeVisualView = function(plugin, file, content)
   local path = visualViewPathsByFile[file.absolutePath]
   if not path then
     local name = file.basename:gsub("[^%w%-_]", "-")
-    local suffix = tldraw.randomUUID():sub(1, SHORT_UUID_LENGTH)
+    local suffix = uuidv4():sub(1, SHORT_UUID_LENGTH)
     path = vim.fs.joinpath(
       vim.fs.dirname(vim.fn.tempname()),
       string.format("%s-%s.html", name, suffix)
@@ -413,7 +408,9 @@ end
 
 local listCanvases = function(plugin)
   return vim.tbl_filter(function(file)
-    return isTruthy(readFrontmatter(plugin, file)[constants.FRONTMATTER_KEY])
+    return values.isTruthy(
+      readFrontmatter(plugin, file)[constants.FRONTMATTER_KEY]
+    )
   end, workspace.getMarkdownFiles(plugin))
 end
 
@@ -463,7 +460,7 @@ local pickNodeForCanvas = function(plugin, canvasFile)
   end
   local isOnCanvas = {}
   for _, node in ipairs(listNodes(description)) do
-    if node.file then
+    if node.file and node.pageId == description.currentPageId then
       isOnCanvas[node.file.path] = true
     end
   end
@@ -575,13 +572,21 @@ function M.addRelationToCanvas(params)
     return
   end
 
+  local direction = relationTypeUtils.getRelationDirection({
+    discourseRelations = plugin.settings.discourseRelations,
+    relationTypeId = relationType.id,
+    sourceNodeTypeId = source.nodeTypeId,
+    targetNodeTypeId = target.nodeTypeId,
+  })
+  local isReverseOnly = direction.reverse and not direction.direct
+
   lazyRequire
     .need("components.canvas.utils.relationJsonUtils", RELATION_FEATURE)
     .persistRelationBetweenNodeShapes({
       plugin = plugin,
       canvasFile = canvasFile,
-      startNode = source.shape,
-      endNode = target.shape,
+      startNode = (isReverseOnly and target or source).shape,
+      endNode = (isReverseOnly and source or target).shape,
       relationTypeId = relationType.id,
     }, function(persisted)
       local result = canvasOperations.addDiscourseRelationShape({

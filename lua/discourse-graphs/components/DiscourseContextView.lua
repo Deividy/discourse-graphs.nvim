@@ -14,6 +14,7 @@ local pluginRegistry = require("discourse-graphs.plugin")
 local relationsIndex = require("discourse-graphs.utils.relationsIndex")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
 local types = require("discourse-graphs.types")
+local values = require("discourse-graphs.utils.values")
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
@@ -122,7 +123,7 @@ end
 
 local addHeader = function(content, state, frontmatter)
   local plugin, nodeType = state.plugin, state.nodeType
-  local isTruthy = discourseLinkFrontmatter.isTruthy
+  local isTruthy = values.isTruthy
   local name = isTruthy(nodeType.name) and nodeType.name or UNNAMED_NODE_TYPE
   local isImported = isTruthy(frontmatter.importedFromRid)
 
@@ -190,7 +191,7 @@ local findEmptyState = function(state)
   if not frontmatter then
     return "No discourse node data found", nil
   end
-  if not discourseLinkFrontmatter.isTruthy(frontmatter.nodeTypeId) then
+  if not values.isTruthy(frontmatter.nodeTypeId) then
     return "Not a discourse node (no nodeTypeId)", nil
   end
 

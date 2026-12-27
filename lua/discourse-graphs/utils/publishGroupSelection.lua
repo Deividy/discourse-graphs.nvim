@@ -1,3 +1,4 @@
+local async = require("discourse-graphs.utils.async")
 local config = require("discourse-graphs.config")
 local console = require("discourse-graphs.utils.console")
 local errors = require("discourse-graphs.utils.errors")
@@ -5,9 +6,11 @@ local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local groups = require("discourse-graphs.utils.groups")
 local http = require("discourse-graphs.utils.http")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local lists = require("discourse-graphs.utils.lists")
 local notice = require("discourse-graphs.utils.notice").notice
 local publishNode = require("discourse-graphs.utils.publishNode")
 local supabaseContext = require("discourse-graphs.utils.supabaseContext")
+local values = require("discourse-graphs.utils.values")
 
 local M = {}
 
@@ -70,31 +73,6 @@ local getClient = function(plugin, callback)
     end
     callback(nil, client)
   end)
-end
-
-local publishToGroupsInSeries = function(params, callback)
-  local publishNext
-  publishNext = function(index)
-    local groupId = params.groupIds[index]
-    if not groupId then
-      callback(nil)
-      return
-    end
-    publishNode.publishNodeToGroup({
-      plugin = params.plugin,
-      file = params.file,
-      frontmatter = params.frontmatter,
-      myGroup = groupId,
-      skipFrontmatterUpdate = true,
-    }, function(err)
-      if err then
-        callback(err)
-        return
-      end
-      publishNext(index + 1)
-    end)
-  end
-  publishNext(1)
 end
 
 ---@param err unknown
@@ -180,77 +158,53 @@ function M.publishNodeToSelectedGroup(params, callback)
   }, callback)
 end
 
+local addPublishedGroups = function(file, groupIds)
+  local result = frontmatterUtils.processFrontMatter(file, function(fm)
+    fm.publishedToGroups = lists.toUniqueList(
+      vim.list_extend(publishNode.getPublishedToGroups(fm), groupIds)
+    )
+  end)
+  if result.error then
+    error(result.error, 0)
+  end
+end
+
 ---@param params { plugin: DiscourseGraphPlugin, file: TFile }
 ---@param callback fun(err?: DgError, publishedCount?: integer)
 function M.publishNodeToAllGroups(params, callback)
-  local plugin = params.plugin
-  local file = params.file
+  local plugin, file = params.plugin, params.file
   local frontmatter, frontmatterError = readFrontmatter(file)
   if not frontmatter then
     callback(frontmatterError, nil)
     return
   end
 
-  local fail = function(err)
-    callback(err, nil)
-  end
-  getClient(plugin, function(clientError, client)
-    if clientError then
-      fail(clientError)
-      return
+  async.run(function()
+    local client = async.await(getClient, plugin)
+    local existingPublish = publishNode.getPublishedToGroups(frontmatter)
+    local toPublish = vim.tbl_filter(function(groupId)
+      return not vim.list_contains(existingPublish, groupId)
+    end, async.await(groups.getAvailableGroupIds, client))
+    if #toPublish == 0 then
+      return 0
     end
-    groups.getAvailableGroupIds(client, function(groupsError, memberGroupIds)
-      if groupsError then
-        fail(groupsError)
-        return
-      end
-      local existingPublish = publishNode.getPublishedToGroups(frontmatter)
-      local toPublish = vim.tbl_filter(function(groupId)
-        return not vim.list_contains(existingPublish, groupId)
-      end, memberGroupIds)
-      if #toPublish == 0 then
-        callback(nil, 0)
-        return
-      end
-      local nodeInstanceId = frontmatter.nodeInstanceId
-      if type(nodeInstanceId) ~= "string" or nodeInstanceId == "" then
-        fail(errors.new("invalidArgument", "Please sync the node first"))
-        return
-      end
+    if not values.toNonEmptyString(frontmatter.nodeInstanceId) then
+      error(errors.new("invalidArgument", "Please sync the node first"), 0)
+    end
 
-      needSync().syncAllNodesAndRelations(plugin, {}, function(syncError)
-        if syncError then
-          fail(syncError)
-          return
-        end
-        publishToGroupsInSeries({
-          plugin = plugin,
-          file = file,
-          frontmatter = frontmatter,
-          groupIds = toPublish,
-        }, function(publishError)
-          if publishError then
-            fail(publishError)
-            return
-          end
-          local result = frontmatterUtils.processFrontMatter(file, function(fm)
-            local current = publishNode.getPublishedToGroups(fm)
-            for _, groupId in ipairs(toPublish) do
-              if not vim.list_contains(current, groupId) then
-                table.insert(current, groupId)
-              end
-            end
-            fm.publishedToGroups = current
-          end)
-          if result.error then
-            fail(result.error)
-            return
-          end
-          callback(nil, #toPublish)
-        end)
-      end)
-    end)
-  end)
+    async.await(needSync().syncAllNodesAndRelations, plugin, {})
+    for _, groupId in ipairs(toPublish) do
+      async.await(publishNode.publishNodeToGroup, {
+        plugin = plugin,
+        file = file,
+        frontmatter = frontmatter,
+        myGroup = groupId,
+        skipFrontmatterUpdate = true,
+      })
+    end
+    addPublishedGroups(file, toPublish)
+    return #toPublish
+  end, callback)
 end
 
 ---@param params { plugin: DiscourseGraphPlugin, file: TFile, groupId: string }

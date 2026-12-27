@@ -60,7 +60,9 @@ local renameNode = function(params, nodeType, submitted)
       shape.props.title = formattedName
     end,
   })
-  if result.error then
+  local isLocked = result.error
+    and result.error.message == canvasOperations.LOCKED_SHAPE_MESSAGE
+  if result.error and not isLocked then
     error(result.error, 0)
   end
   if params.onChange then

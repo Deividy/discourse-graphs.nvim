@@ -2,6 +2,7 @@ local constants = require("discourse-graphs.constants")
 local date = require("discourse-graphs.utils.date")
 local json = require("discourse-graphs.utils.json")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local lists = require("discourse-graphs.utils.lists")
 local nativeJsonFileDialogs =
   require("discourse-graphs.utils.nativeJsonFileDialogs")
 local specValidation = require("discourse-graphs.utils.specValidation")
@@ -26,16 +27,8 @@ local TEMPLATE_KEYS = { "name", "content" }
 local TEMPLATES_SKIPPED_WARNING = "Templates folder is not configured; "
   .. "template content was skipped."
 
-local toSet = function(values)
-  local set = {}
-  for _, value in ipairs(values) do
-    set[value] = true
-  end
-  return set
-end
-
 local filterByIds = function(items, ids)
-  local selectedIds = toSet(ids)
+  local selectedIds = lists.toSet(ids)
   return vim.tbl_filter(function(item)
     return selectedIds[item.id] == true
   end, items)

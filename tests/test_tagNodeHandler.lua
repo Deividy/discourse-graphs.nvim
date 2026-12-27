@@ -489,7 +489,8 @@ T["from tag: only a tag under the cursor opens the form"] = function()
       tagNodeHandler.createNodeFromTagAtCursor(note)
     end
   end)
-  eq(notices, {})
+  local message = "No node tag under the cursor"
+  eq(notices, { message, message })
   eq(nodeForm.findWindow(), nil)
 end
 

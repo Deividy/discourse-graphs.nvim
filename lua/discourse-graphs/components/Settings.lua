@@ -97,8 +97,8 @@ local getRows = function(state)
   return rows
 end
 
-local save = function(state)
-  local result = pluginRegistry.saveSettings(state.plugin)
+local save = function(state, change)
+  local result = pluginRegistry.saveSettings(state.plugin, change)
   if result.error then
     console.error("Failed to save settings:", result.error)
   end
@@ -112,8 +112,8 @@ local makeContext = function(state)
     state.view.render()
   end
 
-  context.save = function()
-    save(state)
+  context.save = function(change)
+    save(state, change)
   end
 
   context.useList = function(list)
@@ -132,9 +132,10 @@ local makeContext = function(state)
   end
 
   context.persistList = function(list, items)
-    state.plugin.settings[list] = items
     context.tab[list].savedAs = json.encode(items)
-    context.save()
+    context.save(function(settings)
+      settings[list] = items
+    end)
   end
   return context
 end

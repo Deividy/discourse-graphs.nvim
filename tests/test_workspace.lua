@@ -9,7 +9,6 @@ local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })
 
 local CLAIM = "DiscourseGraph/CLM - Swallows can carry coconuts.md"
-local NEW_RELATION_ID = "019d7399-0000-7000-8000-00000000000a"
 
 local listNames = function(folder)
   local names = {}
@@ -18,16 +17,6 @@ local listNames = function(folder)
   end
   table.sort(names)
   return names
-end
-
-local addRelation = function(id)
-  return function(data)
-    data.relations[id] = json.object(
-      { id = id, type = "t", source = "s", destination = "d", created = 1 },
-      { "id", "type", "source", "destination", "created" }
-    )
-    data.lastModified = 2
-  end
 end
 
 T["workspace: the root is the folder with .discourse-graphs"] = function()

@@ -23,4 +23,5 @@ local/*
 
 # Local Agent Files
 .claude/*
+!.claude/skills
 .codex/*

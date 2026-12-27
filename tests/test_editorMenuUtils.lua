@@ -200,7 +200,10 @@ T["convert image: the embed under the cursor opens the form"] = function()
   convertAt(0)
   eq(nodeForm.findWindow(), nil)
   convertAt(5)
-  eq(nodeForm.read().placeholder, "Write it, or search for an existing node")
+  eq(
+    nodeForm.read().placeholder,
+    "Search for existing nodes or enter new content"
+  )
 end
 
 return T

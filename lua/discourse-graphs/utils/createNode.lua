@@ -75,10 +75,6 @@ local getNodeFolderPath = function(plugin, nodeType)
   return jsString.trim(plugin.settings.nodesFolderPath or "")
 end
 
-local getFolder = function(path)
-  return path:match("^(.*)/[^/]*$") or ""
-end
-
 local joinPath = function(folderPath, fileName)
   if folderPath == "" then
     return fileName
@@ -205,7 +201,6 @@ function M.createDiscourseNodeFile(params)
       plugin = plugin,
       targetFile = newFile,
       templateName = template,
-      isNewFile = true,
     })
     if not templateApplied then
       notice(
@@ -281,7 +276,7 @@ local getDestinationPath = function(plugin, file, nodeType, nodeName)
   if folderPath ~= "" then
     return joinPath(folderPath, fileName), folderPath
   end
-  return joinPath(getFolder(file.path), fileName), folderPath
+  return joinPath(workspace.getParentPath(file.path), fileName), folderPath
 end
 
 ---@param params ConvertPageToDiscourseNodeParams

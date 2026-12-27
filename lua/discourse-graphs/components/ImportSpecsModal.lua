@@ -352,12 +352,6 @@ openPreviewSelection = function(plugin, preview)
 end
 
 ---@param plugin DiscourseGraphPlugin
----@param preview SpecImportPreview
-function M.openPreview(plugin, preview)
-  openPreviewSelection(plugin, preview)
-end
-
----@param plugin DiscourseGraphPlugin
 function M.openImportSpecsModal(plugin)
   openIntroduction(plugin)
 end

@@ -90,8 +90,8 @@ local isLocalKey = function(key)
 end
 
 local assignSettings = function(loadedData, localData)
-  local settings = json.object({}, constants.DEFAULT_SETTINGS_KEYS)
-  for _, key in ipairs(constants.DEFAULT_SETTINGS_KEYS) do
+  local settings = json.object({}, constants.SHARED_SETTINGS_KEYS)
+  for _, key in ipairs(constants.SHARED_SETTINGS_KEYS) do
     local value = loadedData[key]
     if value == nil then
       value = json.copy(constants.DEFAULT_SETTINGS[key])
@@ -140,7 +140,7 @@ local hasLocalKeys = function(loadedData)
 end
 
 local splitSettings = function(settings)
-  local shared = json.object({}, constants.DEFAULT_SETTINGS_KEYS)
+  local shared = json.object({}, constants.SHARED_SETTINGS_KEYS)
   local own = json.object({}, constants.LOCAL_SETTINGS_KEYS)
   for _, key in ipairs(json.keys(settings)) do
     local target = isLocalKey(key) and own or shared
@@ -163,6 +163,10 @@ local ignoreInGit = function(path)
   return workspace.modify(ignorePath, content .. name .. "\n")
 end
 
+local readRaw = function(path)
+  return workspace.exists(path) and workspace.read(path) or nil
+end
+
 local writeLocalSettings = function(plugin, content)
   local path = workspace.getLocalDataFilePath(plugin.workspacePath)
   if plugin.localContent == content then
@@ -175,6 +179,7 @@ local writeLocalSettings = function(plugin, content)
   local ok, err = workspace.modify(path, content)
   if ok then
     plugin.localContent = content
+    plugin.localFileContent = content
   end
   return ok, err
 end
@@ -260,9 +265,9 @@ function M.loadSettings(plugin)
     assignSettings(loadedData or json.object({}), localData or json.object({}))
   refuseForeignSyncMode(plugin.settings)
   plugin.localContent = encodeLocalSettings(plugin.settings)
-  plugin.dataContent = loadedData
-      and workspace.read(workspace.getDataFilePath(plugin.workspacePath))
-    or nil
+  plugin.localFileContent =
+    readRaw(workspace.getLocalDataFilePath(plugin.workspacePath))
+  plugin.dataContent = readRaw(workspace.getDataFilePath(plugin.workspacePath))
   local changed = migrateSettings(plugin.settings)
   if not changed and loadedData and not hasLocalKeys(loadedData) then
     return true, nil
@@ -316,10 +321,11 @@ end
 ---@return boolean?
 ---@return DgError?
 function M.reloadSettings(plugin)
-  local path = workspace.getDataFilePath(plugin.workspacePath)
-  local isUnchanged = not workspace.exists(path)
-    or workspace.read(path) == plugin.dataContent
-  if isUnchanged then
+  local data = readRaw(workspace.getDataFilePath(plugin.workspacePath))
+  local own = readRaw(workspace.getLocalDataFilePath(plugin.workspacePath))
+  local isUnchanged = data == plugin.dataContent
+    and (not own or own == plugin.localFileContent)
+  if not data or isUnchanged then
     return true, nil
   end
   local ok, err = M.loadSettings(plugin)

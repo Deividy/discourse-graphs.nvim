@@ -5,6 +5,7 @@ local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
 local getNodeTypeById =
   require("discourse-graphs.utils.typeUtils").getNodeTypeById
+local values = require("discourse-graphs.utils.values")
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
@@ -37,14 +38,6 @@ local isMarkdownPath = function(filePath)
   return vim.endswith(filePath, MARKDOWN_SUFFIX)
 end
 
-local isTruthy = function(value)
-  return value ~= nil
-    and value ~= vim.NIL
-    and value ~= false
-    and value ~= ""
-    and value ~= 0
-end
-
 local shouldSyncFile = function(state, filePath)
   if not isMarkdownPath(filePath) then
     return false
@@ -58,7 +51,7 @@ local shouldSyncFile = function(state, filePath)
   if type(nodeTypeId) ~= "string" or nodeTypeId == "" then
     return false
   end
-  if isTruthy(frontmatter.importedFromRid) then
+  if values.isTruthy(frontmatter.importedFromRid) then
     return false
   end
   return getNodeTypeById(state.plugin, nodeTypeId) ~= nil

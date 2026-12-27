@@ -5,6 +5,8 @@ local errors = require("discourse-graphs.utils.errors")
 local http = require("discourse-graphs.utils.http")
 local localStorage = require("discourse-graphs.utils.localStorage")
 local pluginModule = require("discourse-graphs.plugin")
+local values = require("discourse-graphs.utils.values")
+local uuidv4 = require("discourse-graphs.utils.generateUid").uuidv4
 
 local M = {}
 
@@ -16,10 +18,6 @@ local SPACE_LOCAL_ID_BYTES = 8
 local MISSING_PASSWORD_MESSAGE = "The password of this folder's space is not "
   .. "on this computer. To start a new space, remove spaceLocalId from "
   .. ".discourse-graphs/local.json and restart Neovim"
-local UUID_BYTES = 16
-local UUID_VERSION_BYTE = 7
-local UUID_VARIANT_BYTE = 9
-local UUID_FORMAT = "%s%s%s%s-%s%s-%s%s-%s%s-%s%s%s%s%s%s"
 
 ---@class LocalSpace
 ---@field spaceLocalId string
@@ -47,25 +45,6 @@ local isFatal = function(err)
   return errors.code(err) == "notConfigured"
 end
 
-local randomUUID = function()
-  local bytes = { vim.uv.random(UUID_BYTES):byte(1, UUID_BYTES) }
-  local version = bit.band(bytes[UUID_VERSION_BYTE], 0x0f)
-  local variant = bit.band(bytes[UUID_VARIANT_BYTE], 0x3f)
-  bytes[UUID_VERSION_BYTE] = bit.bor(version, 0x40)
-  bytes[UUID_VARIANT_BYTE] = bit.bor(variant, 0x80)
-  local hexBytes = vim.tbl_map(function(byte)
-    return string.format("%02x", byte)
-  end, bytes)
-  return string.format(UUID_FORMAT, unpack(hexBytes))
-end
-
-local toNonEmptyString = function(value)
-  if type(value) == "string" and value ~= "" then
-    return value
-  end
-  return nil
-end
-
 local getWorkspaceName = function(plugin)
   local workspaceName = vim.fs.basename(plugin.workspacePath)
   if workspaceName == "" then
@@ -88,7 +67,7 @@ end
 
 local createSpace = function(plugin)
   local spaceLocalId = randomSpaceLocalId()
-  localStorage.setItem(getPasswordKey(spaceLocalId), randomUUID())
+  localStorage.setItem(getPasswordKey(spaceLocalId), uuidv4())
   local result = pluginModule.saveSettings(plugin, function(settings)
     settings.spaceLocalId = spaceLocalId
     settings.accountLocalId = M.generateAccountLocalId(getWorkspaceName(plugin))
@@ -116,7 +95,8 @@ end
 
 local createSupabaseContext = function(plugin, callback)
   local workspaceName = getWorkspaceName(plugin)
-  local username = toNonEmptyString(plugin.settings.username) or workspaceName
+  local username = values.toNonEmptyString(plugin.settings.username)
+    or workspaceName
   local localSpace = M.getLocalSpace(plugin)
   local accountLocalId = localSpace.accountLocalId
   local spacePassword = needSpacePassword(localSpace.spaceLocalId)
@@ -171,15 +151,14 @@ end
 ---@param plugin DiscourseGraphPlugin
 ---@return LocalSpace
 function M.getLocalSpace(plugin)
-  local settings = plugin.settings
-  local isCreated = toNonEmptyString(settings.spaceLocalId)
-    and toNonEmptyString(settings.accountLocalId)
+  local isCreated = values.toNonEmptyString(plugin.settings.spaceLocalId)
+    and values.toNonEmptyString(plugin.settings.accountLocalId)
   if not isCreated then
     createSpace(plugin)
   end
   return {
-    spaceLocalId = settings.spaceLocalId,
-    accountLocalId = settings.accountLocalId,
+    spaceLocalId = plugin.settings.spaceLocalId,
+    accountLocalId = plugin.settings.accountLocalId,
   }
 end
 
@@ -218,7 +197,7 @@ function M.getSupabaseContext(plugin, callback)
   local finish = function(err, context)
     contextCache[workspacePath] = context
     if err then
-      console.error(err)
+      console.error("Could not create the Supabase context:", err)
     end
     flushPendingCallbacks(workspacePath, isFatal(err) and err or nil, context)
   end
@@ -248,7 +227,7 @@ function M.updateUsername(plugin, username, callback)
         values = { name = username },
       }, function(err)
         if err then
-          console.error(err)
+          console.error("Could not update the username:", err)
         end
         callback(nil)
       end)

@@ -57,6 +57,7 @@ local makeSpecialPaths = function(plugin)
   local paths = {
     workspace.getRelationsFilePath(plugin.workspacePath),
     workspace.getDataFilePath(plugin.workspacePath),
+    workspace.getLocalDataFilePath(plugin.workspacePath),
   }
   local specialPaths = {}
   for _, path in ipairs(paths) do

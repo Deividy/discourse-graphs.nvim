@@ -9,7 +9,7 @@ local UNPUBLISHED_MARK = "  "
 ---@param item PublishGroupSuggestItem
 ---@return string
 function M.getItemText(item)
-  if item.isPublishToAll or item.isPublishToWeb then
+  if item.isPublishToAll then
     return item.name
   end
   return item.isPublished and string.format("%s (shared)", item.name)
@@ -34,7 +34,7 @@ function M.open(params)
     if not item then
       return
     end
-    if item.isPublished and not item.isPublishToWeb then
+    if item.isPublished then
       return
     end
     params.onChoose(item)

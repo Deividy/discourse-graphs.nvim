@@ -590,6 +590,20 @@ function M.getPageId(model, shape)
   return nil
 end
 
+---@param model CanvasModel
+---@param shape table
+---@return boolean
+function M.isLocked(model, shape)
+  local record = shape
+  for _ = 0, MAX_PARENT_DEPTH do
+    if not record or record.isLocked == true then
+      return record ~= nil
+    end
+    record = model.recordsById[record.parentId]
+  end
+  return false
+end
+
 local getAncestorIds = function(model, shape)
   local ancestorIds = {}
   local parent = model.recordsById[shape.parentId]

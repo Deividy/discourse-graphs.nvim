@@ -13,7 +13,22 @@ local supabaseContext = require("discourse-graphs.utils.supabaseContext")
 local workspace = require("discourse-graphs.utils.workspace")
 
 local eq = MiniTest.expect.equality
-local T = MiniTest.new_set({ hooks = { post_case = support.cleanup } })
+local originalHttp = vim.tbl_extend("force", {}, http)
+local originalClient = supabaseContext.getLoggedInClient
+local originalContext = supabaseContext.getSupabaseContext
+local originalGroupIds = groups.getAvailableGroupIds
+
+local cleanup = function()
+  for name, fn in pairs(originalHttp) do
+    http[name] = fn
+  end
+  supabaseContext.getLoggedInClient = originalClient
+  supabaseContext.getSupabaseContext = originalContext
+  groups.getAvailableGroupIds = originalGroupIds
+  support.cleanup()
+end
+
+local T = MiniTest.new_set({ hooks = { post_case = cleanup } })
 
 local CLAIM_PATH = "DiscourseGraph/CLM - Swallows can carry coconuts.md"
 local QUESTION_PATH =
@@ -392,6 +407,114 @@ T["publish: group management opens the site the API lives on"] = function()
   eq(err, nil)
   eq(opened:match("^(.-)%?t="), "http://127.0.0.1:3000/auth/token")
   eq(vim.endswith(opened, "&url=/auth/group"), true)
+end
+
+local answerRequests = function(rowsByTable)
+  local writes = {}
+  http.select = function(_, tableName, query, callback)
+    local rows = rowsByTable[tableName] or {}
+    callback(nil, type(rows) == "function" and rows(query) or rows)
+  end
+  http.maybeSingle = function(_, tableName, _, callback)
+    callback(nil, (rowsByTable[tableName] or {})[1])
+  end
+  http.upsert = function(_, params, callback)
+    table.insert(writes, { table = params.table, values = params.values })
+    callback(nil)
+  end
+  http.delete = function(_, tableName, query, callback)
+    table.insert(writes, { table = tableName, deleted = query })
+    callback(nil)
+  end
+  supabaseContext.getLoggedInClient = function(_, callback)
+    callback(nil, {})
+  end
+  supabaseContext.getSupabaseContext = function(_, callback)
+    callback(nil, { spaceId = 7 })
+  end
+  return writes
+end
+
+T["publish: access, relations and assets come before the note"] = function()
+  local plugin = helpers.getPlugin(helpers.makeWorkspace())
+  local writes = answerRequests({
+    my_contents = { { last_modified = "2020-01-01T00:00:00+00:00" } },
+    Concept = { { source_local_id = "schema" } },
+  })
+  local file, frontmatter = getNode(plugin, CLAIM_PATH)
+  local results = {}
+  local publish = function()
+    publishNode.publishNodeToGroup({
+      plugin = plugin,
+      file = file,
+      frontmatter = frontmatter,
+      myGroup = "group-1",
+    }, function(err)
+      table.insert(results, err or "ok")
+    end)
+  end
+  publish()
+  eq(results, { "ok" })
+  eq(writes[1].table, "SpaceAccess")
+  eq(writes[2].values.source_local_id, CLAIM_ID)
+  eq(writes[3].values.source_local_id, frontmatter.nodeTypeId)
+  local _, published = getNode(plugin, CLAIM_PATH)
+  eq(publishNode.getPublishedToGroups(published), { "group-1" })
+
+  answerRequests({})
+  publish()
+  eq(results[2].message, "no data while fetching node")
+end
+
+T["publish: a full sync corrects groups and keeps new relations"] = function()
+  local plugin = helpers.getPlugin(helpers.makeWorkspace())
+  local store = require("discourse-graphs.utils.relationsStore")
+  local add = function(source, groupIds)
+    return store.addRelationNoCheck(plugin, {
+      type = "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+      source = source,
+      destination = QUESTION_ID,
+      publishedToGroupId = groupIds,
+    })
+  end
+  local missing, extra = add(CLAIM_ID), add("private", { "group-1" })
+  local data = store.loadRelations(plugin)
+  local addedLater
+  local writes = answerRequests({
+    Concept = { { source_local_id = missing }, { source_local_id = extra } },
+    ResourceAccess = function()
+      addedLater = addedLater or add("later")
+      return { { source_local_id = extra } }
+    end,
+    SpaceAccess = { { account_uid = "group-1", permissions = "partial" } },
+  })
+  groups.getAvailableGroupIds = function(_, callback)
+    callback(nil, { "group-1" })
+  end
+
+  local shared = { publishedToGroups = { "group-1" } }
+  local received = {}
+  publishNode.ensurePublishedRelationsAccuracy({
+    client = {},
+    context = { spaceId = 7 },
+    plugin = plugin,
+    allNodesById = {
+      [CLAIM_ID] = { frontmatter = shared },
+      [QUESTION_ID] = { frontmatter = shared },
+      private = { frontmatter = {} },
+    },
+    relationInstancesData = data,
+  }, function(err)
+    table.insert(received, err or "ok")
+  end)
+
+  eq(received, { "ok" })
+  eq(writes[1].deleted.source_local_id, http.inList({ extra }))
+  eq(writes[2].values[1].source_local_id, missing)
+  local relations = store.loadRelations(plugin).relations
+  eq(relations[missing].publishedToGroupId, { "group-1" })
+  eq(relations[extra].publishedToGroupId, {})
+  eq(type(relations[addedLater]), "table")
 end
 
 return T

@@ -131,7 +131,7 @@ local getNodeId = function(plugin, node, toId)
   local nodeInstanceId = frontmatter.nodeInstanceId
   local hasId = type(nodeInstanceId) == "string" and nodeInstanceId ~= ""
   local localId = hasId and nodeInstanceId
-    or vim.uri_encode(node.file.path, "rfc3986")
+    or vim.uri_encode(node.file.path, "rfc3986"):gsub("/", "%%2F")
   return toId(localId, SUBTYPE_NOTE)
 end
 
@@ -157,7 +157,7 @@ local linkToNodes = function(line, prose, findNodeId)
   return table.concat(pieces)
 end
 
-local getContent = function(plugin, node, idsByPath, linkIndex)
+local getContent = function(node, idsByPath, linkIndex)
   local body = splitFrontmatter(workspace.read(node.file) or "").body
   local content = vim.trim(body)
   if not content:find("[", 1, true) then
@@ -203,7 +203,7 @@ function M.getJsonLdData(plugin, graph)
         node.nodeType.format,
         node.file.basename
       ),
-      content = getContent(plugin, node, idsByPath, linkIndex),
+      content = getContent(node, idsByPath, linkIndex),
       created = crossAppConverters.toISOString(stat.ctime),
       modified = crossAppConverters.toISOString(stat.mtime),
       extras = #locations > 0 and { codeReferences = locations } or nil,

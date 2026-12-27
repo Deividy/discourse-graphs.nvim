@@ -276,7 +276,9 @@ function M.stat(target)
   }
 end
 
-local makeFolderToken = function(stats)
+---@param stats uv.fs_stat.result
+---@return string
+function M.makeToken(stats)
   return string.format(
     "%d:%d:%d",
     stats.mtime.sec,
@@ -360,7 +362,7 @@ local listFolder = function(plugin, relativeFolder, absoluteFolder)
     return {}
   end
 
-  local token = makeFolderToken(stats)
+  local token = M.makeToken(stats)
   local cached = listings[relativeFolder]
   local isSettled = cached
     and cached.token == token
@@ -919,6 +921,12 @@ function M.delete(target)
     return nil, errors.new("unreadable", err)
   end
   return true, nil
+end
+
+---@param path string
+---@return string
+function M.getParentPath(path)
+  return path:match("^(.*)/[^/]*$") or ""
 end
 
 return M

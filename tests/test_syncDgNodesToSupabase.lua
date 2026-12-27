@@ -264,7 +264,7 @@ T["sync: without a backend enabling it says what is missing"] = function()
     sync.initialize(plugin)
   end)
   eq(notices, {
-    "Failed to initialize Supabase sync: "
+    "Initial sync failed: "
       .. "Set supabaseUrl, supabasePublishableKey, nextApiRoot in the discourse-graphs config to use sync features",
   })
   sync.unload(plugin)
@@ -333,7 +333,7 @@ T["sync: cleanup deletes the rows of a node deleted locally"] = function()
   }), 2)
   eq(
     support.awaitOk(function(callback)
-      sync.findOrphanedNodes(plugin, callback)
+      sync.findOrphans(plugin, callback)
     end),
     { CLAIM_ID }
   )
@@ -400,6 +400,29 @@ T["sync: a refused batch carries the server's error as JSON"] = function()
       "}",
     }, "\n")
   )
+end
+
+T["sync: an embed that is only mentioned is not an attachment"] = function()
+  local workspacePath = helpers.makeWorkspace()
+  local plugin = helpers.getPlugin(workspacePath)
+  helpers.writeFile(workspacePath .. "/secret.png", "x")
+  helpers.writeFile(workspacePath .. "/shown.png", "x")
+  helpers.writeFile(
+    workspacePath .. "/Note.md",
+    table.concat({
+      "Not `![[secret.png]]`, nor `![x](secret.png)`",
+      "%% ![[secret.png]] %%",
+      "<!-- ![[secret.png]] -->",
+      "",
+      "![[shown.png]]",
+    }, "\n")
+  )
+  local file =
+    require("discourse-graphs.utils.workspace").getFileByPath(plugin, "Note.md")
+  local links = vim.tbl_map(function(attachment)
+    return attachment.link
+  end, sync.findEmbeddedAttachments(plugin, file))
+  eq(links, { "shown.png" })
 end
 
 return T

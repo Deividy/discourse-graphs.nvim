@@ -1,11 +1,14 @@
 local async = require("discourse-graphs.utils.async")
+local console = require("discourse-graphs.utils.console")
 local errors = require("discourse-graphs.utils.errors")
 local http = require("discourse-graphs.utils.http")
 local importRelations = require("discourse-graphs.utils.importRelations")
 local json = require("discourse-graphs.utils.json")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local lists = require("discourse-graphs.utils.lists")
 local rid = require("discourse-graphs.utils.rid")
 local supabaseContext = require("discourse-graphs.utils.supabaseContext")
+local values = require("discourse-graphs.utils.values")
 
 local M = {}
 
@@ -28,41 +31,6 @@ local FEATURE = "Import nodes from another space"
 ---@field keyToRelationEndpointId table<string, string>
 ---@field relationInstances RemoteRelationInstance[]
 
-local find = function(items, predicate)
-  for _, item in ipairs(items) do
-    if predicate(item) then
-      return item
-    end
-  end
-  return nil
-end
-
-local toUniqueList = function(values)
-  local unique = {}
-  local isListed = {}
-  for _, value in ipairs(values) do
-    if not isListed[value] then
-      isListed[value] = true
-      table.insert(unique, value)
-    end
-  end
-  return unique
-end
-
-local toLiteralObject = function(literalContent)
-  if type(literalContent) == "string" then
-    return vim.json.decode(literalContent, { luanil = { object = true } })
-  end
-  return type(literalContent) == "table" and literalContent or {}
-end
-
-local toNonEmptyString = function(value)
-  if type(value) == "string" and value ~= "" then
-    return value
-  end
-  return nil
-end
-
 local needValue = function(err, value, message)
   if err or not value then
     error(err or errors.new("network", message), 0)
@@ -70,49 +38,37 @@ local needValue = function(err, value, message)
   return value
 end
 
-local groupBySpace = function(selectedNodes)
-  local spaceIds = {}
-  local nodesBySpace = {}
-  for _, node in ipairs(selectedNodes) do
-    if not nodesBySpace[node.spaceId] then
-      nodesBySpace[node.spaceId] = {}
-      table.insert(spaceIds, node.spaceId)
-    end
-    table.insert(nodesBySpace[node.spaceId], node)
-  end
-  return spaceIds, nodesBySpace
-end
-
 local selectByIds = function(client, columns, ids)
   if #ids == 0 then
     return {}
   end
-  local _, rows = async.call(
+  local err, rows = async.call(
     http.select,
     client,
     "my_concepts",
     { select = columns, id = http.inList(ids) }
   )
+  if err then
+    console.error("Could not get the concepts to preview:", err)
+  end
   return rows or {}
 end
 
 local resolveLocalNodeTypeId = function(plugin, remoteId, remoteName)
   local nodeTypes = plugin.settings.nodeTypes
-  local match = find(nodeTypes, function(nodeType)
-    return nodeType.id == remoteId
-  end) or find(nodeTypes, function(nodeType)
-    return nodeType.name == remoteName
-  end)
+  local match = lists.findById(nodeTypes, remoteId)
+    or lists.find(nodeTypes, function(nodeType)
+      return nodeType.name == remoteName
+    end)
   return match and match.id or remoteId
 end
 
 local resolveLocalRelTypeId = function(plugin, remoteId, remoteLabel)
   local relationTypes = plugin.settings.relationTypes
-  local match = find(relationTypes, function(relationType)
-    return relationType.id == remoteId
-  end) or find(relationTypes, function(relationType)
-    return relationType.label == remoteLabel
-  end)
+  local match = lists.findById(relationTypes, remoteId)
+    or lists.find(relationTypes, function(relationType)
+      return relationType.label == remoteLabel
+    end)
   return match and match.id or remoteId
 end
 
@@ -145,9 +101,7 @@ local collectNodeTypes = function(state, client)
         seenNodeTypeIds[schema.nodeTypeId] = true
         local localId =
           resolveLocalNodeTypeId(plugin, schema.nodeTypeId, schema.name)
-        local isKnown = find(plugin.settings.nodeTypes, function(nodeType)
-          return nodeType.id == localId
-        end)
+        local isKnown = lists.findById(plugin.settings.nodeTypes, localId)
         if not isKnown then
           table.insert(
             state.newNodeTypeSchemas,
@@ -190,7 +144,7 @@ local collectRelationTypes = function(state, client, matchingRelations)
   local schemaRows = selectByIds(
     client,
     "id, source_local_id, name, literal_content",
-    toUniqueList(relationSchemaIds)
+    lists.toUniqueList(relationSchemaIds)
   )
 
   local seenRelationTypeIds = {}
@@ -199,22 +153,24 @@ local collectRelationTypes = function(state, client, matchingRelations)
   end
   for _, row in ipairs(schemaRows) do
     local relTypeLocalId = row.source_local_id
-    local isLocal = find(plugin.settings.relationTypes, function(relationType)
-      return relationType.id == relTypeLocalId
-    end)
+    local isLocal =
+      lists.findById(plugin.settings.relationTypes, relTypeLocalId)
     local isNew = not seenRelationTypeIds[relTypeLocalId]
       and not isLocal
-      and toNonEmptyString(row.name)
+      and values.toNonEmptyString(row.name)
     seenRelationTypeIds[relTypeLocalId] = true
     if isNew then
-      local literal = toLiteralObject(row.literal_content)
-      local label = toNonEmptyString(literal.label) or row.name
-      local complement = toNonEmptyString(literal.complement) or ""
+      local literal = values.toLiteralObject(row.literal_content)
+      local label = values.toNonEmptyString(literal.label) or row.name
+      local complement = values.toNonEmptyString(literal.complement) or ""
       state.relationTypeIdToInfo[relTypeLocalId] =
         { label = label, complement = complement }
-      local matchByLabel = find(plugin.settings.relationTypes, function(rt)
-        return rt.label == label
-      end)
+      local matchByLabel = lists.find(
+        plugin.settings.relationTypes,
+        function(rt)
+          return rt.label == label
+        end
+      )
       if not matchByLabel then
         table.insert(
           state.newRelationTypeSchemas,
@@ -234,7 +190,7 @@ local fetchNodeSchemas = function(state, client, matchingRelations)
   local conceptIdToSchemaId = {}
   local schemaIds = {}
   local conceptRows =
-    selectByIds(client, "id, schema_id", toUniqueList(endpointConceptIds))
+    selectByIds(client, "id, schema_id", lists.toUniqueList(endpointConceptIds))
   for _, row in ipairs(conceptRows) do
     if row.schema_id ~= nil then
       conceptIdToSchemaId[row.id] = row.schema_id
@@ -243,8 +199,11 @@ local fetchNodeSchemas = function(state, client, matchingRelations)
   end
 
   local nodeSchemaIdToInfo = {}
-  local schemaRows =
-    selectByIds(client, "id, source_local_id, name", toUniqueList(schemaIds))
+  local schemaRows = selectByIds(
+    client,
+    "id, source_local_id, name",
+    lists.toUniqueList(schemaIds)
+  )
   for _, row in ipairs(schemaRows) do
     nodeSchemaIdToInfo[row.id] =
       { source_local_id = row.source_local_id, name = row.name }
@@ -287,7 +246,7 @@ local toTriplet = function(state, match, lookups)
     resolveLocalNodeTypeId(plugin, destSchema.source_local_id, destNodeTypeName)
   local localRelTypeId =
     resolveLocalRelTypeId(plugin, relTypeLocalId, relInfo.label)
-  local existing = find(
+  local existing = lists.find(
     plugin.settings.discourseRelations or {},
     function(relation)
       return relation.sourceId == localSourceId
@@ -315,7 +274,7 @@ local computeImportPreview = function(params)
   needValue(contextError, context, "Cannot get Supabase context")
   local importNodes = require("discourse-graphs.utils.importNodes")
 
-  local spaceIds, nodesBySpace = groupBySpace(selectedNodes)
+  local spaceIds, nodesBySpace = lists.groupBy(selectedNodes, "spaceId")
   local state = {
     plugin = plugin,
     spaceIds = spaceIds,

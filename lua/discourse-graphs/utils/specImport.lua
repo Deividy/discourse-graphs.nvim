@@ -2,6 +2,7 @@ local date = require("discourse-graphs.utils.date")
 local errors = require("discourse-graphs.utils.errors")
 local json = require("discourse-graphs.utils.json")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local lists = require("discourse-graphs.utils.lists")
 local nativeJsonFileDialogs =
   require("discourse-graphs.utils.nativeJsonFileDialogs")
 local pluginRegistry = require("discourse-graphs.plugin")
@@ -56,32 +57,6 @@ local MISSING_RELATION_TYPE_WARNING =
 ---@class SpecImportApplyResult
 ---@field created { nodeTypes: integer, relationTypes: integer, discourseRelations: integer, templates: integer }
 ---@field merged { nodeTypes: integer, relationTypes: integer, templates: integer }
-
-local find = function(items, isMatch)
-  for _, item in ipairs(items) do
-    if isMatch(item) then
-      return item
-    end
-  end
-  return nil
-end
-
-local toSet = function(values)
-  local set = {}
-  for _, value in ipairs(values) do
-    set[value] = true
-  end
-  return set
-end
-
-local unique = function(values)
-  local seen = {}
-  return vim.tbl_filter(function(value)
-    local isFirst = not seen[value]
-    seen[value] = true
-    return isFirst
-  end, values)
-end
 
 local indexBy = function(items, key)
   local byKey = {}
@@ -209,7 +184,7 @@ end
 
 local getLocalTemplateNames = function(plugin)
   local templates = lazyRequire.optional("utils.templates")
-  return toSet(templates and templates.getTemplateFiles(plugin) or {})
+  return lists.toSet(templates and templates.getTemplateFiles(plugin) or {})
 end
 
 local parseJson = function(content)
@@ -388,19 +363,19 @@ local findLocalMatch = function(params, imported, createdIds)
   end, types)
   local plannedId = params.idMapping[imported.id] or imported.id
 
-  return find(workspaceTypes, function(localType)
-    return localType.id == plannedId
-  end) or find(types, function(localType)
-    return createdIds[localType.id]
-      and (
-        localType.id == imported.id
-        or localType[labelField] == imported[labelField]
-      )
-  end) or params.findWorkspaceMatch(
-    workspaceTypes,
-    plannedId,
-    imported[labelField]
-  )
+  return lists.findById(workspaceTypes, plannedId)
+    or lists.find(types, function(localType)
+      return createdIds[localType.id]
+        and (
+          localType.id == imported.id
+          or localType[labelField] == imported[labelField]
+        )
+    end)
+    or params.findWorkspaceMatch(
+      workspaceTypes,
+      plannedId,
+      imported[labelField]
+    )
 end
 
 local importTypes = function(params)
@@ -409,7 +384,7 @@ local importTypes = function(params)
   local outcome = { effectiveIds = {}, created = 0, merged = 0 }
   local createdIds = {}
 
-  for _, schemaId in ipairs(unique(params.selectedIds)) do
+  for _, schemaId in ipairs(lists.toUniqueList(params.selectedIds)) do
     local imported = schemaTypesById[schemaId]
     local localMatch = imported and findLocalMatch(params, imported, createdIds)
     local mergedFields = params.mergedFields[schemaId]
@@ -437,16 +412,14 @@ local importTypes = function(params)
 end
 
 local hasId = function(items, id)
-  return find(items, function(item)
-    return item.id == id
-  end) ~= nil
+  return lists.findById(items, id) ~= nil
 end
 
 local importDiscourseRelations = function(params)
   local settings = params.settings
   local schemaFile = params.context.schemaFile
   local matchPlan = params.context.matchPlan
-  local selectedRelationIds = toSet(params.selectedIds)
+  local selectedRelationIds = lists.toSet(params.selectedIds)
   local nodeTypesById = indexBy(schemaFile.nodeTypes, "id")
   local relationTypesById = indexBy(schemaFile.relationTypes, "id")
   local created = 0
@@ -518,7 +491,7 @@ local importTemplates = function(params)
   local outcome = { importedTemplateNames = {}, created = 0, merged = 0 }
   local warn = params.onWarning
 
-  for _, templateName in ipairs(unique(params.selectedNames)) do
+  for _, templateName in ipairs(lists.toUniqueList(params.selectedNames)) do
     local template = templatesByName[templateName]
     local isExisting = matchPlan.existingTemplateNames[templateName]
     if not template then

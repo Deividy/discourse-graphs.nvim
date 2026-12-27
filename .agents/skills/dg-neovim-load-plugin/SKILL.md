@@ -7,7 +7,7 @@ description: Load the local discourse-graphs.nvim into a clean Neovim against a 
 
 Use this skill for one complete lifecycle: copy the fixture workspace, start a Neovim without the user's configuration, load the plugin from the working tree, verify it, run an optional script, capture proof, and clean up.
 
-Opening a workspace writes to it: missing settings and `nodeInstanceId`s are added on attach. Always work on a copy.
+Opening a workspace writes to it: `data.json` can be rewritten on attach, and relation and sync commands add missing `nodeInstanceId`s. Always work on a copy.
 
 ## Quick Start
 
@@ -16,13 +16,14 @@ Run from the repository root:
 ```sh
 PROOF_DIR="$(mktemp -d)"
 cp -R tests/fixtures/workspace "$PROOF_DIR/workspace"
+export XDG_STATE_HOME="$PROOF_DIR/state"
 nvim --clean -n --headless --cmd "set runtimepath^=$PWD" \
   "$PROOF_DIR/workspace/Notes/Plain note.md" \
   -c "checkhealth discourse-graphs" \
   -c "write! $PROOF_DIR/health.txt" -c "qall!"
 ```
 
-`health.txt` is the readiness proof. It must say `Workspace found at` with the path of the copy, and must report no error. `--clean` skips the user's configuration and plugins, and `-n` writes no swap file.
+`health.txt` is the readiness proof. It must say `Notes folder:` with the path of the copy, and must report no error. `--clean` skips the user's configuration and plugins, `XDG_STATE_HOME` keeps its state folder out of the way, and `-n` writes no swap file. When each command runs in a new shell, set both variables again.
 
 ## Run a feature
 

@@ -313,12 +313,13 @@ component that is empty when the setting is off: >lua
 8. FILE WATCHING                              *discourse-graphs-file-watching*
 
 Once a file of the folder is open, the folder is watched for changes made by
-Neovim or by any other program: Markdown notes, `relations.json` and
-`data.json`. Hidden folders and `node_modules` are otherwise ignored.
+Neovim or by any other program: Markdown notes, `relations.json`, `data.json`
+and `local.json`. Hidden folders and `node_modules` are otherwise ignored.
 Changes to one path within 300 ms are delivered together.
 
-Settings are read again when `data.json` changes. Renaming a template file
-updates the node types that use it.
+Settings are read again when `data.json` or `local.json` changes. Renaming a
+template file updates the node types that use it. Deleting one does not, so
+that changing branches never changes the shared settings.
 
 A `data.json` or `relations.json` that is not valid, for example with a merge
 conflict, is never written over. Commands stop with an error until it is
@@ -357,8 +358,8 @@ Sync mode is turned on per computer. A folder that comes with it turned on,
 for example a cloned repository, starts with it off.
 
 Nothing is deleted from the backend by itself.
-`:DG sync-discourse-nodes-to-supabase` asks first when nodes in the backend
-are no longer in the folder.
+`:DG sync-discourse-nodes-to-supabase` asks first when nodes, relations or
+types in the backend are no longer in the folder.
 
 ==============================================================================
 10. LUA API                                             *discourse-graphs-api*
@@ -431,6 +432,13 @@ gone. With sync mode on, the code is uploaded with the node.
 - On Linux the creation time of an imported file cannot be set.
 - Files in `.discourse-graphs/` that are symbolic links are read but not
   written. Paths with `..` are refused.
+- A Base view is a table in Neovim. No `.base` file is written.
+- A node gets its `nodeInstanceId` when it is created, so that two clones
+  never give it different ids.
+- A relation drawn against its direction on a canvas is stored in the
+  direction of its type.
+- Data of old versions of the Obsidian plugin is not migrated: relations kept
+  in the frontmatter are not read.
 - Dots at the start of the name of an imported folder or attachment are
   removed, so an import never creates a hidden folder.
 

@@ -15,7 +15,11 @@ local isolateArrow = function(data, binding)
     and type(binding.props) == "table"
     and arrow.props[binding.props.terminal] ~= nil
   if hasTerminal then
-    relationBinding.updateArrowTerminal(model, arrow, binding.props.terminal)
+    relationBinding.updateArrowTerminal({
+      model = model,
+      arrow = arrow,
+      terminal = binding.props.terminal,
+    })
   end
   canvasRecords.removeRecords(data, { [binding.id] = true })
 end

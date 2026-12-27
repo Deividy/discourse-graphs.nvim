@@ -30,7 +30,6 @@ local T = MiniTest.new_set({
   },
 })
 
-local QUESTION_ID = "node_fX2kQ9wLr7TzN0aVbY3cD"
 local CLAIM_ID = "node_Hq8-mPz4RtUe1WsXoK6Jv"
 local EVIDENCE_ID = "node_Zc5Lw_0yBnG7dTfAqE2Ri"
 local SUPPORTS_ID = "relation_Av7QpX2mKe9TzLw4NcR0b"

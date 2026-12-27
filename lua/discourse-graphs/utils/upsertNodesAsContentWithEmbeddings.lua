@@ -2,6 +2,7 @@ local config = require("discourse-graphs.config")
 local console = require("discourse-graphs.utils.console")
 local errors = require("discourse-graphs.utils.errors")
 local http = require("discourse-graphs.utils.http")
+local values = require("discourse-graphs.utils.values")
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
@@ -17,10 +18,6 @@ local toJavaScriptText = function(value)
     return table.concat(vim.tbl_map(tostring, value), ",")
   end
   return "[object Object]"
-end
-
-local isFalsy = function(value)
-  return not value or value == vim.NIL or value == "" or value == 0
 end
 
 local toApiError = function(err, batchNumber)
@@ -43,7 +40,7 @@ local toApiError = function(err, batchNumber)
       "API Error (%d) processing batch %d: %s",
       cause.status,
       batchNumber,
-      isFalsy(detail) and "Failed to fetch embeddings"
+      not values.isTruthy(detail) and "Failed to fetch embeddings"
         or toJavaScriptText(detail)
     ),
     err

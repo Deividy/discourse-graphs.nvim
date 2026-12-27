@@ -2,6 +2,7 @@ local console = require("discourse-graphs.utils.console")
 local contextFunctions = require("discourse-graphs.utils.contextFunctions")
 local errors = require("discourse-graphs.utils.errors")
 local http = require("discourse-graphs.utils.http")
+local lists = require("discourse-graphs.utils.lists")
 local rid = require("discourse-graphs.utils.rid")
 
 local M = {}
@@ -22,18 +23,6 @@ local SPACE_SHARING_SELECT = "space_id,group_id,sharing_permissions,"
 
 local getUserId = function(client)
   return client.session and client.session.userId or ""
-end
-
-local toUniqueList = function(values)
-  local seen = {}
-  local unique = {}
-  for _, value in ipairs(values) do
-    if not seen[value] then
-      seen[value] = true
-      table.insert(unique, value)
-    end
-  end
-  return unique
 end
 
 local forEachSeries = function(items, step, done)
@@ -108,7 +97,7 @@ end
 
 local toPartialRids = function(rids, sharingByUrl)
   local partialRids = {}
-  for _, nodeRid in ipairs(toUniqueList(rids)) do
+  for _, nodeRid in ipairs(lists.toUniqueList(rids)) do
     local parsed = rid.ridToSpaceUriAndLocalId(nodeRid)
     local sharing = sharingByUrl[parsed.spaceUri]
     if sharing and #sharing.partialAccessGroupIds > 0 then
@@ -131,7 +120,7 @@ local collectFromBatch = function(batch, mapItem)
   for _, node in ipairs(batch) do
     vim.list_extend(values, mapItem(node))
   end
-  return toUniqueList(values)
+  return lists.toUniqueList(values)
 end
 
 local getGrantedGroupIdsByRid = function(params, callback)
@@ -246,7 +235,10 @@ function M.ensurePartialSpaceAccess(params, callback)
     select = "*",
     space_id = "eq." .. params.spaceId,
     account_uid = http.inList(params.groupIds),
-  }, function(_, rows)
+  }, function(selectError, rows)
+    if selectError then
+      console.error("Could not get the access to the space:", selectError)
+    end
     local existingAccessByGroupId = {}
     for _, row in ipairs(rows or {}) do
       existingAccessByGroupId[row.account_uid] = row.permissions
@@ -304,7 +296,7 @@ function M.getPublishedGroupIdsByRid(params, callback)
 
   getSpaceSharingByUrl({
     client = params.client,
-    spaceUris = toUniqueList(spaceUris),
+    spaceUris = lists.toUniqueList(spaceUris),
   }, function(sharingError, sharingByUrl)
     if sharingError then
       callback(sharingError, nil)

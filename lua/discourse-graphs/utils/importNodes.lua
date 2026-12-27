@@ -16,6 +16,7 @@ local internalLinkParsing =
 local json = require("discourse-graphs.utils.json")
 local jsString = require("discourse-graphs.utils.jsString")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local lists = require("discourse-graphs.utils.lists")
 local notice = require("discourse-graphs.utils.notice").notice
 local pluginModule = require("discourse-graphs.plugin")
 local rid = require("discourse-graphs.utils.rid")
@@ -24,6 +25,7 @@ local spaceFromRid = require("discourse-graphs.utils.spaceFromRid")
 local supabaseContext = require("discourse-graphs.utils.supabaseContext")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
 local validateNodeType = require("discourse-graphs.utils.validateNodeType")
+local values = require("discourse-graphs.utils.values")
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
@@ -110,38 +112,6 @@ local saveSettings = function(plugin, fn)
   end
 end
 
-local isFalsy = function(value)
-  return not value or value == vim.NIL or value == "" or value == 0
-end
-
-local toNonEmptyString = function(value)
-  if type(value) == "string" and value ~= "" then
-    return value
-  end
-  return nil
-end
-
-local toUniqueList = function(values)
-  local unique = {}
-  local isListed = {}
-  for _, value in ipairs(values) do
-    if not isListed[value] then
-      isListed[value] = true
-      table.insert(unique, value)
-    end
-  end
-  return unique
-end
-
-local find = function(items, predicate)
-  for _, item in ipairs(items) do
-    if predicate(item) then
-      return item
-    end
-  end
-  return nil
-end
-
 local newQueryEngine = function(plugin)
   return lazyRequire.need("services.QueryEngine", FEATURE).new(plugin)
 end
@@ -153,10 +123,6 @@ end
 local readParsedFrontmatter = function(file)
   local content = workspace.read(file) or ""
   return frontmatterUtils.parseFrontmatter(content).frontmatter
-end
-
-local toFolderPath = function(path)
-  return path:match("^(.*)/[^/]*$") or ""
 end
 
 local splitPath = function(path)
@@ -303,7 +269,7 @@ local makeLinkResolver = function(params)
     params.targetFile, params.originalNodePath
   local oldPathToNewPath = params.oldPathToNewPath
   local metadataCache = lazyRequire.need("utils.metadataCache", FEATURE)
-  local noteDir = toFolderPath(targetFile.path)
+  local noteDir = workspace.getParentPath(targetFile.path)
   local noteParts = splitPath(noteDir)
   local pathParts = vim.split(targetFile.path, "/", { plain = true })
   local importFolder = pathParts[1] == importFolderMetadata.IMPORT_ROOT
@@ -331,14 +297,17 @@ local makeLinkResolver = function(params)
       return nil
     end
     return normalizePathForLookup(
-      resolvePathRelativeToBase(toFolderPath(originalNodePath), linkPath)
+      resolvePathRelativeToBase(
+        workspace.getParentPath(originalNodePath),
+        linkPath
+      )
     )
   end
 
   local getLinkCanonicalForMatch = function(linkPath)
     local resolved = resolvePathRelativeToBase(noteDir, linkPath)
     local segments = vim.split(resolved, "/", { plain = true })
-    if vim.startswith(resolved, "import/") and #segments > 2 then
+    if segments[1] == importFolderMetadata.IMPORT_ROOT and #segments > 2 then
       return table.concat(segments, "/", 3)
     end
     return resolved
@@ -459,7 +428,7 @@ local updateWikiLinks = function(content, resolver)
       return string.format(
         "[[%s|%s]]",
         processedPath,
-        toNonEmptyString(alias) or linkPath
+        values.toNonEmptyString(alias) or linkPath
       )
     end)
   )
@@ -594,7 +563,7 @@ local resolveAssetTargetPath = function(params)
 end
 
 local getAssetPathRelativeToNote = function(assetFilePath, originalNodePath)
-  local noteDir = toFolderPath(originalNodePath)
+  local noteDir = workspace.getParentPath(originalNodePath)
   local isUnderNote = noteDir ~= ""
     and vim.startswith(assetFilePath, noteDir .. "/")
   if not isUnderNote then
@@ -698,7 +667,7 @@ local importAsset = function(state, fileRef)
   end
 
   local _, folderError =
-    workspace.createFolder(plugin, toFolderPath(targetPath))
+    workspace.createFolder(plugin, workspace.getParentPath(targetPath))
   raiseIfError(folderError)
   local record = {
     targetMarkdownFile = state.targetMarkdownFile,
@@ -790,11 +759,13 @@ local parseSchemaLiteralContent = function(literalContent, fallbackName)
     obj = {}
   end
   local src = type(obj.source_data) == "table" and obj.source_data or obj
-  local name = toNonEmptyString(obj.name)
-    or toNonEmptyString(obj.label)
+  local name = values.toNonEmptyString(obj.name)
+    or values.toNonEmptyString(obj.label)
     or fallbackName
   local formatFromSchema = validateNodeType.normalizeImportedNodeFormat(
-    toNonEmptyString(obj.format) or toNonEmptyString(src.format) or ""
+    values.toNonEmptyString(obj.format)
+      or values.toNonEmptyString(src.format)
+      or ""
   )
   local defaultFormat = string.format(
     "%s - {content}",
@@ -806,12 +777,13 @@ local parseSchemaLiteralContent = function(literalContent, fallbackName)
   end
   return {
     name = name,
-    format = toNonEmptyString(formatFromSchema)
+    format = values.toNonEmptyString(formatFromSchema)
       or validateNodeType.normalizeImportedNodeFormat(defaultFormat),
-    color = toNonEmptyString(src.color) or toNonEmptyString(obj.color),
-    tag = toNonEmptyString(src.tag) or toNonEmptyString(obj.tag),
-    template = toNonEmptyString(obj.template),
-    templateContent = toNonEmptyString(obj.template_content),
+    color = values.toNonEmptyString(src.color)
+      or values.toNonEmptyString(obj.color),
+    tag = values.toNonEmptyString(src.tag) or values.toNonEmptyString(obj.tag),
+    template = values.toNonEmptyString(obj.template),
+    templateContent = values.toNonEmptyString(obj.template_content),
     keyImage = keyImage,
   }
 end
@@ -864,14 +836,17 @@ end
 
 local mapNodeTypeIdToLocal = function(params)
   local plugin, sourceNodeTypeId = params.plugin, params.sourceNodeTypeId
-  local _, schemaData =
+  local err, schemaData =
     async.call(http.maybeSingle, params.client, "my_concepts", {
       select = "name, literal_content, author_id",
       space_id = "eq." .. params.sourceSpaceId,
       is_schema = "eq.true",
       source_local_id = "eq." .. sourceNodeTypeId,
     })
-  if not schemaData or not toNonEmptyString(schemaData.name) then
+  if err then
+    console.error("Could not get the node type:", err)
+  end
+  if not schemaData or not values.toNonEmptyString(schemaData.name) then
     return sourceNodeTypeId
   end
 
@@ -973,7 +948,7 @@ local processFileContent = function(params)
 end
 
 local findLocalFileByNodeInstanceId = function(queryEngine, nodeInstanceId)
-  return find(
+  return lists.find(
     queryEngine:getFilesWithNodeTypeId({ excludeImported = true }),
     function(file)
       return readFrontmatter(file).nodeInstanceId == nodeInstanceId
@@ -989,7 +964,7 @@ local resolveSourceFiles = function(params, sources)
     table.insert(spaceIds, source.space_id)
   end
   local _, sourceSpaceInfo =
-    async.call(M.getSpaceInfoFromIds, client, toUniqueList(spaceIds))
+    async.call(M.getSpaceInfoFromIds, client, lists.toUniqueList(spaceIds))
   local queryEngine = newQueryEngine(plugin)
 
   local pendingSources = {}
@@ -1046,7 +1021,7 @@ local makeLegacyEndpointLister = function(params, queryEngine)
   local indexedFiles = queryEngine:getFilesWithNodeInstanceId()
 
   return function(file, nodeInstanceId)
-    local hasOtherIndexedFile = find(indexedFiles, function(candidate)
+    local hasOtherIndexedFile = lists.find(indexedFiles, function(candidate)
       return candidate.path ~= file.path
         and readFrontmatter(candidate).nodeInstanceId == nodeInstanceId
     end)
@@ -1069,11 +1044,11 @@ end
 
 local findSourceTriple = function(plugin, currentNodeTypeId, sourceNodeTypeId)
   local settings = plugin.settings
-  return find(settings.discourseRelations, function(relation)
+  return lists.find(settings.discourseRelations, function(relation)
     return typeUtils.isAcceptedSchema(relation)
       and relation.sourceId == currentNodeTypeId
       and relation.destinationId == sourceNodeTypeId
-      and find(settings.relationTypes, function(relationType)
+      and lists.find(settings.relationTypes, function(relationType)
           return relationType.id == relation.relationshipTypeId
             and typeUtils.isAcceptedSchema(relationType)
         end)
@@ -1086,9 +1061,8 @@ local addSourceRelation = function(params, node, sourceFile, listLegacy)
   local relationsStore = lazyRequire.need("utils.relationsStore", FEATURE)
   local current = readParsedFrontmatter(node.file)
   local source = readParsedFrontmatter(sourceFile)
-  local sourceNodeType = find(plugin.settings.nodeTypes, function(nodeType)
-    return nodeType.id == source.nodeTypeId
-  end)
+  local sourceNodeType =
+    lists.findById(plugin.settings.nodeTypes, source.nodeTypeId)
   local isSource = sourceNodeType
     and jsString.toLowerCase(sourceNodeType.name) == "source"
   if not isSource then
@@ -1161,7 +1135,7 @@ local importSourceDocumentRelations = function(params)
     select = "id, source_local_id, space_id",
     is_schema = "eq.false",
     is_relation = "eq.false",
-    id = http.inList(toUniqueList(sourceDocumentIds)),
+    id = http.inList(lists.toUniqueList(sourceDocumentIds)),
   })
   raiseIfError(err)
 
@@ -1207,7 +1181,7 @@ end
 local renameToTitle = function(plugin, processedFile, names)
   local fileManager = lazyRequire.need("utils.fileManager", FEATURE)
   local currentDir = processedFile.path:find("/", 1, true)
-      and toFolderPath(processedFile.path)
+      and workspace.getParentPath(processedFile.path)
     or names.importFolderPath
   local targetPath =
     string.format("%s/%s.md", currentDir, names.sanitizedFileName)
@@ -1293,7 +1267,7 @@ local importNode = function(space, node)
     local hasSourceFolder = originalNodePath
       and originalNodePath:find("/", 1, true)
     local sourceFolder = hasSourceFolder
-        and sanitizePathForImport(toFolderPath(originalNodePath))
+        and sanitizePathForImport(workspace.getParentPath(originalNodePath))
       or ""
     local pathUnderImport = sanitizedFileName .. MARKDOWN_SUFFIX
     if sourceFolder ~= "" then
@@ -1305,7 +1279,7 @@ local importNode = function(space, node)
       importedFromRid
     )
     local _, folderError =
-      workspace.createFolder(plugin, toFolderPath(finalFilePath))
+      workspace.createFolder(plugin, workspace.getParentPath(finalFilePath))
     raiseIfError(folderError)
   end
 
@@ -1420,19 +1394,6 @@ local importRelationsOfImportedNodes = function(params, run)
   end
 end
 
-local groupBySpace = function(selectedNodes)
-  local spaceIds = {}
-  local nodesBySpace = {}
-  for _, node in ipairs(selectedNodes) do
-    if not nodesBySpace[node.spaceId] then
-      nodesBySpace[node.spaceId] = {}
-      table.insert(spaceIds, node.spaceId)
-    end
-    table.insert(nodesBySpace[node.spaceId], node)
-  end
-  return spaceIds, nodesBySpace
-end
-
 local importSpace = function(params, run, space)
   local plugin, client = params.plugin, run.client
   space.plugin = plugin
@@ -1520,7 +1481,7 @@ importNodes = function(params)
     end
   end
 
-  local spaceIds, nodesBySpace = groupBySpace(params.selectedNodes)
+  local spaceIds, nodesBySpace = lists.groupBy(params.selectedNodes, "spaceId")
   local _, spaceInfoById = async.call(M.getSpaceInfoFromIds, client, spaceIds)
 
   for _, spaceId in ipairs(spaceIds) do
@@ -1563,7 +1524,7 @@ function M.getLocalNodeInstanceIds(plugin)
   local nodeInstanceIds = {}
   for _, file in ipairs(newQueryEngine(plugin):getFilesWithNodeInstanceId()) do
     local nodeInstanceId = readFrontmatter(file).nodeInstanceId
-    if toNonEmptyString(nodeInstanceId) then
+    if values.toNonEmptyString(nodeInstanceId) then
       nodeInstanceIds[nodeInstanceId] = true
     end
   end
@@ -1612,7 +1573,7 @@ function M.fetchUserNames(plugin, client, callback)
       agent_type = "eq.person",
     })
     if err or not accounts then
-      console.error(err)
+      console.error("Could not get the user names:", err)
       return {}
     end
     local nameById = json.object({})
@@ -1620,7 +1581,9 @@ function M.fetchUserNames(plugin, client, callback)
     for _, account in ipairs(accounts) do
       if account.name ~= nil then
         nameById[tostring(account.id)] = account.name
-        nameByLocalId[account.account_local_id] = account.name
+        if account.account_local_id ~= nil then
+          nameByLocalId[account.account_local_id] = account.name
+        end
       end
     end
     saveSettings(plugin, function(settings)
@@ -1654,7 +1617,7 @@ function M.fetchNodeImportInfoForInstances(params, callback)
     for _, row in ipairs(instanceRows) do
       table.insert(schemaIds, row.schema_id)
     end
-    schemaIds = toUniqueList(schemaIds)
+    schemaIds = lists.toUniqueList(schemaIds)
 
     local schemasById = {}
     if #schemaIds > 0 then
@@ -1725,14 +1688,6 @@ function M.getUntitledTemplateFileName(params)
   return nil
 end
 
----@param params { plugin: DiscourseGraphPlugin, client: DGSupabaseClient, sourceSpaceId: integer, sourceSpaceUri: string, sourceSpaceName: string, sourceNodeTypeId: string }
----@param callback fun(err?: DgError, nodeTypeId?: string)
-function M.mapNodeTypeIdToLocal(params, callback)
-  async.run(function()
-    return mapNodeTypeIdToLocal(params)
-  end, callback)
-end
-
 ---@param options ImportSelectedNodesOptions
 ---@param callback fun(err?: DgError, result?: { success: integer, failed: integer })
 function M.importSelectedNodes(options, callback)
@@ -1763,7 +1718,10 @@ function M.refreshImportedFile(params, callback)
     local frontmatter = readFrontmatter(file)
     local importedFromRid = frontmatter.importedFromRid
     local nodeInstanceId = frontmatter.nodeInstanceId
-    if isFalsy(importedFromRid) or isFalsy(nodeInstanceId) then
+    if
+      not values.isTruthy(importedFromRid)
+      or not values.isTruthy(nodeInstanceId)
+    then
       return {
         success = false,
         error = "Missing frontmatter: importedFromRid or nodeInstanceId",

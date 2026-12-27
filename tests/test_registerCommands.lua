@@ -53,6 +53,7 @@ local CANCELLED_NOTICES = setmetatable({
   ["switch-to-tldraw-preview"] = NOT_A_CANVAS_NOTICE,
   ["add-relation"] = { "Not a discourse node (no nodeTypeId)" },
   ["turn-into-discourse-node"] = { "Select some text first" },
+  ["create-node-from-tag"] = { "No node tag under the cursor" },
   ["convert-to-node"] = { "There is no image under the cursor" },
   ["modify-discourse-node"] = { "Not a discourse node (no nodeTypeId)" },
   ["open-discourse-context-popover"] = { "No link under the cursor" },
@@ -304,7 +305,7 @@ T["commands: convert-into picks the type before the title"] = function()
   seen = nil
   helpers.editFile(workspacePath .. CLAIM)
   local shown = helpers.answerSelectWith({ "Claim" })
-  eq(run("DG convert-into"), {})
+  eq(run("DG convert-into"), { "Current page is already a discourse node" })
   eq({ seen, shown }, { nil, {} })
 end
 
@@ -381,7 +382,7 @@ T["commands: sync commands run once sync mode is on"] = function()
   local steps = {}
   local orphans = {}
   helpers.standIn("utils.syncDgNodesToSupabase", {
-    findOrphanedNodes = function(_, callback)
+    findOrphans = function(_, callback)
       callback(nil, orphans)
     end,
     cleanupOrphanedNodes = function(_, callback)

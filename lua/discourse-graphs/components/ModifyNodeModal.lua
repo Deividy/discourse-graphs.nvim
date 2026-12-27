@@ -3,6 +3,7 @@ local createNode = require("discourse-graphs.utils.createNode")
 local errors = require("discourse-graphs.utils.errors")
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local jsString = require("discourse-graphs.utils.jsString")
+local lists = require("discourse-graphs.utils.lists")
 local notice = require("discourse-graphs.utils.notice").notice
 local nodeTypeHighlights =
   require("discourse-graphs.components.nodeTypeHighlights")
@@ -97,15 +98,6 @@ local getNodeTypeIdForFile = function(file)
   return nil
 end
 
-local findNodeType = function(nodeTypes, nodeTypeId)
-  for _, nodeType in ipairs(nodeTypes) do
-    if nodeType.id == nodeTypeId then
-      return nodeType
-    end
-  end
-  return nil
-end
-
 local toAvailableRelationship = function(plugin, relation, currentNodeTypeId)
   local relationType =
     typeUtils.getRelationTypeById(plugin, relation.relationshipTypeId)
@@ -179,10 +171,10 @@ local getPlaceholder = function(state)
   end
   return selectedNodeType
       and string.format(
-        "Write the %s, or search for an existing one",
+        "Search for existing %s or enter new content",
         jsString.toLowerCase(selectedNodeType.name)
       )
-    or "Write it, or search for an existing node"
+    or "Search for existing nodes or enter new content"
 end
 
 local isFormOpen = function(state)
@@ -530,7 +522,7 @@ local handleSelect = function(state, file)
   setContent(state, file.basename)
   local nodeTypeId = getNodeTypeIdForFile(file)
   local detected = nodeTypeId
-    and findNodeType(state.params.nodeTypes, nodeTypeId)
+    and lists.findById(state.params.nodeTypes, nodeTypeId)
   if detected then
     state.selectedNodeType = detected
   end

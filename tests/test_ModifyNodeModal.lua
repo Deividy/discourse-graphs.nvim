@@ -43,7 +43,7 @@ T["modal: content and type are submitted, the title trimmed"] = function()
   eq(nodeForm.read(), {
     heading = "Create discourse node",
     content = "",
-    placeholder = "Write it, or search for an existing node",
+    placeholder = "Search for existing nodes or enter new content",
     rows = {
       "",
       "○ Question    ○ Claim    ○ Evidence    ○ Source    ○ Issue",
@@ -87,7 +87,7 @@ T["modal: the placeholder follows the mode and the type"] = function()
   local claim = plugin.settings.nodeTypes[CLAIM]
   eq(
     readPlaceholder({ initialNodeType = claim }),
-    "Write the claim, or search for an existing one"
+    "Search for existing claim or enter new content"
   )
   eq(readPlaceholder({ disableExistingNodeSearch = true }), "Enter content")
   eq(

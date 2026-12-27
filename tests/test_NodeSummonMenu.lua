@@ -43,15 +43,6 @@ local setBodyLine = function(bufnr, text)
   vim.api.nvim_win_set_cursor(0, { FIRST_BODY_LINE + 1, #text })
 end
 
-local readBodyLine = function(bufnr)
-  return vim.api.nvim_buf_get_lines(
-    bufnr,
-    FIRST_BODY_LINE,
-    FIRST_BODY_LINE + 1,
-    false
-  )[1]
-end
-
 local openMenuAt = function(plugin, bufnr, text, trigger)
   setBodyLine(bufnr, text)
   return NodeSummonMenu.openNodeSummonMenu({

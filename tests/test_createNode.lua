@@ -187,21 +187,21 @@ T["create: a template without frontmatter only adds its body"] = function()
   )
 end
 
-T["create: values of the template win over the new node's own"] = function()
+T["create: a template never replaces the ids of the new node"] = function()
   local plugin, workspacePath = makePlugin()
   helpers.writeFile(
     workspacePath .. "/templates/Claim.md",
-    "---\nnodeTypeId: node_from_template\n---\nBody\n"
+    "---\nnodeTypeId: other\nnodeInstanceId: same\nstatus: new\n---\nBody\n"
   )
-  createNode.createDiscourseNode({
+  local file = createNode.createDiscourseNode({
     plugin = plugin,
     nodeType = plugin.settings.nodeTypes[CLAIM],
-    text = "Typed by its template",
+    text = "Typed by its own type",
   })
-  eq(
-    read(workspacePath, "DiscourseGraph/CLM - Typed by its template.md"),
-    "---\nnodeTypeId: node_from_template\n---\nBody\n"
-  )
+  local frontmatter = frontmatterUtils.getFrontmatter(file)
+  eq(frontmatter.nodeTypeId, plugin.settings.nodeTypes[CLAIM].id)
+  eq(frontmatter.nodeInstanceId ~= "same", true)
+  eq(frontmatter.status, "new")
 end
 
 T["create: without a template the file is only its frontmatter"] = function()

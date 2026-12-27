@@ -7,6 +7,7 @@ local notice = require("discourse-graphs.utils.notice").notice
 local picker = require("discourse-graphs.components.picker")
 local relationsStore = require("discourse-graphs.utils.relationsStore")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
+local values = require("discourse-graphs.utils.values")
 
 local M = {}
 
@@ -76,7 +77,7 @@ local getActiveNodeTypeId = function(plugin, activeFile)
   local frontmatter =
     discourseLinkFrontmatter.getFileFrontmatter(plugin, activeFile)
   local nodeTypeId = frontmatter and frontmatter.nodeTypeId
-  return discourseLinkFrontmatter.isTruthy(nodeTypeId) and nodeTypeId or nil
+  return values.isTruthy(nodeTypeId) and nodeTypeId or nil
 end
 
 ---@param plugin DiscourseGraphPlugin
@@ -334,10 +335,10 @@ function M.loadCurrentRelationships(plugin, activeFile)
   local nodeInstanceId = frontmatter.nodeInstanceId
   local importedFromRid = frontmatter.importedFromRid
   local activeIds = {}
-  if discourseLinkFrontmatter.isTruthy(nodeInstanceId) then
+  if values.isTruthy(nodeInstanceId) then
     activeIds[nodeInstanceId] = true
   end
-  if discourseLinkFrontmatter.isTruthy(importedFromRid) then
+  if values.isTruthy(importedFromRid) then
     activeIds[importedFromRid] = true
   end
   if next(activeIds) == nil then
@@ -398,7 +399,7 @@ function M.acceptRelation(plugin, relationId)
 end
 
 local formatInfoTooltip = function(plugin, relation)
-  local isTruthy = discourseLinkFrontmatter.isTruthy
+  local isTruthy = values.isTruthy
   local hasRid = isTruthy(relation.importedFromRid)
   local hasAuthor = isTruthy(relation.authorId)
   if not hasRid and not hasAuthor then

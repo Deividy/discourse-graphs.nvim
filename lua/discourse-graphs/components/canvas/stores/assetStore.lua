@@ -1,6 +1,7 @@
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local tldraw = require("discourse-graphs.components.canvas.utils.tldraw")
 local workspace = require("discourse-graphs.utils.workspace")
+local uuidv4 = require("discourse-graphs.utils.generateUid").uuidv4
 
 local M = {}
 
@@ -195,7 +196,7 @@ end
 ---@return string
 ---@return string
 function M.addWikilinkBlockrefForFile(params)
-  local blockRefId = tldraw.randomUUID()
+  local blockRefId = uuidv4()
   local linkText =
     M.fileToLinktext(params.plugin, params.linkedFile, params.canvasFile.path)
   local linkBlock = string.format("[[%s]]\n^%s\n", linkText, blockRefId)

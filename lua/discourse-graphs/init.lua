@@ -102,13 +102,16 @@ end
 local reloadWhenChanged = function(plugin)
   local pluginRegistry = require("discourse-graphs.plugin")
   local workspace = require("discourse-graphs.utils.workspace")
-  local dataPath = workspace.toWorkspaceRelativePath(
-    plugin,
-    workspace.getDataFilePath(plugin.workspacePath)
-  )
+  local settingsPaths = vim.tbl_map(function(path)
+    return workspace.toWorkspaceRelativePath(plugin, path)
+  end, {
+    workspace.getDataFilePath(plugin.workspacePath),
+    workspace.getLocalDataFilePath(plugin.workspacePath),
+  })
   local listener = require("discourse-graphs.utils.fileChangeListener")
   return listener.onChange(plugin, function(change)
-    if change.filePath ~= dataPath or change.isDeleted then
+    local isSettings = vim.list_contains(settingsPaths, change.filePath)
+    if not isSettings or change.isDeleted then
       return
     end
     local ok, reloadError = pluginRegistry.reloadSettings(plugin)

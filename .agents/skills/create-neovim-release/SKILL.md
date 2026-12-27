@@ -1,11 +1,12 @@
 ---
 name: create-neovim-release
+disable-model-invocation: true
 description: Create a release for discourse-graphs.nvim from a requested semantic version. Use when asked to create or prepare a release of the Neovim plugin.
 ---
 
 Create a release for `discourse-graphs.nvim` with version $ARGUMENTS.
 
-A release is an annotated git tag `v{VERSION}` and a GitHub release. There is no build step: plugin managers install the repository itself. Steps 1 to 6 change nothing. Do not commit, tag, push, or publish before the user approves it in step 6.
+A release is an annotated git tag `v{VERSION}` and a GitHub release. There is no build step: plugin managers install the repository itself. Steps 1 to 6 change only the version constant and its tests. Do not commit, tag, push, or publish before the user approves it in step 6.
 
 Follow these steps:
 
@@ -22,16 +23,16 @@ Follow these steps:
 
 ## 3. Check the version constant
 
-`M.PLUGIN_VERSION` in `lua/discourse-graphs/constants.lua` is the version of this plugin. It is shown in the settings and sent with feedback. Set it to `{VERSION}` and update the tests that assert it.
+`M.PLUGIN_VERSION` in `lua/discourse-graphs/constants.lua` is the version of this plugin. It is shown in the settings and sent with feedback. Set it to `{VERSION}` and update `tests/test_settingsView.lua` and `tests/test_feedback.lua`, which assert it.
 
 `M.FORMAT_VERSION` is the version of the Obsidian plugin whose canvas and schema files this plugin writes. Move it only when those formats change upstream. Leave `tests/fixtures/` alone.
 
 ## 4. Run the checks
 
-- The working tree must be clean and on `main`: `git status --short --branch`
+- The branch is `main` and only the files of the release are changed: `git status --short --branch`
 - Run: `make deps test`
 - Run: `stylua --check lua plugin scripts tests`, with the StyLua version pinned in `.github/workflows/ci.yml`
-- After the release commit is pushed, CI must pass for it: `gh run list --branch main --limit 1`
+- After the release commit is pushed, CI must pass for it: `gh run list --commit "$(git rev-parse HEAD)"`
 
 Stop on a failure and report it. If a tool is missing, say which check did not run.
 

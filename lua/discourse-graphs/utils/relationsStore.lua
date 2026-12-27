@@ -11,6 +11,7 @@ local listRelations =
 local rid = require("discourse-graphs.utils.rid")
 local types = require("discourse-graphs.types")
 local uuidv7 = require("discourse-graphs.utils.generateUid").uuidv7
+local values = require("discourse-graphs.utils.values")
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
@@ -24,7 +25,6 @@ local NODE_RID_SUBTYPE = "note"
 local NODE_INSTANCE_ID_CHARACTERS = "^[-.+%w_]+$"
 
 local getFileFrontmatter = discourseLinkFrontmatter.getFileFrontmatter
-local isTruthy = discourseLinkFrontmatter.isTruthy
 
 ---@class RelationsFile
 ---@field version integer
@@ -143,7 +143,7 @@ local startPublish = function(plugin, instance, callback)
   finish(err, nil)
 end
 
-local publishAndSave = function(plugin, instance, data)
+local publishAndSave = function(plugin, instance)
   local publishError, published = async.call(startPublish, plugin, instance)
   if publishError then
     error(publishError, 0)
@@ -151,7 +151,11 @@ local publishAndSave = function(plugin, instance, data)
   if not published then
     return
   end
-  local isSaved, saveError = M.saveRelations(plugin, data)
+  local isSaved, saveError = M.updateRelation(
+    plugin,
+    instance.id,
+    { publishedToGroupId = instance.publishedToGroupId }
+  )
   if not isSaved then
     error(saveError, 0)
   end
@@ -193,10 +197,10 @@ function M.addRelationNoCheck(plugin, params, callback)
   end
 
   async.run(function()
-    publishAndSave(plugin, instance, data)
+    publishAndSave(plugin, instance)
   end, function(publishError)
     if publishError then
-      console.error(publishError)
+      console.error("Could not publish the relation:", publishError)
     end
     finish(nil, id)
   end)
@@ -235,7 +239,10 @@ end
 ---@return boolean?
 ---@return DgError?
 function M.removeRelationById(plugin, relationInstanceId)
-  local data = M.loadRelations(plugin)
+  local data, loadError = M.loadRelations(plugin)
+  if loadError then
+    return nil, loadError
+  end
   if data.relations[relationInstanceId] == nil then
     return false, nil
   end
@@ -249,8 +256,11 @@ end
 ---@return boolean?
 ---@return DgError?
 function M.updateRelation(plugin, id, patch)
-  local data = M.loadRelations(plugin)
-  if not isTruthy(data.relations[id]) then
+  local data, loadError = M.loadRelations(plugin)
+  if loadError then
+    return nil, loadError
+  end
+  if not values.isTruthy(data.relations[id]) then
     return true, nil
   end
   local updated = copyKeys(json.object({}), data.relations[id])
@@ -282,10 +292,10 @@ function M.getRelationsForFile(plugin, file)
   local all = listRelations(relationsFile.relations)
 
   local ids = {}
-  if isTruthy(nodeInstanceId) then
+  if values.isTruthy(nodeInstanceId) then
     ids[nodeInstanceId] = true
   end
-  if isTruthy(importedFromRid) then
+  if values.isTruthy(importedFromRid) then
     ids[importedFromRid] = true
   end
   if next(ids) == nil then
@@ -303,7 +313,7 @@ end
 ---@return DgError?
 function M.getNodeInstanceIdForFile(plugin, file)
   local frontmatter = getFileFrontmatter(plugin, file)
-  if not frontmatter or not isTruthy(frontmatter.nodeTypeId) then
+  if not frontmatter or not values.isTruthy(frontmatter.nodeTypeId) then
     return nil, nil
   end
   return nodeInstanceIdUtils.ensureNodeInstanceId(plugin, file, frontmatter)
@@ -325,7 +335,7 @@ function M.getQueryEngine(plugin)
 end
 
 local getLocalSpaceUri = function(plugin)
-  if not isTruthy(plugin.settings.spaceLocalId) then
+  if not values.isTruthy(plugin.settings.spaceLocalId) then
     return nil
   end
   local supabaseContext = require("discourse-graphs.utils.supabaseContext")
@@ -397,8 +407,8 @@ local listLocalNodes = function(plugin, queryEngine)
   local nodes = {}
   for _, file in ipairs(queryEngine:getFilesWithNodeTypeId()) do
     local frontmatter = getFileFrontmatter(plugin, file) or {}
-    local isNode = isTruthy(frontmatter.nodeInstanceId)
-      and isTruthy(frontmatter.nodeTypeId)
+    local isNode = values.isTruthy(frontmatter.nodeInstanceId)
+      and values.isTruthy(frontmatter.nodeTypeId)
     if isNode then
       table.insert(
         nodes,
@@ -527,7 +537,10 @@ function M.removeRelationBySourceDestinationType(
   destination,
   type
 )
-  local data = M.loadRelations(plugin)
+  local data, loadError = M.loadRelations(plugin)
+  if loadError then
+    return nil, loadError
+  end
   local removed = 0
   for _, id in ipairs(json.keys(data.relations)) do
     local relation = data.relations[id]

@@ -95,11 +95,10 @@ function M.createBinding(data, params)
   M.reparentArrow(data, params.fromId)
 end
 
----@param model CanvasModel
----@param arrow table
----@param terminal "start"|"end"
-function M.updateArrowTerminal(model, arrow, terminal)
-  local point = relationUtils.getArrowInfo(model, arrow)[terminal]
+---@param params { model: CanvasModel, arrow: table, terminal: "start"|"end" }
+function M.updateArrowTerminal(params)
+  local arrow, terminal = params.arrow, params.terminal
+  local point = relationUtils.getArrowInfo(params.model, arrow)[terminal]
   arrow.props[terminal] = relationShape.makePoint(point.x, point.y)
 end
 

@@ -1,8 +1,7 @@
 ---
 name: update-user-docs
-description: Update README.md and the help file when a feature or behavior change ships. Run when the dev invokes it manually so the docs are part of the change that is ready for review. Optionally pass a PR number for an already-merged PR.
-metadata:
-  argument-hint: "[PR number]"
+description: Update README.md and the help file when a feature or behavior change ships. Use when a change a user would notice needs the docs. Optionally pass a PR number for an already-merged PR.
+argument-hint: "[PR number]"
 ---
 
 # Update Docs

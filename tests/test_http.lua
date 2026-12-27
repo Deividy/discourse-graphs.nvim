@@ -305,4 +305,16 @@ T["http: run turns a raised error into the callback's error"] = function()
   eq(err.message, "refused")
 end
 
+T["http: a request that cannot start reaches the callback once"] = function()
+  local received = {}
+  http.run(function()
+    http.await(function()
+      error("EAGAIN", 0)
+    end)
+  end, function(err)
+    table.insert(received, err.message)
+  end)
+  eq(received, { "EAGAIN" })
+end
+
 return T

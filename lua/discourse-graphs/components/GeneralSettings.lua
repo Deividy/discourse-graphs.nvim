@@ -245,8 +245,9 @@ local setSetting = function(context, setting, value)
       return
     end
   end
-  context.plugin.settings[setting.key] = value
-  context.save()
+  context.save(function(settings)
+    settings[setting.key] = value
+  end)
   local afterSave = AFTER_SAVE[setting.key]
   if afterSave then
     afterSave(context.plugin, value)
@@ -256,7 +257,10 @@ end
 local collectFolders
 collectFolders = function(folderPath, relativePath, folders)
   for name, kind in vim.fs.dir(folderPath) do
-    if kind == "directory" and not vim.startswith(name, ".") then
+    local isListed = kind == "directory"
+      and name ~= "node_modules"
+      and not vim.startswith(name, ".")
+    if isListed then
       local path = relativePath == "" and name or relativePath .. "/" .. name
       table.insert(folders, path)
       collectFolders(vim.fs.joinpath(folderPath, name), path, folders)

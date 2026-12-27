@@ -1,4 +1,5 @@
 local jsString = require("discourse-graphs.utils.jsString")
+local lists = require("discourse-graphs.utils.lists")
 local scratchView = require("discourse-graphs.components.scratchView")
 
 local M = {}
@@ -22,14 +23,6 @@ local NO_TEMPLATES_TEXT = "No template files found."
 ---@field onSecondary fun()
 ---@field mappings? table<string, ScratchMapping>
 ---@field hint? string
-
-local indexById = function(items)
-  local byId = {}
-  for _, item in ipairs(items) do
-    byId[item.id] = item
-  end
-  return byId
-end
 
 local sortByName = function(nodeTypes)
   local sorted = vim.list_slice(nodeTypes)
@@ -110,8 +103,8 @@ local makeTypeSection = function(params)
 end
 
 local makeTripleSection = function(source, selection)
-  local nodeTypeById = indexById(source.nodeTypes)
-  local relationTypeById = indexById(source.relationTypes)
+  local nodeTypeById = lists.indexBy(source.nodeTypes, "id")
+  local relationTypeById = lists.indexBy(source.relationTypes, "id")
   local items = {}
   for _, relation in ipairs(source.relationTriples) do
     local sourceType = nodeTypeById[relation.sourceId]

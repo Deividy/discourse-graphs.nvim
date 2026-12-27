@@ -37,6 +37,7 @@ local TARGET_ANCHOR = { x = 0, y = 0.5 }
 
 M.NODE_NOT_ON_CANVAS_MESSAGE = "The node is no longer on the canvas"
 M.SHAPE_NOT_ON_CANVAS_MESSAGE = "The shape is no longer on the canvas"
+M.LOCKED_SHAPE_MESSAGE = "The shape is locked"
 
 ---@class CanvasItem
 ---@field kind "node"|"relation"|"other"
@@ -62,6 +63,7 @@ M.SHAPE_NOT_ON_CANVAS_MESSAGE = "The shape is no longer on the canvas"
 
 ---@class CanvasDescription
 ---@field uuid? string
+---@field currentPageId string
 ---@field pages CanvasPage[]
 ---@field itemsById table<string, CanvasItem>
 
@@ -164,6 +166,7 @@ function M.describeCanvas(params)
   local meta = fileState.data.meta
   local description = {
     uuid = type(meta) == "table" and meta.uuid or nil,
+    currentPageId = canvasRecords.getCurrentPageId(context.model),
     pages = {},
     itemsById = {},
   }
@@ -255,7 +258,7 @@ end
 
 local ensureNodeShape = function(data, content, params)
   local plugin, nodeFile = params.plugin, params.nodeFile
-  local pageId = canvasRecords.ensurePage(data)
+  local pageId = params.pageId or canvasRecords.ensurePage(data)
   local blockRefId, markdown = assetStore.ensureBlockRefForFile({
     plugin = plugin,
     canvasFile = params.canvasFile,
@@ -301,6 +304,9 @@ local needShape = function(model, shapeId)
   local shape = model.recordsById[shapeId]
   if not shape or shape.typeName ~= "shape" then
     return nil, errors.new("invalidArgument", M.SHAPE_NOT_ON_CANVAS_MESSAGE)
+  end
+  if canvasRecords.isLocked(model, shape) then
+    return nil, errors.new("invalidArgument", M.LOCKED_SHAPE_MESSAGE)
   end
   return shape, nil
 end
@@ -459,8 +465,8 @@ function M.addRelatedNodeShape(params)
 
   local shapeId
   local result = update(params, function(data, content)
-    local node =
-      needNodeShape(canvasRecords.makeModel(data), params.nodeShapeId)
+    local model = canvasRecords.makeModel(data)
+    local node = needNodeShape(model, params.nodeShapeId)
     if not node then
       return nil, errors.new("invalidArgument", M.NODE_NOT_ON_CANVAS_MESSAGE)
     end
@@ -468,6 +474,7 @@ function M.addRelatedNodeShape(params)
       plugin = params.plugin,
       canvasFile = params.canvasFile,
       nodeFile = params.targetFile,
+      pageId = canvasRecords.getPageId(model, node),
       position = {
         x = node.x + node.props.w + RELATED_NODE_GAP_PX,
         y = node.y,

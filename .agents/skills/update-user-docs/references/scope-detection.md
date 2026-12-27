@@ -19,7 +19,7 @@ Use this question to determine whether a code change requires a documentation up
 - Internal refactor with no user-visible change
 - Bug fix that restores already-documented behavior
 - Test-only changes
-- Dev tooling changes, CI, or formatting, unless the commands under "Tests" in `README.md` changed
+- Dev tooling changes, CI, or formatting, unless the commands under "Development" in `README.md` changed
 - Performance optimization with no user-facing behavior change
 
 If no docs update is needed, inform the dev and stop.
@@ -30,12 +30,14 @@ Paths are under `lua/discourse-graphs/` unless they start with another folder.
 
 | Changed file | `README.md` section | `doc/discourse-graphs.txt` section |
 | --- | --- | --- |
-| `plugin/discourse-graphs.lua`, `utils/registerCommands.lua` | Commands, Mappings | 3, 4 |
-| `config.lua`, `init.lua` | Configuration | 2, 10 |
-| `components/*Settings.lua` | Settings | 5 |
-| `utils/specExport.lua`, `utils/specImport.lua` | Schema export and import | 6 |
-| `components/FeedbackModal.lua`, `utils/helpMenu.lua` | Neovim-only entry points, Sync backend | 7 |
-| `utils/fileChangeListener.lua`, `utils/fileChangeSync.lua` | Files | 8, 12 |
-| `utils/supabaseContext.lua`, `utils/syncDgNodesToSupabase.lua`, `utils/publishNode.lua`, `utils/importNodes.lua` | Sync backend | 9 |
+| `plugin/discourse-graphs.lua`, `utils/registerCommands.lua` | Commands, Keys | 3, 4 |
+| `config.lua`, `init.lua` | Install | 2, 10 |
+| `components/*Settings.lua` | Settings and help | 5 |
+| `utils/specExport.lua`, `utils/specImport.lua` | Settings and help | 6 |
+| `components/FeedbackModal.lua`, `utils/helpMenu.lua` | Settings and help | 7 |
+| `utils/fileChangeListener.lua`, `utils/fileChangeSync.lua` | None | 8, 13 |
+| `utils/supabaseContext.lua`, `utils/syncDgNodesToSupabase.lua`, `utils/publishNode.lua`, `utils/importNodes.lua` | Sync | 9 |
 | `health.lua` | Help | 11 |
-| Any file, when behavior now differs from Obsidian | Known differences from Obsidian | 12 |
+| `utils/codeReferences.lua`, `utils/codeContext.lua` | How to use | 12 |
+| `components/canvas/`, `components/graphView.lua`, `utils/baseForNodeType.lua` | Canvas, Commands | 3 |
+| Any file, when a limit, a file format or a difference from Obsidian changes | None | 13 |

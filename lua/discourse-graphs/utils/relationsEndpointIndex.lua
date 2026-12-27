@@ -1,6 +1,5 @@
 local json = require("discourse-graphs.utils.json")
-local isTruthy =
-  require("discourse-graphs.utils.discourseLinkFrontmatter").isTruthy
+local values = require("discourse-graphs.utils.values")
 
 local M = {}
 
@@ -35,10 +34,10 @@ function M.buildEndpointIndex(relations)
   end
 
   for _, relation in ipairs(M.listRelations(relations)) do
-    if isTruthy(relation.source) then
+    if values.isTruthy(relation.source) then
       fileUnder(relation.source, relation)
     end
-    local hasOtherEnd = isTruthy(relation.destination)
+    local hasOtherEnd = values.isTruthy(relation.destination)
       and relation.destination ~= relation.source
     if hasOtherEnd then
       fileUnder(relation.destination, relation)

@@ -282,12 +282,13 @@ local saveSettings = function(context)
     return
   end
 
-  local updatedNodeTypes = vim.list_slice(settings.nodeTypes)
-  local _, index = findById(updatedNodeTypes, editing.nodeType.id)
-  updatedNodeTypes[index or #updatedNodeTypes + 1] = json.copy(editing.nodeType)
-  settings.nodeTypes = updatedNodeTypes
   editing.savedAs = json.encode(editing.nodeType)
-  context.save()
+  context.save(function(current)
+    local nodeTypes = vim.list_slice(current.nodeTypes)
+    local _, index = findById(nodeTypes, editing.nodeType.id)
+    nodeTypes[index or #nodeTypes + 1] = json.copy(editing.nodeType)
+    current.nodeTypes = nodeTypes
+  end)
 end
 
 local handleNodeTypeChange = function(context, nodeType, field, value)
@@ -571,12 +572,12 @@ local confirmDeleteNodeType = function(context, nodeType)
       )
       return
     end
-    local settings = context.plugin.settings
-    settings.nodeTypes = vim.tbl_filter(function(candidate)
-      return candidate.id ~= nodeType.id
-    end, settings.nodeTypes)
     context.tab.editing = nil
-    context.save()
+    context.save(function(settings)
+      settings.nodeTypes = vim.tbl_filter(function(candidate)
+        return candidate.id ~= nodeType.id
+      end, settings.nodeTypes)
+    end)
     notice("Node type deleted successfully")
   end)
 end

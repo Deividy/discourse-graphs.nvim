@@ -1,5 +1,6 @@
 local async = require("discourse-graphs.utils.async")
 local http = require("discourse-graphs.utils.http")
+local lists = require("discourse-graphs.utils.lists")
 local schemaMatching = require("discourse-graphs.utils.schemaMatching")
 local tripleMatching = require("discourse-graphs.utils.tripleMatching")
 
@@ -32,27 +33,6 @@ end
 
 local isTriple = function(row)
   return refsOf(row).source ~= nil and refsOf(row).destination ~= nil
-end
-
-local toUniqueList = function(values)
-  local unique = {}
-  local isListed = {}
-  for _, value in ipairs(values) do
-    if not isListed[value] then
-      isListed[value] = true
-      table.insert(unique, value)
-    end
-  end
-  return unique
-end
-
-local findEnd = function(rel, conceptId)
-  for _, concept in ipairs(rel.concepts_of_relation) do
-    if concept.id == conceptId then
-      return concept
-    end
-  end
-  return nil
 end
 
 local fetchSchemas = function(client, ids)
@@ -129,7 +109,7 @@ function M.selectSourceTripleRids(params)
       result[rel.id] = ridOf(schema)
     elseif schema then
       local endIdentity = function(conceptId)
-        local relationEnd = findEnd(rel, conceptId)
+        local relationEnd = lists.findById(rel.concepts_of_relation, conceptId)
         local endSchema = relationEnd
           and relationEnd.schema_id
           and schemasById[relationEnd.schema_id]
@@ -172,7 +152,7 @@ local fetchSourceTripleRids = function(client, relations)
       table.insert(schemaIds, concept.schema_id)
     end
   end
-  addSchemas(fetchSchemas(client, toUniqueList(schemaIds)))
+  addSchemas(fetchSchemas(client, lists.toUniqueList(schemaIds)))
 
   local relationTypeIds = {}
   for _, rel in ipairs(relations) do
@@ -181,7 +161,7 @@ local fetchSourceTripleRids = function(client, relations)
       table.insert(relationTypeIds, schema.id)
     end
   end
-  relationTypeIds = toUniqueList(relationTypeIds)
+  relationTypeIds = lists.toUniqueList(relationTypeIds)
 
   local candidateTriples = {}
   if #relationTypeIds > 0 then
@@ -204,7 +184,7 @@ local fetchSourceTripleRids = function(client, relations)
         end
       end
     end
-    addSchemas(fetchSchemas(client, toUniqueList(endIds)))
+    addSchemas(fetchSchemas(client, lists.toUniqueList(endIds)))
   end
 
   local spaceIds = {}
@@ -215,8 +195,11 @@ local fetchSourceTripleRids = function(client, relations)
     table.insert(spaceIds, row.space_id)
   end
   local importNodes = require("discourse-graphs.utils.importNodes")
-  local spaceError, spaceInfo =
-    async.call(importNodes.getSpaceInfoFromIds, client, toUniqueList(spaceIds))
+  local spaceError, spaceInfo = async.call(
+    importNodes.getSpaceInfoFromIds,
+    client,
+    lists.toUniqueList(spaceIds)
+  )
   if spaceError then
     error(spaceError, 0)
   end

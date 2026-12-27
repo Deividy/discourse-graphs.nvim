@@ -367,4 +367,17 @@ T["type utils: repeated labels and complements are flagged"] = function()
   })
 end
 
+T["settings: a save keeps what another Neovim wrote in local.json"] = function()
+  local workspacePath = helpers.makeWorkspace()
+  local plugin = helpers.getPlugin(workspacePath)
+  local path = workspacePath .. "/.discourse-graphs/local.json"
+  local own = vim.json.decode(helpers.readFile(path))
+  own.username = "Grace"
+  helpers.writeFile(path, vim.json.encode(own))
+  pluginRegistry.saveSettings(plugin, function(settings)
+    settings.showIdsInFrontmatter = true
+  end)
+  eq(vim.json.decode(helpers.readFile(path)).username, "Grace")
+end
+
 return T

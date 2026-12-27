@@ -6,15 +6,13 @@ local fileUtils = require("discourse-graphs.utils.file")
 local json = require("discourse-graphs.utils.json")
 local notice = require("discourse-graphs.utils.notice").notice
 local workspace = require("discourse-graphs.utils.workspace")
+local uuidv4 = require("discourse-graphs.utils.generateUid").uuidv4
 
 local M = {}
 
 local TLDRAW_FILE_FORMAT_VERSION = 1
 local SCHEMA_VERSION = 2
 local JSON_GAP = "\t"
-local UUID_BYTES = 16
-local UUID_VERSION_BYTE = 7
-local UUID_VARIANT_BYTE = 9
 local MAX_UNREADABLE_SAVE_RETRIES = 3
 local MAX_DIVERGED_SAVE_RETRIES = 3
 local CANVAS_FILENAME_DATE_FORMAT = "%Y-%m-%d-%H%M"
@@ -65,26 +63,6 @@ M.INVALID_CANVAS_DATA_MESSAGE =
 M.hasCanvasBlock = canvasFileSync.hasCanvasBlock
 M.parseCanvasFileState = canvasFileSync.parseCanvasFileState
 
----@return string
-function M.randomUUID()
-  local bytes = { vim.uv.random(UUID_BYTES):byte(1, UUID_BYTES) }
-  bytes[UUID_VERSION_BYTE] =
-    bit.bor(bit.band(bytes[UUID_VERSION_BYTE], 0x0f), 0x40)
-  bytes[UUID_VARIANT_BYTE] =
-    bit.bor(bit.band(bytes[UUID_VARIANT_BYTE], 0x3f), 0x80)
-  local hex = table.concat(vim.tbl_map(function(byte)
-    return string.format("%02x", byte)
-  end, bytes))
-  return string.format(
-    "%s-%s-%s-%s-%s",
-    hex:sub(1, 8),
-    hex:sub(9, 12),
-    hex:sub(13, 16),
-    hex:sub(17, 20),
-    hex:sub(21, 32)
-  )
-end
-
 local makeDefaultSchema = function()
   local sequences = json.object({})
   for _, sequence in ipairs(DEFAULT_SEQUENCES) do
@@ -110,7 +88,7 @@ end
 ---@return TldrawPluginMetaData
 function M.getTLMetaTemplate(pluginVersion, uuid)
   return json.object({
-    uuid = uuid or M.randomUUID(),
+    uuid = uuid or uuidv4(),
     ["plugin-version"] = pluginVersion,
     ["tldraw-version"] = constants.TLDRAW_VERSION,
   }, { "uuid", "plugin-version", "tldraw-version" })
@@ -165,7 +143,7 @@ function M.createEmptyTldrawContent(pluginVersion, tags)
   local tlData = M.getTLDataTemplate({
     pluginVersion = pluginVersion,
     tldrawFile = M.createRawTldrawFile(),
-    uuid = M.randomUUID(),
+    uuid = uuidv4(),
   })
   local frontmatter = M.frontmatterTemplate(
     string.format("%s: true", constants.FRONTMATTER_KEY),

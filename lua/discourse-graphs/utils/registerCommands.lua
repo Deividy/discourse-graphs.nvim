@@ -10,6 +10,7 @@ local notice = require("discourse-graphs.utils.notice").notice
 local pluginRegistry = require("discourse-graphs.plugin")
 local picker = require("discourse-graphs.components.picker")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
+local values = require("discourse-graphs.utils.values")
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
@@ -47,23 +48,6 @@ local CONVERT_INTO_ID = "convert-into"
 
 local readFrontmatter = function(file)
   return frontmatterUtils.getFrontmatter(file) or {}
-end
-
-local toNonEmptyString = function(value)
-  if type(value) == "string" and value ~= "" then
-    return value
-  end
-  return nil
-end
-
-local isTruthy = function(value)
-  local isNotANumber = value ~= value
-  return value ~= nil
-    and value ~= vim.NIL
-    and value ~= false
-    and value ~= 0
-    and value ~= ""
-    and not isNotANumber
 end
 
 local needActiveFile = function(plugin, editor)
@@ -158,7 +142,7 @@ local createDiscourseNode = function(plugin, editor)
     return
   end
   local selectedText =
-    toNonEmptyString(jsString.trim(editorUtils.getSelection(editor)))
+    values.toNonEmptyString(jsString.trim(editorUtils.getSelection(editor)))
   openModifyNodeModal({
     nodeTypes = plugin.settings.nodeTypes,
     plugin = plugin,
@@ -169,7 +153,8 @@ local createDiscourseNode = function(plugin, editor)
 end
 
 local isAlreadyDiscourseNode = function(plugin, file)
-  local fileNodeTypeId = toNonEmptyString(readFrontmatter(file).nodeTypeId)
+  local fileNodeTypeId =
+    values.toNonEmptyString(readFrontmatter(file).nodeTypeId)
   return fileNodeTypeId ~= nil
     and typeUtils.getNodeTypeById(plugin, fileNodeTypeId) ~= nil
 end
@@ -240,6 +225,7 @@ local convertInto = function(plugin, editor, argument)
   local editorMenuUtils = lazyRequire.need("utils.editorMenuUtils")
   local isImage = editorMenuUtils.isImageFile(file)
   if not isImage and isAlreadyDiscourseNode(plugin, file) then
+    notice("Current page is already a discourse node", INFO_NOTICE_MS)
     return
   end
   local isCode = not isImage and file.extension:lower() ~= MARKDOWN_EXTENSION
@@ -301,7 +287,7 @@ local modifyDiscourseNode = function(plugin, editor)
   if not file then
     return
   end
-  local nodeTypeId = toNonEmptyString(readFrontmatter(file).nodeTypeId)
+  local nodeTypeId = values.toNonEmptyString(readFrontmatter(file).nodeTypeId)
   if not nodeTypeId then
     notice("Not a discourse node (no nodeTypeId)", INFO_NOTICE_MS)
     return
@@ -406,18 +392,17 @@ local syncDiscourseNodesToSupabase = function(plugin)
     return
   end
   local sync = lazyRequire.need("utils.syncDgNodesToSupabase")
-  sync.findOrphanedNodes(plugin, function(err, orphanedNodeIds)
-    if err or #orphanedNodeIds == 0 then
+  sync.findOrphans(plugin, function(err, orphanedIds)
+    if err or #orphanedIds == 0 then
       syncNodes(plugin, false)
       return
     end
     picker.confirm({
       title = "Sync discourse nodes to Supabase",
       message = string.format(
-        "%d node(s) in the database are not in this folder. "
-          .. "Delete them, and the relations and types that are gone, "
-          .. "from the database?",
-        #orphanedNodeIds
+        "%d node(s), relation(s) or type(s) in the database are not in "
+          .. "this folder. Delete them from the database?",
+        #orphanedIds
       ),
       confirmLabel = "Delete",
       cancelLabel = "Keep",
@@ -439,15 +424,15 @@ local publishDiscourseNode = function(plugin, editor)
   end
 
   local frontmatter = readFrontmatter(file)
-  if not isTruthy(frontmatter.nodeTypeId) then
+  if not values.isTruthy(frontmatter.nodeTypeId) then
     notice("Not a discourse node (no nodeTypeId)", INFO_NOTICE_MS)
     return
   end
-  if isTruthy(frontmatter.importedFromRid) then
+  if values.isTruthy(frontmatter.importedFromRid) then
     notice("Imported nodes cannot be published", INFO_NOTICE_MS)
     return
   end
-  if not isTruthy(frontmatter.nodeInstanceId) then
+  if not values.isTruthy(frontmatter.nodeInstanceId) then
     notice("Please sync the node first")
     return
   end

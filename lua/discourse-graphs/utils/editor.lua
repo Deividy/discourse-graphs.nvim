@@ -48,9 +48,14 @@ local makeCommandRange = function(bufnr, commandOptions)
 
   local startText = readLine(bufnr, firstLine)
   local endText = readLine(bufnr, lastLine)
+  local isExclusive = vim.o.selection == "exclusive"
   return {
     from = { line = firstLine, ch = math.min(visualStart[2], #startText) },
-    to = { line = lastLine, ch = findCharacterEnd(endText, visualEnd[2]) },
+    to = {
+      line = lastLine,
+      ch = isExclusive and math.min(visualEnd[2], #endText)
+        or findCharacterEnd(endText, visualEnd[2]),
+    },
   }
 end
 

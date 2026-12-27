@@ -14,12 +14,6 @@ local getFile = function(plugin, path)
   return assert(workspace.getFileByPath(plugin, path))
 end
 
-local listPaths = function(files)
-  return vim.tbl_map(function(file)
-    return file.path
-  end, files)
-end
-
 T["metadataCache: frontmatter comes from the head of the file"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   local frontmatter =

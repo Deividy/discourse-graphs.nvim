@@ -400,7 +400,7 @@ local saveSession = function(client, session)
   local ok, err =
     pcall(localStorage.setItem, client.storageKey, toStoredSession(session))
   if not ok then
-    console.error(err)
+    console.error("Could not store the session:", err)
   end
 end
 
@@ -512,7 +512,20 @@ function M.run(fn, callback)
       callback(nil, resumed[2])
       return
     end
-    resumed[2](step)
+    local isResumed = false
+    local resume = function(...)
+      if not isResumed then
+        isResumed = true
+        step(...)
+      end
+    end
+    local isStarted, startError = pcall(resumed[2], resume)
+    if not isStarted then
+      if isResumed then
+        error(startError, 0)
+      end
+      resume(startError)
+    end
   end
   step()
 end

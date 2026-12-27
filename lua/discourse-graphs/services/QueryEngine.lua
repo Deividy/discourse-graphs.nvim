@@ -7,10 +7,12 @@ local getDiscourseNodeFormatExpression = require(
   "discourse-graphs.utils.getDiscourseNodeFormatExpression"
 ).getDiscourseNodeFormatExpression
 local jsString = require("discourse-graphs.utils.jsString")
+local lists = require("discourse-graphs.utils.lists")
 local metadataCache = require("discourse-graphs.utils.metadataCache")
 local titleFromTaggedLine =
   require("discourse-graphs.utils.taggedLine").titleFromTaggedLine
 local utf16 = require("discourse-graphs.utils.utf16")
+local values = require("discourse-graphs.utils.values")
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
@@ -35,14 +37,6 @@ local NO_FRONTMATTER = {}
 ---@field plugin DiscourseGraphPlugin
 local QueryEngine = {}
 QueryEngine.__index = QueryEngine
-
-local isTruthy = function(value)
-  return value ~= nil
-    and value ~= vim.NIL
-    and value ~= false
-    and value ~= ""
-    and value ~= 0
-end
 
 local readFrontmatter = function(plugin, file)
   return metadataCache.getFrontmatter(plugin, file) or NO_FRONTMATTER
@@ -89,15 +83,6 @@ local isExistingRelatedFile = function(file, existingRelatedFiles)
   return false
 end
 
-local findNodeTypeById = function(nodeTypes, nodeTypeId)
-  for _, nodeType in ipairs(nodeTypes) do
-    if nodeType.id == nodeTypeId then
-      return nodeType
-    end
-  end
-  return nil
-end
-
 local findPatternMatch = function(patterns, validNodeTypes, fileName)
   for _, pattern in ipairs(patterns) do
     local isUsable = pattern.enabled
@@ -108,7 +93,7 @@ local findPatternMatch = function(patterns, validNodeTypes, fileName)
         )
         ~= nil
     local matchedNodeType = isMatch
-      and findNodeTypeById(validNodeTypes, pattern.nodeTypeId)
+      and lists.findById(validNodeTypes, pattern.nodeTypeId)
     if matchedNodeType then
       return pattern, matchedNodeType
     end
@@ -120,7 +105,7 @@ local indexNodeTypesByTag = function(nodeTypes)
   local nodeTypeByTag = {}
   local hasTags = false
   for _, nodeType in ipairs(nodeTypes) do
-    if isTruthy(nodeType.tag) then
+    if values.isTruthy(nodeType.tag) then
       hasTags = true
       nodeTypeByTag[jsString.toLowerCase(nodeType.tag)] = {
         nodeType = nodeType,
@@ -222,8 +207,11 @@ function QueryEngine:searchDiscourseNodesByTitle(query, nodeTypeId)
   local files = {}
   for _, file in ipairs(workspace.getMarkdownFiles(self.plugin)) do
     local frontmatter = readFrontmatter(self.plugin, file)
-    local isWantedType = isTruthy(frontmatter.nodeTypeId)
-      and (not isTruthy(nodeTypeId) or frontmatter.nodeTypeId == nodeTypeId)
+    local isWantedType = values.isTruthy(frontmatter.nodeTypeId)
+      and (
+        not values.isTruthy(nodeTypeId)
+        or frontmatter.nodeTypeId == nodeTypeId
+      )
     if isWantedType and self:fuzzySearch(file.basename, query) then
       table.insert(files, file)
     end
@@ -278,7 +266,7 @@ end
 ---@param search string
 ---@return boolean
 function QueryEngine:fuzzySearch(target, search)
-  if not isTruthy(search) or not isTruthy(target) then
+  if not values.isTruthy(search) or not values.isTruthy(target) then
     return false
   end
   local targetLower = jsString.toLowerCase(target)
@@ -322,8 +310,8 @@ function QueryEngine:scanForBulkImportCandidates(patterns, validNodeTypes)
   local candidates = {}
   for _, file in ipairs(workspace.getMarkdownFiles(self.plugin)) do
     local currentNodeTypeId = readFrontmatter(self.plugin, file).nodeTypeId
-    local isAlreadyNode = isTruthy(currentNodeTypeId)
-      and findNodeTypeById(validNodeTypes, currentNodeTypeId) ~= nil
+    local isAlreadyNode = values.isTruthy(currentNodeTypeId)
+      and lists.findById(validNodeTypes, currentNodeTypeId) ~= nil
     local pattern, matchedNodeType
     if not isAlreadyNode then
       pattern, matchedNodeType =
@@ -351,8 +339,8 @@ function QueryEngine:getImportedNodePages()
   for _, file in ipairs(workspace.getMarkdownFiles(self.plugin)) do
     if vim.startswith(file.path, IMPORT_FOLDER_PREFIX) then
       local frontmatter = readFrontmatter(self.plugin, file)
-      local isImportedNode = isTruthy(frontmatter.importedFromRid)
-        and isTruthy(frontmatter.nodeInstanceId)
+      local isImportedNode = values.isTruthy(frontmatter.importedFromRid)
+        and values.isTruthy(frontmatter.nodeInstanceId)
       if isImportedNode then
         table.insert(files, file)
       end
@@ -365,7 +353,7 @@ end
 function QueryEngine:getFilesWithNodeInstanceId()
   local files = {}
   for _, file in ipairs(workspace.getMarkdownFiles(self.plugin)) do
-    if isTruthy(readFrontmatter(self.plugin, file).nodeInstanceId) then
+    if values.isTruthy(readFrontmatter(self.plugin, file).nodeInstanceId) then
       table.insert(files, file)
     end
   end
@@ -379,9 +367,9 @@ function QueryEngine:getFilesWithNodeTypeId(opts)
   local files = {}
   for _, file in ipairs(workspace.getMarkdownFiles(self.plugin)) do
     local frontmatter = readFrontmatter(self.plugin, file)
-    local isImported = isTruthy(frontmatter.importedFromRid)
-      or isTruthy(frontmatter.importedFromSpaceUri)
-    local isWanted = isTruthy(frontmatter.nodeTypeId)
+    local isImported = values.isTruthy(frontmatter.importedFromRid)
+      or values.isTruthy(frontmatter.importedFromSpaceUri)
+    local isWanted = values.isTruthy(frontmatter.nodeTypeId)
       and not (excludeImported and isImported)
     if isWanted then
       table.insert(files, file)
@@ -487,8 +475,8 @@ function M.getImportedNodesRaw(params)
   local entries = {}
   for _, file in ipairs(engine:getImportedNodePages()) do
     local frontmatter = readFrontmatter(params.plugin, file)
-    local hasBothIds = isTruthy(frontmatter.importedFromRid)
-      and isTruthy(frontmatter.nodeInstanceId)
+    local hasBothIds = values.isTruthy(frontmatter.importedFromRid)
+      and values.isTruthy(frontmatter.nodeInstanceId)
     if hasBothIds then
       table.insert(entries, {
         importedFromRid = frontmatter.importedFromRid,

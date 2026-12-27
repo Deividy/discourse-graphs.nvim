@@ -80,7 +80,7 @@ T["feedback: the payload has upstream's fields and the version"] = function()
       type = "featureRequest",
     })),
     '{"email":"ada@example.org","title":"Search is slow",'
-      .. '"type":"featureRequest","pluginVersion":"neovim-0.1.0"}'
+      .. '"type":"featureRequest","pluginVersion":"neovim-0.2.0"}'
   )
   eq(FeedbackModal.FEEDBACK_TYPE_LABELS, {
     feedback = "Feedback",
@@ -143,7 +143,7 @@ T["feedback: the answers are posted as JSON to the feedback route"] = function()
     capture.request:match("\r\n\r\n(.*)$"),
     '{"email":"ada@example.org","title":"Search is slow",'
       .. '"description":"It takes 3s","type":"featureRequest",'
-      .. '"pluginVersion":"neovim-0.1.0"}'
+      .. '"pluginVersion":"neovim-0.2.0"}'
   )
 end
 
@@ -163,7 +163,7 @@ T["feedback: an image goes with the answers as base64"] = function()
   eq(
     capture.request:match("\r\n\r\n(.*)$"),
     '{"email":"ada@example.org","title":"Broken","type":"bugReport",'
-      .. '"pluginVersion":"neovim-0.1.0","screenshot":{"data":"iVBORwAB",'
+      .. '"pluginVersion":"neovim-0.2.0","screenshot":{"data":"iVBORwAB",'
       .. '"mimeType":"image/png","name":"shot one.PNG"}}'
   )
 end

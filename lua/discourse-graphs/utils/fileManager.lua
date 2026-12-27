@@ -1,4 +1,5 @@
 local config = require("discourse-graphs.config")
+local errors = require("discourse-graphs.utils.errors")
 local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local json = require("discourse-graphs.utils.json")
 local pluginModule = require("discourse-graphs.plugin")
@@ -51,21 +52,17 @@ local makeContext = function(plugin)
   }
 end
 
-local getFolder = function(path)
-  return path:match("^(.*)/[^/]*$") or ""
-end
-
 local splitSubpath = function(link)
   local path, subpath = link:match("^([^#]*)(#.*)$")
   return path or link, subpath or ""
 end
 
 local toRelativePath = function(path, sourcePath)
-  local folder = getFolder(sourcePath)
+  local folder = workspace.getParentPath(sourcePath)
   local climb = ""
   while folder ~= "" and not vim.startswith(path, folder .. "/") do
     climb = "../" .. climb
-    folder = getFolder(folder)
+    folder = workspace.getParentPath(folder)
   end
   return climb .. (folder == "" and path or path:sub(#folder + 2))
 end
@@ -435,7 +432,14 @@ local updateLinks = function(plugin, resolvedReferences, file, renamed)
     end)
     firstError = firstError or result.error
   end
-  notice(string.format("Updated %s.", affected))
+  notice(
+    firstError
+        and string.format(
+          "Could not update every link: %s",
+          errors.message(firstError)
+        )
+      or string.format("Updated %s.", affected)
+  )
   return firstError
 end
 

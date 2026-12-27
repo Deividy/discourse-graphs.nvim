@@ -7,6 +7,9 @@ local NANOID_ALPHABET =
 local NANOID_DEFAULT_SIZE = 21
 local NANOID_INDEX_MASK = 63
 local DEFAULT_PREFIX = "dg"
+local UUID_BYTES = 16
+local UUID_VERSION_BYTE = 7
+local UUID_VARIANT_BYTE = 9
 local UUID_VERSION_DIGIT = "7"
 local UUID_VARIANT_BITS = 0x80
 local RAND_A_LIMIT = 0x1000
@@ -62,6 +65,26 @@ function M.nanoid(size)
     table.insert(characters, NANOID_ALPHABET:sub(index, index))
   end
   return table.concat(characters)
+end
+
+---@return string
+function M.uuidv4()
+  local bytes = { vim.uv.random(UUID_BYTES):byte(1, UUID_BYTES) }
+  bytes[UUID_VERSION_BYTE] =
+    bit.bor(bit.band(bytes[UUID_VERSION_BYTE], 0x0f), 0x40)
+  bytes[UUID_VARIANT_BYTE] =
+    bit.bor(bit.band(bytes[UUID_VARIANT_BYTE], 0x3f), 0x80)
+  local hex = table.concat(vim.tbl_map(function(byte)
+    return string.format("%02x", byte)
+  end, bytes))
+  return string.format(
+    "%s-%s-%s-%s-%s",
+    hex:sub(1, 8),
+    hex:sub(9, 12),
+    hex:sub(13, 16),
+    hex:sub(17, 20),
+    hex:sub(21, 32)
+  )
 end
 
 ---@return string

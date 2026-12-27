@@ -7,6 +7,7 @@ local jsString = require("discourse-graphs.utils.jsString")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local supabaseContext = require("discourse-graphs.utils.supabaseContext")
 local typeUtils = require("discourse-graphs.utils.typeUtils")
+local values = require("discourse-graphs.utils.values")
 
 local M = {}
 
@@ -40,19 +41,12 @@ local parseLiteralContent = function(literalContent)
   return ok and type(parsed) == "table" and parsed or {}
 end
 
-local toNonEmptyString = function(value)
-  if type(value) == "string" and value ~= "" then
-    return value
-  end
-  return nil
-end
-
 local toRowWithTemplate = function(row)
   local content = parseLiteralContent(row.literal_content)
-  local templateName = toNonEmptyString(content.template)
+  local templateName = values.toNonEmptyString(content.template)
   local templateContent = content.template_content
-  local isUsable = toNonEmptyString(row.source_local_id)
-    and toNonEmptyString(row.name)
+  local isUsable = values.toNonEmptyString(row.source_local_id)
+    and values.toNonEmptyString(row.name)
     and row.space_id ~= nil
     and templateName
     and type(templateContent) == "string"

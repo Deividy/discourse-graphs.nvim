@@ -14,7 +14,6 @@ local importSelection = require("discourse-graphs.utils.importSelection")
 local importedNodeContent =
   require("discourse-graphs.utils.importedNodeContent")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
-local pluginModule = require("discourse-graphs.plugin")
 local rid = require("discourse-graphs.utils.rid")
 local sourceTriple = require("discourse-graphs.utils.sourceTriple")
 local spaceAuthorDisplay = require("discourse-graphs.utils.spaceAuthorDisplay")
@@ -31,7 +30,6 @@ local QUESTION_PATH =
   "DiscourseGraph/QUE - What is the airspeed of an unladen swallow.md"
 local CLAIM_ID = "019d7372-cace-7db2-ae9a-112f98f64454"
 local QUESTION_ID = "019d7372-cabd-7711-9949-64e7118e47ba"
-local CLAIM_INFORMS_QUESTION_ID = "rel3_Ik6CxQ0zNm8BeTh3WnA7j"
 local OTHER_SPACE_URI = "obsidian:a1b2c3d4e5f60718"
 
 local REQUIRED_MODULES = {

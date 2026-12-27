@@ -1,3 +1,4 @@
+local lists = require("discourse-graphs.utils.lists")
 local toTldrawColor =
   require("discourse-graphs.utils.tldrawColors").toTldrawColor
 
@@ -68,16 +69,8 @@ local buildRelationTypeFieldChanges = function(localRelationType, imported)
   end, imported)
 end
 
-local indexById = function(items)
-  local byId = {}
-  for _, item in ipairs(items) do
-    byId[item.id] = item
-  end
-  return byId
-end
-
 local buildTypeConflicts = function(params)
-  local localById = indexById(params.localTypes)
+  local localById = lists.indexBy(params.localTypes, "id")
   local conflicts = {}
   for _, imported in ipairs(params.importedTypes) do
     local localId = params.existingIds[imported.id]

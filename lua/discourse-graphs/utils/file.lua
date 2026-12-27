@@ -37,7 +37,7 @@ function M.getNewUniqueFilepath(params)
 
   local fname = toPath(filename)
   local num = 1
-  while workspace.getFileByPath(plugin, fname) do
+  while workspace.exists(vim.fs.joinpath(plugin.workspacePath, fname)) do
     fname = toPath(string.format("%s %d.%s", base, num, extension))
     num = num + 1
   end

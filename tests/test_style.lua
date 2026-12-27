@@ -6,9 +6,16 @@ local T = MiniTest.new_set()
 
 local MAX_COLUMNS = 80
 local SOURCE_FOLDERS = { "lua", "plugin", "scripts", "tests" }
-local SKIPPED_FOLDERS = { fixtures = true, deps = true, [".git"] = true }
+local SKIPPED_FOLDERS = {
+  fixtures = true,
+  deps = true,
+  ["local"] = true,
+  [".git"] = true,
+  [".claude"] = true,
+  [".worktrees"] = true,
+}
 local ANNOTATION_STARTS = { "^%s*%-%-%-@%a+", "^%s*%-%-%-| " }
-local ONLY_MARKDOWN_FILE = "README.md"
+local MARKDOWN_FILES = { "AGENTS.md", "CLAUDE.md", "README.md" }
 local SKILLS_FOLDER = ".agents/skills"
 
 local listFiles
@@ -101,13 +108,16 @@ T["style: no tabs and no trailing spaces"] = function()
   )
 end
 
-T["style: README.md is the only markdown file outside the skills"] = function()
+T["style: only the known markdown files are outside the skills"] = function()
   local skillsFolder = vim.fs.joinpath(helpers.ROOT, SKILLS_FOLDER) .. "/"
   local files = vim.tbl_filter(function(path)
     return not vim.startswith(path, skillsFolder)
   end, listFiles(helpers.ROOT, ".md", {}))
-  eq(#files <= 1, true)
-  eq(files[1], vim.fs.joinpath(helpers.ROOT, ONLY_MARKDOWN_FILE))
+  local names = vim.tbl_map(function(path)
+    return path:sub(#helpers.ROOT + 2)
+  end, files)
+  table.sort(names)
+  eq(names, MARKDOWN_FILES)
 end
 
 T["style: the plug mappings list every command id"] = function()

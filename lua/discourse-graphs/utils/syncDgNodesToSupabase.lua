@@ -13,11 +13,16 @@ local jsString = require("discourse-graphs.utils.jsString")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
 local getMimeTypeForPath =
   require("discourse-graphs.utils.mimeType").getMimeTypeForPath
+local lists = require("discourse-graphs.utils.lists")
+local maskNonProse = require("discourse-graphs.utils.maskNonProse").maskNonProse
 local notice = require("discourse-graphs.utils.notice").notice
+local relationsEndpointIndex =
+  require("discourse-graphs.utils.relationsEndpointIndex")
 local sourceSlot = require("discourse-graphs.utils.sourceSlot")
 local supabaseContextUtils = require("discourse-graphs.utils.supabaseContext")
 local isAcceptedSchema =
   require("discourse-graphs.utils.typeUtils").isAcceptedSchema
+local values = require("discourse-graphs.utils.values")
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
@@ -70,14 +75,6 @@ local syncStateByWorkspacePath = {}
 
 local await = http.await
 
-local isTruthy = function(value)
-  return value ~= nil
-    and value ~= vim.NIL
-    and value ~= false
-    and value ~= ""
-    and value ~= 0
-end
-
 local isAfter = function(time, reference)
   return type(time) == "number" and time > reference
 end
@@ -94,36 +91,17 @@ local toErrorJson = function(err)
   return json.encode(serverError, ERROR_INDENT)
 end
 
-local toSet = function(values)
-  local set = {}
-  for _, value in ipairs(values) do
-    set[value] = true
-  end
-  return set
-end
-
-local indexById = function(items, idKey)
-  local byId = {}
-  for _, item in ipairs(items or {}) do
-    byId[item[idKey]] = item
-  end
-  return byId
-end
-
-local listIds = function(items)
-  return vim.tbl_map(function(item)
-    return item.id
-  end, items)
-end
-
 local listRelations = function(relationInstancesData)
-  local relations = relationInstancesData.relations or {}
-  if not json.isObject(relations) then
-    return vim.tbl_values(relations)
+  return relationsEndpointIndex.listRelations(relationInstancesData.relations)
+end
+
+local listLocalSchemaIds = function(settings)
+  local ids = lists.listIds(settings.nodeTypes or {})
+  for _, key in ipairs({ "relationTypes", "discourseRelations" }) do
+    local accepted = vim.tbl_filter(isAcceptedSchema, settings[key] or {})
+    vim.list_extend(ids, lists.listIds(accepted))
   end
-  return vim.tbl_map(function(id)
-    return relations[id]
-  end, json.keys(relations))
+  return ids
 end
 
 local needModule = function(name)
@@ -198,7 +176,7 @@ local getAllNodeInstanceIdsFromSupabase = function(supabaseClient, spaceId)
   local seen = {}
   for _, content in ipairs(data) do
     local id = content.source_local_id
-    if isTruthy(id) and not seen[id] then
+    if values.isTruthy(id) and not seen[id] then
       seen[id] = true
       table.insert(sourceLocalIds, id)
     end
@@ -287,7 +265,7 @@ local deleteStaleSchemasAndFindMissing = function(params)
   end
   local diff = needModule("utils.schemaReconciliation").diffSchemaIds({
     databaseSchemaIds = databaseSchemaIds,
-    localSchemaIds = params.localSchemaIds,
+    localSchemaIds = listLocalSchemaIds(params.plugin.settings),
   })
   local staleSchemaIds = vim.tbl_filter(function(id)
     return diff.staleSchemaIds[id]
@@ -324,7 +302,7 @@ local findRelationIdsMissingSchema = function(params)
     items = vim.tbl_map(function(relation)
       return { id = relation.id, typeId = relation.type }
     end, params.relationInstances),
-    typeIds = params.relationTypeIds,
+    typeIds = lists.toSet(lists.listIds(params.relationTypes)),
   })
 end
 
@@ -374,6 +352,30 @@ local getOrphanedNodeInstanceIds = function(params)
   end, supabaseNodeIds)
 end
 
+local findStaleConceptIds = function(params)
+  local localIds = lists.toSet(listLocalSchemaIds(params.plugin.settings))
+  for _, relation in ipairs(listRelations(loadRelations(params.plugin))) do
+    localIds[relation.id] = true
+  end
+  local err, rows = getAllPages(params.supabaseClient, "my_concepts", {
+    select = "source_local_id",
+    space_id = "eq." .. params.context.spaceId,
+    ["or"] = "(is_schema.eq.true,is_relation.eq.true)",
+    source_local_id = "not.is.null",
+    order = "id",
+  })
+  if err then
+    console.error("Could not list types and relations in the database:", err)
+    return {}
+  end
+  local ids = vim.tbl_map(function(row)
+    return row.source_local_id
+  end, rows)
+  return vim.tbl_filter(function(id)
+    return not localIds[id]
+  end, ids)
+end
+
 local getExistingTitlesFromDatabase = function(
   supabaseClient,
   spaceId,
@@ -390,14 +392,16 @@ local getExistingTitlesFromDatabase = function(
   end
   local titleMap = {}
   for _, content in ipairs(existingDirectContent or {}) do
-    if isTruthy(content.source_local_id) and isTruthy(content.text) then
+    if
+      values.isTruthy(content.source_local_id) and values.isTruthy(content.text)
+    then
       titleMap[content.source_local_id] = content.text
     end
   end
   return titleMap
 end
 
-local detectNodeChanges = function(node, existingTitle, lastSyncTime)
+local detectNodeChanges = function(node, stats, existingTitle, lastSyncTime)
   if existingTitle == nil then
     return { "title", "content" }
   end
@@ -405,7 +409,7 @@ local detectNodeChanges = function(node, existingTitle, lastSyncTime)
   if existingTitle ~= node.file.basename then
     table.insert(changeTypes, "title")
   end
-  if workspace.stat(node.file).mtime > lastSyncTime then
+  if stats.mtime > lastSyncTime then
     table.insert(changeTypes, "content")
   end
   return changeTypes
@@ -495,19 +499,22 @@ local buildChangedNodesFromNodes = function(params)
 
   local changedNodes = {}
   for _, node in ipairs(nodes) do
-    local detectedChangeTypes = detectNodeChanges(
-      node,
-      existingTitleMap[node.nodeInstanceId],
-      lastSyncTime
-    )
+    local stats = workspace.stat(node.file)
+    local detectedChangeTypes = stats
+        and detectNodeChanges(
+          node,
+          stats,
+          existingTitleMap[node.nodeInstanceId],
+          lastSyncTime
+        )
+      or {}
     local finalChangeTypes = mergeChangeTypes(
       changeTypesByPath[node.file.path] or {},
       detectedChangeTypes
     )
-    local isImported = isTruthy(node.frontmatter.importedFromRid)
+    local isImported = values.isTruthy(node.frontmatter.importedFromRid)
     local isChanged = #finalChangeTypes > 0 or forcedIds[node.nodeInstanceId]
-    if not isImported and isChanged then
-      local stats = workspace.stat(node.file)
+    if stats and not isImported and isChanged then
       table.insert(changedNodes, {
         file = node.file,
         frontmatter = node.frontmatter,
@@ -528,7 +535,7 @@ local indexSourceSlots = function(params)
     relations = params.relations,
     nodes = params.nodes,
     localSpaceUri = supabaseContextUtils.getLocalSpaceUri(plugin),
-    nodeTypesById = indexById(plugin.settings.nodeTypes, "id"),
+    nodeTypesById = lists.indexBy(plugin.settings.nodeTypes or {}, "id"),
   })
 end
 
@@ -617,236 +624,200 @@ local findMissingTemplateLocalIds = function(supabaseClient, spaceId)
   return missingTemplateLocalIds
 end
 
-local readTemplateContent = function(plugin, nodeType, templatesFolderPath)
-  if not isTruthy(nodeType.template) or templatesFolderPath == "" then
-    return nil
-  end
-  local templateFilePath =
-    string.format("%s/%s.md", templatesFolderPath, nodeType.template)
-  local templateFile = workspace.getFileByPath(plugin, templateFilePath)
-  if not templateFile then
-    return nil
-  end
-  return workspace.read(templateFile)
-end
-
-local getTemplatesFolderPath = function(plugin)
-  local templates = lazyRequire.optional("utils.templates")
-  local info = templates and templates.getTemplatePluginInfo(plugin) or {}
-  if not info.isEnabled or not isTruthy(info.folderPath) then
-    return ""
-  end
-  return info.folderPath
-end
-
-local convertDgToSupabaseConcepts = function(params)
-  local supabaseClient, context = params.supabaseClient, params.context
-  local plugin, accountLocalId = params.plugin, params.accountLocalId
-  local spaceId, userId = context.spaceId, context.userId
-  local nodesSince, fullSync = params.nodesSince, params.fullSync == true
-
-  local lastNodeSchemaSync = getLastConceptSyncTime(
+local listSchemaConcepts = function(params)
+  local supabaseClient, spaceId = params.supabaseClient, params.spaceId
+  local lastNodeSync = getLastConceptSyncTime(
     supabaseClient,
     spaceId,
     { isSchema = true, isRelation = false }
   )
-  local lastRelationSchemaSync = getLastConceptSyncTime(
+  local lastRelationSync = getLastConceptSyncTime(
     supabaseClient,
     spaceId,
     { isSchema = true, isRelation = true }
   )
-  local lastRelationsSync = getLastConceptSyncTime(
-    supabaseClient,
-    spaceId,
-    { isSchema = false, isRelation = true }
-  )
-  local nodeTypes = plugin.settings.nodeTypes or {}
-  local relationTypes =
-    vim.tbl_filter(isAcceptedSchema, plugin.settings.relationTypes or {})
-  local discourseRelations =
-    vim.tbl_filter(isAcceptedSchema, plugin.settings.discourseRelations or {})
-  local allNodes = params.allNodes or collectDiscourseNodes(plugin, true)
-  local allNodesById = indexById(allNodes, "nodeInstanceId")
-  local nodeTypesById = indexById(nodeTypes, "id")
-  local relationTypesById = indexById(relationTypes, "id")
-
-  local localSchemaIds = listIds(nodeTypes)
-  vim.list_extend(localSchemaIds, listIds(relationTypes))
-  vim.list_extend(localSchemaIds, listIds(discourseRelations))
-  local missingSchemaIds = fullSync
-      and deleteStaleSchemasAndFindMissing({
-        supabaseClient = supabaseClient,
-        spaceId = spaceId,
-        localSchemaIds = localSchemaIds,
-        deletesOrphans = params.deletesOrphans,
-      })
+  local templates = needModule("utils.templates")
+  local missingIds = params.fullSync
+      and deleteStaleSchemasAndFindMissing(params)
     or {}
-
-  local templatesFolderPath = getTemplatesFolderPath(plugin)
-  local missingTemplateLocalIds = fullSync
-      and templatesFolderPath ~= ""
+  local missingTemplateIds = params.fullSync
+      and templates.getTemplatePluginInfo().folderPath ~= ""
       and findMissingTemplateLocalIds(supabaseClient, spaceId)
     or {}
 
-  local conceptsToUpsert = {}
-  for _, nodeType in ipairs(nodeTypes) do
-    local isChanged = isAfter(nodeType.modified, lastNodeSchemaSync)
-      or missingTemplateLocalIds[nodeType.id]
-      or missingSchemaIds[nodeType.id]
+  local concepts = {}
+  local addConcept = function(convert, fields)
+    local concept = convert(vim.tbl_extend("force", params, fields))
+    table.insert(concepts, concept)
+  end
+  for _, nodeType in ipairs(params.nodeTypes) do
+    local isChanged = isAfter(nodeType.modified, lastNodeSync)
+      or missingTemplateIds[nodeType.id]
+      or missingIds[nodeType.id]
     if isChanged then
-      table.insert(
-        conceptsToUpsert,
-        conceptConversion.discourseNodeSchemaToLocalConcept({
-          accountLocalId = accountLocalId,
-          userId = userId,
-          node = nodeType,
-          templateContent = readTemplateContent(
-            plugin,
-            nodeType,
-            templatesFolderPath
-          ),
-        })
-      )
-    end
-  end
-
-  for _, relationType in ipairs(relationTypes) do
-    local isChanged = isAfter(relationType.modified, lastRelationSchemaSync)
-      or missingSchemaIds[relationType.id]
-    if isChanged then
-      table.insert(
-        conceptsToUpsert,
-        conceptConversion.discourseRelationTypeToLocalConcept({
-          accountLocalId = accountLocalId,
-          userId = userId,
-          relationType = relationType,
-        })
-      )
-    end
-  end
-
-  local modifiedOf = function(typesById, id)
-    return typesById[id] and typesById[id].modified
-  end
-  for _, relationTriple in ipairs(discourseRelations) do
-    local relationTypeModified =
-      modifiedOf(relationTypesById, relationTriple.relationshipTypeId)
-    local sourceModified = modifiedOf(nodeTypesById, relationTriple.sourceId)
-    local destinationModified =
-      modifiedOf(nodeTypesById, relationTriple.destinationId)
-    local isChanged = isAfter(relationTriple.modified, lastRelationSchemaSync)
-      or missingSchemaIds[relationTriple.id]
-      or isAfter(relationTypeModified, lastRelationSchemaSync)
-      or isAfter(sourceModified, lastNodeSchemaSync)
-      or isAfter(destinationModified, lastNodeSchemaSync)
-    if isChanged then
-      table.insert(
-        conceptsToUpsert,
-        conceptConversion.discourseRelationTripleSchemaToLocalConcept({
-          accountLocalId = accountLocalId,
-          userId = userId,
-          relation = relationTriple,
-          nodeTypesById = nodeTypesById,
-          relationTypesById = relationTypesById,
-        })
-      )
-    end
-  end
-
-  local relationInstancesData = params.relationInstancesData
-    or loadRelations(plugin)
-  local relationInstances = listRelations(relationInstancesData)
-  local relationIdsMissingSchema = fullSync
-      and findRelationIdsMissingSchema({
-        supabaseClient = supabaseClient,
-        spaceId = spaceId,
-        relationInstances = relationInstances,
-        relationTypeIds = toSet(listIds(relationTypes)),
+      addConcept(conceptConversion.discourseNodeSchemaToLocalConcept, {
+        node = nodeType,
+        templateContent = values.isTruthy(nodeType.template)
+            and templates.readTemplateContent({
+              plugin = params.plugin,
+              templateName = nodeType.template,
+            })
+          or nil,
       })
-    or {}
+    end
+  end
 
+  for _, relationType in ipairs(params.relationTypes) do
+    local isChanged = isAfter(relationType.modified, lastRelationSync)
+      or missingIds[relationType.id]
+    if isChanged then
+      addConcept(
+        conceptConversion.discourseRelationTypeToLocalConcept,
+        { relationType = relationType }
+      )
+    end
+  end
+
+  local isTypeAfter = function(typesById, id, reference)
+    return isAfter((typesById[id] or {}).modified, reference)
+  end
+  for _, relation in ipairs(params.discourseRelations) do
+    local typeId = relation.relationshipTypeId
+    local isChanged = isAfter(relation.modified, lastRelationSync)
+      or missingIds[relation.id]
+      or isTypeAfter(params.relationTypesById, typeId, lastRelationSync)
+      or isTypeAfter(params.nodeTypesById, relation.sourceId, lastNodeSync)
+      or isTypeAfter(params.nodeTypesById, relation.destinationId, lastNodeSync)
+    if isChanged then
+      addConcept(
+        conceptConversion.discourseRelationTripleSchemaToLocalConcept,
+        { relation = relation }
+      )
+    end
+  end
+  return concepts
+end
+
+local listNodeConcepts = function(params)
   local indexedSourceSlots = params.sourceSlotByNodeId
     or indexSourceSlots({
-      plugin = plugin,
-      nodes = allNodes,
-      relations = relationInstances,
+      plugin = params.plugin,
+      nodes = params.allNodes,
+      relations = params.relationInstances,
     })
   local pendingSourceSlots = {}
   local pendingNodeIds = {}
-  for _, node in ipairs(nodesSince) do
-    pendingNodeIds[node.nodeInstanceId] = true
-    pendingSourceSlots[node.nodeInstanceId] =
-      indexedSourceSlots[node.nodeInstanceId]
+  for _, node in ipairs(params.nodesSince) do
+    local id = node.nodeInstanceId
+    pendingNodeIds[id] = true
+    pendingSourceSlots[id] = indexedSourceSlots[id]
   end
   local sourceSlotByNodeId = await(function(callback)
     sourceSlot.filterAvailableSourceSlotValues({
       sourceSlotByNodeId = pendingSourceSlots,
-      client = supabaseClient,
-      spaceId = spaceId,
+      client = params.supabaseClient,
+      spaceId = params.spaceId,
       pendingNodeIds = pendingNodeIds,
     }, callback)
   end)
   local contentsByNodeId = await(function(callback)
     contentBuilder.buildChangedNodeContent(
-      { nodes = nodesSince, plugin = plugin },
+      { nodes = params.nodesSince, plugin = params.plugin },
       callback
     )
   end)
 
-  for _, node in ipairs(nodesSince) do
-    local nodeData = vim.tbl_extend("force", {}, node, {
-      sourceDocument = sourceSlotByNodeId[node.nodeInstanceId] or "",
+  return vim.tbl_map(function(node)
+    local id = node.nodeInstanceId
+    return conceptConversion.discourseNodeInstanceToLocalConcept({
+      accountLocalId = params.accountLocalId,
+      userId = params.userId,
+      nodeData = vim.tbl_extend("force", node, {
+        sourceDocument = sourceSlotByNodeId[id] or "",
+      }),
+      nodeTypesById = params.nodeTypesById,
+      changedContent = contentsByNodeId[id],
     })
-    table.insert(
-      conceptsToUpsert,
-      conceptConversion.discourseNodeInstanceToLocalConcept({
-        accountLocalId = accountLocalId,
-        userId = userId,
-        nodeData = nodeData,
-        nodeTypesById = nodeTypesById,
-        changedContent = contentsByNodeId[node.nodeInstanceId],
-      })
-    )
-  end
+  end, params.nodesSince)
+end
 
-  for _, relationInstanceData in ipairs(relationInstances) do
-    local modified = isTruthy(relationInstanceData.lastModified)
-        and relationInstanceData.lastModified
-      or relationInstanceData.created
-    local isChanged = not isTruthy(relationInstanceData.importedFromRid)
-      and relationInstanceData.tentative ~= false
-      and (
-        isAfter(modified, lastRelationsSync)
-        or relationIdsMissingSchema[relationInstanceData.id]
-      )
-    if isChanged then
+local listRelationConcepts = function(params)
+  local lastSync = getLastConceptSyncTime(
+    params.supabaseClient,
+    params.spaceId,
+    { isSchema = false, isRelation = true }
+  )
+  local missingSchemaIds = params.fullSync
+      and findRelationIdsMissingSchema(params)
+    or {}
+
+  local concepts = {}
+  for _, relation in ipairs(params.relationInstances) do
+    local modified = values.isTruthy(relation.lastModified)
+        and relation.lastModified
+      or relation.created
+    local isLocal = not values.isTruthy(relation.importedFromRid)
+      and relation.tentative ~= false
+    local isChanged = isAfter(modified, lastSync)
+      or missingSchemaIds[relation.id]
+    if isLocal and isChanged then
       table.insert(
-        conceptsToUpsert,
+        concepts,
         conceptConversion.relationInstanceToLocalConcept({
-          accountLocalId = accountLocalId,
-          userId = userId,
-          relationTypesById = relationTypesById,
-          allNodesById = allNodesById,
-          relationInstanceData = relationInstanceData,
+          accountLocalId = params.accountLocalId,
+          userId = params.userId,
+          relationTypesById = params.relationTypesById,
+          allNodesById = params.allNodesById,
+          relationInstanceData = relation,
         })
       )
     end
   end
+  return concepts
+end
 
-  if #conceptsToUpsert > 0 then
-    local sorted = conceptConversion.orderConceptsByDependency(conceptsToUpsert)
+local convertDgToSupabaseConcepts = function(params)
+  local plugin, context = params.plugin, params.context
+  local settings = plugin.settings
+  local nodeTypes = settings.nodeTypes or {}
+  local relationTypes =
+    vim.tbl_filter(isAcceptedSchema, settings.relationTypes or {})
+  local allNodes = params.allNodes or collectDiscourseNodes(plugin, true)
+  local allNodesById = lists.indexBy(allNodes, "nodeInstanceId")
+  local relationInstancesData = params.relationInstancesData
+    or loadRelations(plugin)
+
+  local source = vim.tbl_extend("force", params, {
+    spaceId = context.spaceId,
+    userId = context.userId,
+    nodeTypes = nodeTypes,
+    nodeTypesById = lists.indexBy(nodeTypes, "id"),
+    relationTypes = relationTypes,
+    relationTypesById = lists.indexBy(relationTypes, "id"),
+    discourseRelations = vim.tbl_filter(
+      isAcceptedSchema,
+      settings.discourseRelations or {}
+    ),
+    allNodes = allNodes,
+    allNodesById = allNodesById,
+    relationInstances = listRelations(relationInstancesData),
+  })
+  local concepts = listSchemaConcepts(source)
+  vim.list_extend(concepts, listNodeConcepts(source))
+  vim.list_extend(concepts, listRelationConcepts(source))
+
+  if #concepts > 0 then
     upsertConceptBatches({
-      concepts = sorted.ordered,
-      supabaseClient = supabaseClient,
-      spaceId = spaceId,
+      concepts = conceptConversion.orderConceptsByDependency(concepts).ordered,
+      supabaseClient = params.supabaseClient,
+      spaceId = context.spaceId,
     })
   end
 
-  local publishNode = lazyRequire.optional("utils.publishNode")
-  if fullSync and publishNode then
+  if params.fullSync then
     await(function(callback)
-      publishNode.ensurePublishedRelationsAccuracy({
-        client = supabaseClient,
+      needModule("utils.publishNode").ensurePublishedRelationsAccuracy({
+        client = params.supabaseClient,
         context = context,
         plugin = plugin,
         allNodesById = allNodesById,
@@ -868,19 +839,14 @@ end
 local listEmbedLinks = function(file)
   local content = workspace.read(file) or ""
   local lines = vim.split(content, "\n", { plain = true })
-  local metadataCache = lazyRequire.optional("utils.metadataCache")
-  local nonProseLines = metadataCache and metadataCache.findNonProseLines(lines)
-    or {}
   local links = {}
-  for number, line in ipairs(lines) do
-    if not nonProseLines[number] then
-      for link in line:gmatch(WIKILINK_EMBED_PATTERN) do
-        table.insert(links, jsString.trim(link))
-      end
-      for link in line:gmatch(MARKDOWN_EMBED_PATTERN) do
-        if not link:match(URL_SCHEME_PATTERN) then
-          table.insert(links, decodeLink(link))
-        end
+  for _, line in ipairs(maskNonProse(lines)) do
+    for link in line:gmatch(WIKILINK_EMBED_PATTERN) do
+      table.insert(links, jsString.trim(link))
+    end
+    for link in line:gmatch(MARKDOWN_EMBED_PATTERN) do
+      if not link:match(URL_SCHEME_PATTERN) then
+        table.insert(links, decodeLink(link))
       end
     end
   end
@@ -907,10 +873,11 @@ local syncPublishedNodeAssets = function(params)
   local err, existingReferences =
     selectRows(client, "my_file_references", selectQuery)
   if err then
-    console.error(err)
+    console.error("Could not get the file references:", err)
     return
   end
-  local existingReferencesByPath = indexById(existingReferences, "filepath")
+  local existingReferencesByPath =
+    lists.indexBy(existingReferences or {}, "filepath")
 
   local existingFiles = {}
   for _, attachment in ipairs(attachments) do
@@ -918,7 +885,9 @@ local syncPublishedNodeAssets = function(params)
     local mimetype = getMimeTypeForPath(attachmentFile.path)
     local stats = workspace.stat(attachmentFile)
     local isText = vim.startswith(mimetype, "text/")
-    local isTooLarge = not isText and assetLimits.isAssetTooLarge(stats.size)
+    local isTooLarge = stats ~= nil
+      and not isText
+      and assetLimits.isAssetTooLarge(stats.size)
     if isTooLarge then
       notice(
         string.format(
@@ -927,7 +896,7 @@ local syncPublishedNodeAssets = function(params)
         )
       )
     end
-    if not isText and not isTooLarge then
+    if stats and not isText and not isTooLarge then
       table.insert(existingFiles, link)
       local existingRef = existingReferencesByPath[link]
       local isStale = not existingRef
@@ -960,7 +929,7 @@ local syncPublishedNodeAssets = function(params)
     http.delete(client, "FileReference", cleanupQuery, callback)
   end)
   if cleanupError then
-    console.error(cleanupError)
+    console.error("Could not delete old file references:", cleanupError)
   end
 end
 
@@ -975,7 +944,7 @@ local syncPublishedNodesAssets = function(plugin, nodes)
       and http.try(function(callback)
         http.run(function()
           local nodeId = node.frontmatter.nodeInstanceId
-          if not isTruthy(nodeId) then
+          if not values.isTruthy(nodeId) then
             fail("Please sync the node first")
           end
           syncPublishedNodeAssets({
@@ -1028,8 +997,8 @@ local collectDiscourseNodesFromPaths = function(plugin, filePaths)
     local isMarkdown = file ~= nil and vim.endswith(file.path, MARKDOWN_SUFFIX)
     local frontmatter = isMarkdown and frontmatterUtils.getFrontmatter(file)
       or {}
-    local isLocalNode = isTruthy(frontmatter.nodeTypeId)
-      and not isTruthy(frontmatter.importedFromRid)
+    local isLocalNode = values.isTruthy(frontmatter.nodeTypeId)
+      and not values.isTruthy(frontmatter.importedFromRid)
     if isLocalNode then
       local nodeInstanceId, err =
         ensureNodeInstanceId(plugin, file, frontmatter)
@@ -1078,7 +1047,7 @@ local syncAllNodesAndRelations = function(plugin, options)
       context = context,
       fullSync = true,
       sourceSlotByNodeId = sourceSlotByNodeId,
-      nodeTypeIds = toSet(listIds(plugin.settings.nodeTypes or {})),
+      nodeTypeIds = lists.toSet(lists.listIds(plugin.settings.nodeTypes or {})),
     }).changedNodes
 
   convertDgToSupabaseConcepts({
@@ -1201,14 +1170,18 @@ function M.syncDiscourseNodeChanges(plugin, changeTypesByPath, callback)
 end
 
 ---@param plugin DiscourseGraphPlugin
----@param callback fun(err?: DgError, nodeInstanceIds?: string[])
-function M.findOrphanedNodes(plugin, callback)
+---@param callback fun(err?: DgError, ids?: string[])
+function M.findOrphans(plugin, callback)
   http.run(function()
-    return getOrphanedNodeInstanceIds({
+    local params = {
       plugin = plugin,
       supabaseClient = needLoggedInClient(plugin),
       context = needSupabaseContext(plugin),
-    })
+    }
+    return vim.list_extend(
+      getOrphanedNodeInstanceIds(params),
+      findStaleConceptIds(params)
+    )
   end, callback)
 end
 
@@ -1255,10 +1228,7 @@ function M.initialize(plugin)
   M.initializeSupabaseSync(plugin, function(err)
     if err then
       notice(
-        string.format(
-          "Failed to initialize Supabase sync: %s",
-          errors.message(err)
-        ),
+        string.format("Initial sync failed: %s", errors.message(err)),
         ERROR_NOTICE_MS,
         vim.log.levels.ERROR
       )

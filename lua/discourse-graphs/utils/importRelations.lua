@@ -7,12 +7,14 @@ local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
 local http = require("discourse-graphs.utils.http")
 local json = require("discourse-graphs.utils.json")
 local lazyRequire = require("discourse-graphs.utils.lazyRequire")
+local lists = require("discourse-graphs.utils.lists")
 local pluginModule = require("discourse-graphs.plugin")
 local rid = require("discourse-graphs.utils.rid")
 local schemaMatching = require("discourse-graphs.utils.schemaMatching")
 local sourceTriple = require("discourse-graphs.utils.sourceTriple")
 local types = require("discourse-graphs.types")
 local uuidv7 = require("discourse-graphs.utils.generateUid").uuidv7
+local values = require("discourse-graphs.utils.values")
 local workspace = require("discourse-graphs.utils.workspace")
 
 local M = {}
@@ -49,48 +51,25 @@ local saveSettings = function(plugin, fn)
   end
 end
 
-local toNonEmptyString = function(value)
-  if type(value) == "string" and value ~= "" then
-    return value
-  end
-  return nil
-end
-
-local toLiteralObject = function(literalContent)
-  if type(literalContent) == "string" then
-    return vim.json.decode(literalContent, { luanil = { object = true } })
-  end
-  return type(literalContent) == "table" and literalContent or {}
-end
-
-local toUniqueList = function(values)
-  local unique = {}
-  local isListed = {}
-  for _, value in ipairs(values) do
-    if not isListed[value] then
-      isListed[value] = true
-      table.insert(unique, value)
-    end
-  end
-  return unique
-end
-
 local mapRelationTypeToLocal = function(params)
   local plugin = params.plugin
-  local _, schemaData =
+  local err, schemaData =
     async.call(http.maybeSingle, params.client, "my_concepts", {
       select = "name, literal_content, author_id",
       space_id = "eq." .. params.sourceSpaceId,
       is_schema = "eq.true",
       source_local_id = "eq." .. params.sourceRelationTypeId,
     })
-  if not schemaData or not toNonEmptyString(schemaData.name) then
+  if err then
+    console.error("Could not get the relation type:", err)
+  end
+  if not schemaData or not values.toNonEmptyString(schemaData.name) then
     return params.sourceRelationTypeId
   end
 
-  local literal = toLiteralObject(schemaData.literal_content)
-  local label = toNonEmptyString(literal.label) or schemaData.name
-  local complement = toNonEmptyString(literal.complement) or ""
+  local literal = values.toLiteralObject(schemaData.literal_content)
+  local label = values.toNonEmptyString(literal.label) or schemaData.name
+  local complement = values.toNonEmptyString(literal.complement) or ""
 
   local localMatch = schemaMatching.findLocalRelationTypeMatch({
     localRelationTypes = plugin.settings.relationTypes,
@@ -144,7 +123,7 @@ local findOrCreateTriple = function(params)
     relationshipTypeId = params.relationTypeId,
     created = params.importedCreatedAt or now,
     modified = params.importedModifiedAt or now,
-    importedFromRid = toNonEmptyString(params.importedFromRid),
+    importedFromRid = values.toNonEmptyString(params.importedFromRid),
     status = "provisional",
     authorId = params.authorId,
   }, types.DISCOURSE_RELATION_KEYS)
@@ -218,15 +197,6 @@ local fetchRelationInstancesForImport = function(params)
   return unique
 end
 
-local findConcept = function(rel, conceptId)
-  for _, concept in ipairs(rel.concepts_of_relation) do
-    if concept.id == conceptId then
-      return concept
-    end
-  end
-  return nil
-end
-
 local toRelationKey = function(concept)
   return string.format("%s:%s", concept.space_id, concept.source_local_id)
 end
@@ -268,7 +238,7 @@ local fetchSchemaMap = function(client, importable)
   for _, entry in ipairs(importable) do
     table.insert(schemaIds, entry.rel.schema_id)
   end
-  schemaIds = toUniqueList(schemaIds)
+  schemaIds = lists.toUniqueList(schemaIds)
   if #schemaIds == 0 then
     return {}
   end
@@ -311,7 +281,7 @@ local importRelation = function(params, entry)
     sourceSpaceUri = relationSpace.url,
     sourceRelationTypeId = sourceRelationTypeId,
   })
-  if not toNonEmptyString(mappedTypeId) then
+  if not values.toNonEmptyString(mappedTypeId) then
     return false
   end
 
@@ -326,7 +296,7 @@ local importRelation = function(params, entry)
     importedFiles = params.importedFiles,
   })
 
-  local relationImportedFromRid = toNonEmptyString(rel.source_local_id)
+  local relationImportedFromRid = values.toNonEmptyString(rel.source_local_id)
     and rid.spaceUriAndLocalIdToRid(
       relationSpace.url,
       rel.source_local_id,
@@ -390,7 +360,7 @@ local importRelationsForImportedNodes = function(params)
   local _, relationSpaceInfo = async.call(
     importNodes.getSpaceInfoFromIds,
     params.client,
-    toUniqueList(vim.tbl_map(function(entry)
+    lists.toUniqueList(vim.tbl_map(function(entry)
       return entry.rel.space_id
     end, importable))
   )
@@ -440,8 +410,8 @@ end
 ---@return { sourceData: ConceptInRelation, destData: ConceptInRelation, sourceEndpointId: string, destEndpointId: string }?
 function M.resolveRelationEnds(rel, keyToRelationEndpointId)
   local refs = rel.reference_content or {}
-  local sourceData = findConcept(rel, refs.source)
-  local destData = findConcept(rel, refs.destination)
+  local sourceData = lists.findById(rel.concepts_of_relation, refs.source)
+  local destData = lists.findById(rel.concepts_of_relation, refs.destination)
   if not sourceData or not destData then
     return nil
   end
@@ -457,14 +427,6 @@ function M.resolveRelationEnds(rel, keyToRelationEndpointId)
     sourceEndpointId = sourceEndpointId,
     destEndpointId = destEndpointId,
   }
-end
-
----@param params { client: DGSupabaseClient, spaceId: integer, sourceLocalIds?: string[] }
----@param callback fun(err?: DgError, instances?: RemoteRelationInstance[])
-function M.fetchRelationInstancesFromSpace(params, callback)
-  async.run(function()
-    return fetchRelationInstancesFromSpace(params)
-  end, callback)
 end
 
 ---@param params { client: DGSupabaseClient, localSpaceId: integer, spaceIds: integer[], nodeConceptIds: integer[] }

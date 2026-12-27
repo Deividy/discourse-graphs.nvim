@@ -2,6 +2,8 @@ local assetStore =
   require("discourse-graphs.components.canvas.stores.assetStore")
 local canvasOperations =
   require("discourse-graphs.components.canvas.utils.canvasOperations")
+local canvasRecords =
+  require("discourse-graphs.components.canvas.utils.canvasRecords")
 local console = require("discourse-graphs.utils.console")
 local discourseNodeShapeUtils =
   require("discourse-graphs.components.canvas.shapes.discourseNodeShapeUtils")
@@ -28,6 +30,7 @@ local PANEL_TITLE = "Context"
 ---@field isSource boolean
 ---@field relationTypeId string
 ---@field linkedFiles TFile[]
+---@field relationIdsByPath table<string, string>
 
 ---@class RelationPanelParams
 ---@field plugin DiscourseGraphPlugin
@@ -55,6 +58,7 @@ local addLinkedFiles = function(plugin, group, relations, nodeInstanceId)
       end)
     if file and not isListed then
       table.insert(group.linkedFiles, file)
+      group.relationIdsByPath[file.path] = relation.id
     end
   end
 end
@@ -92,6 +96,7 @@ function M.computeRelations(plugin, file)
       isSource = isSource,
       relationTypeId = relationType.id,
       linkedFiles = {},
+      relationIdsByPath = {},
     }
     groupsByKey[key] = group
     addLinkedFiles(plugin, group, relations, nodeInstanceId)
@@ -125,8 +130,11 @@ local findNodeShapeForFile = function(params, file)
   if not blockRefId then
     return nil
   end
-  return vim.iter(vim.tbl_values(params.model.recordsById)):find(function(shape)
+  local model = params.model
+  local pageId = canvasRecords.getPageId(model, params.nodeShape)
+  return vim.iter(vim.tbl_values(model.recordsById)):find(function(shape)
     return relationTypeUtils.isDiscourseNodeShape(shape)
+      and canvasRecords.getPageId(model, shape) == pageId
       and assetStore.extractBlockRefId(shape.props.src) == blockRefId
   end)
 end
@@ -163,51 +171,27 @@ local notifyChange = function(params)
 end
 
 ---@param params RelationPanelParams
----@param currentFile TFile
 ---@param targetFile TFile
 ---@param group GroupedRelation
-function M.handleCreateRelationTo(params, currentFile, targetFile, group)
-  local plugin = params.plugin
-  local sourceFile = group.isSource and currentFile or targetFile
-  local destFile = group.isSource and targetFile or currentFile
-  local sourceId = relationsStore.getNodeInstanceIdForFile(plugin, sourceFile)
-  local destId = relationsStore.getNodeInstanceIdForFile(plugin, destFile)
-  if not sourceId or not destId then
-    M.showUnresolvedNodesToast()
-    return
-  end
-
-  local relation, addError = relationsStore.addRelation(plugin, {
-    type = group.relationTypeId,
-    source = sourceId,
-    destination = destId,
-  })
+function M.handleCreateRelationTo(params, targetFile, group)
   local result = canvasOperations.addRelatedNodeShape({
-    plugin = plugin,
+    plugin = params.plugin,
     canvasFile = params.canvasFile,
     nodeShapeId = params.nodeShape.id,
     targetFile = targetFile,
     relationTypeId = group.relationTypeId,
     isSource = group.isSource,
-    relationInstanceId = relation and relation.id,
+    relationInstanceId = group.relationIdsByPath[targetFile.path],
   })
   notifyChange(params)
-  if addError or result.error then
-    console.error("Failed to create relation to file", addError or result.error)
+  if result.error then
+    console.error("Failed to create relation to file", result.error)
     showToast({
       severity = "error",
       title = "Failed to create relation",
       description = "Could not create relation to file",
     })
   end
-end
-
-function M.showUnresolvedNodesToast()
-  showToast({
-    severity = "error",
-    title = "Could not resolve nodes",
-    description = "Could not resolve node instance IDs for the selected files.",
-  })
 end
 
 local removeRelationShape = function(params, shape)
@@ -285,7 +269,7 @@ function M.open(params)
       removeRelationShape(params, entry.existing)
       return
     end
-    M.handleCreateRelationTo(params, currentFile, entry.file, entry.group)
+    M.handleCreateRelationTo(params, entry.file, entry.group)
   end)
 end
 

@@ -455,6 +455,55 @@ T["canvas: removing a node removes its arrows and their bindings"] = function()
   eq(#canvasRecords.listRecords(readData(canvasFile)), 10)
 end
 
+T["canvas: a locked shape is not removed"] = function()
+  local plugin = makeWorkspace()
+  local canvasFile = getFile(plugin, UPSTREAM_CANVAS_PATH)
+  local content = helpers.readFile(canvasFile.absolutePath)
+  local locked = content:gsub('"isLocked":%s*false', '"isLocked": true')
+  helpers.writeFile(canvasFile.absolutePath, locked)
+  local result = canvasOperations.removeShape({
+    plugin = plugin,
+    canvasFile = canvasFile,
+    shapeId = UPSTREAM_CLAIM_ID,
+  })
+  eq(result.error.message, canvasOperations.LOCKED_SHAPE_MESSAGE)
+  eq(helpers.readFile(canvasFile.absolutePath), locked)
+end
+
+T["canvas: a related node is added to the page of its node"] = function()
+  local plugin = makeWorkspace()
+  local canvasFile = getFile(plugin, UPSTREAM_CANVAS_PATH)
+  tldraw.updateCanvasFile({
+    file = canvasFile,
+    update = function(data)
+      local page = vim.json.decode(PAGE_RECORD)
+      page.id, page.index = "page:first", "a0"
+      canvasRecords.addRecord(data, page)
+      local model = canvasRecords.makeModel(data)
+      for _, record in pairs(model.recordsById) do
+        if record.currentPageId then
+          record.currentPageId = "page:first"
+        end
+      end
+    end,
+  })
+  local result = canvasOperations.addRelatedNodeShape({
+    plugin = plugin,
+    canvasFile = canvasFile,
+    nodeShapeId = UPSTREAM_CLAIM_ID,
+    targetFile = getFile(plugin, EVIDENCE_PATH),
+    relationTypeId = SUPPORTS_ID,
+    isSource = false,
+  })
+  local model = canvasRecords.makeModel(readData(canvasFile))
+  local arrow = model.recordsById[result.shapeId]
+  for _, terminal in ipairs({ "start", "end" }) do
+    local nodeId = canvasRecords.findBinding(model, arrow, terminal).toId
+    local node = model.recordsById[nodeId]
+    eq(canvasRecords.getPageId(model, node), "page:page")
+  end
+end
+
 T["canvas: unknown records and props are written back untouched"] = function()
   local plugin = makeWorkspace()
   local canvasFile = getFile(plugin, UPSTREAM_CANVAS_PATH)

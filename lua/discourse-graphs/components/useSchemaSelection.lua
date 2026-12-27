@@ -1,3 +1,4 @@
+local lists = require("discourse-graphs.utils.lists")
 local M = {}
 
 local REQUIRED_NODE_TYPE_REASON = "This node type is required by a selected "
@@ -27,23 +28,6 @@ local pluck = function(items, key)
   end, items)
 end
 
-local unique = function(values)
-  local seen = {}
-  return vim.tbl_filter(function(value)
-    local isFirst = not seen[value]
-    seen[value] = true
-    return isFirst
-  end, values)
-end
-
-local toSet = function(values)
-  local set = {}
-  for _, value in ipairs(values) do
-    set[value] = true
-  end
-  return set
-end
-
 ---@param nodeTypes DiscourseNode[]
 ---@return string[]
 function M.getReferencedTemplateNames(nodeTypes)
@@ -53,7 +37,7 @@ function M.getReferencedTemplateNames(nodeTypes)
       table.insert(names, nodeType.template)
     end
   end
-  return unique(names)
+  return lists.toUniqueList(names)
 end
 
 ---@param params { source: SchemaSelectionSource, initialTemplateNames?: string[] }
@@ -67,8 +51,8 @@ function M.useSchemaSelection(params)
   local ordered = {}
 
   local select = function(key, values)
-    ordered[key] = unique(values)
-    state[key] = toSet(values)
+    ordered[key] = lists.toUniqueList(values)
+    state[key] = lists.toSet(values)
   end
 
   local toggle = function(key, value, shouldSelect)
@@ -131,11 +115,11 @@ function M.useSchemaSelection(params)
   selectRequired()
 
   state.getRequiredRelationTypeIds = function()
-    return toSet(listRequiredRelationTypeIds())
+    return lists.toSet(listRequiredRelationTypeIds())
   end
 
   state.getRequiredNodeTypeIds = function()
-    return toSet(listRequiredNodeTypeIds())
+    return lists.toSet(listRequiredNodeTypeIds())
   end
 
   state.selectAllNodeTypes = function()

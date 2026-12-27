@@ -34,8 +34,6 @@ local OPPOSES = "relation_Bd3WnY8sJf1UxMv6PgT5c"
 local INFORMS = "relation_Ce9ZrK4tHg2VyNb7QhU1d"
 local CONSISTENT_WITH = "rel_Df1XsL5uIh3WzOc8RiV2e"
 local CLAIM_PATH = "DiscourseGraph/CLM - Swallows can carry coconuts.md"
-local QUESTION_PATH =
-  "DiscourseGraph/QUE - What is the airspeed of an unladen swallow.md"
 local EVIDENCE_PATH =
   "DiscourseGraph/EVD - A five ounce bird cannot carry a one pound coconut.md"
 local IMPORTED_PATH = "import/Other Vault/CLM - Imported claim.md"
@@ -63,10 +61,6 @@ end
 
 local getFile = function(plugin, path)
   return assert(workspace.getFileByPath(plugin, path))
-end
-
-local readFrontmatter = function(plugin, path)
-  return frontmatterUtils.getFrontmatter(getFile(plugin, path))
 end
 
 T["relationsStore: loading keeps relations and unknown fields"] = function()
@@ -706,6 +700,47 @@ T["relationsStore: removing the reverse direction writes nothing"] = function()
   )
   eq(removed, 0)
   eq(readRelationsFile(workspacePath), before)
+end
+
+T["relationsStore: publishing keeps what changed meanwhile"] = function()
+  local plugin = helpers.getPlugin(helpers.makeWorkspace())
+  plugin.settings.syncModeEnabled = true
+  local finishPublishing
+  package.loaded[PUBLISH_MODULE] = {
+    publishNewRelation = function(_, relation, callback)
+      finishPublishing = function()
+        relation.publishedToGroupId = { "group-1" }
+        callback(nil, true)
+      end
+    end,
+  }
+  local id = relationsStore.addRelationNoCheck(plugin, {
+    type = OPPOSES,
+    source = QUESTION_ID,
+    destination = SOURCE_ID,
+  })
+  relationsStore.updateRelation(
+    plugin,
+    TENTATIVE_RELATION_ID,
+    { tentative = true }
+  )
+  relationsStore.removeRelationById(plugin, INFORMS_RELATION_ID)
+  finishPublishing()
+
+  local relations = relationsStore.loadRelations(plugin).relations
+  eq(relations[id].publishedToGroupId, { "group-1" })
+  eq(relations[TENTATIVE_RELATION_ID].tentative, true)
+  eq(relations[INFORMS_RELATION_ID], nil)
+end
+
+T["relationsStore: removing from a malformed file is an error"] = function()
+  local workspacePath = helpers.makeWorkspace()
+  local plugin = helpers.getPlugin(workspacePath)
+  helpers.writeFile(relationsPath(workspacePath), "{ not json")
+  local removed, err =
+    relationsStore.removeRelationById(plugin, INFORMS_RELATION_ID)
+  eq(removed, nil)
+  eq(err.code, "malformedJson")
 end
 
 return T

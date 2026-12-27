@@ -43,7 +43,6 @@ local DEFAULT_TEMPLATE_NAME = "Imported template"
 ---@field plugin DiscourseGraphPlugin
 ---@field targetFile TFile
 ---@field templateName string
----@field isNewFile? boolean
 
 local isArray = function(value)
   return type(value) == "table" and not json.isObject(value)
@@ -316,7 +315,7 @@ local applyTemplate = function(params)
 
   local mergedFrontmatter = M.mergeFrontmatter(
     readFrontmatter(templateFile),
-    params.isNewFile and json.object({}) or readFrontmatter(targetFile)
+    readFrontmatter(targetFile)
   )
   assertWritten(
     frontmatterUtils.processFrontMatter(targetFile, function(fm)

@@ -1,5 +1,9 @@
 local helpers = dofile("tests/helpers.lua")
+local RelationPanel =
+  require("discourse-graphs.components.canvas.overlays.RelationPanel")
 local TldrawView = require("discourse-graphs.components.canvas.TldrawView")
+local assetStore =
+  require("discourse-graphs.components.canvas.stores.assetStore")
 local canvasHtml = require("discourse-graphs.components.canvas.canvasHtml")
 local canvasOperations =
   require("discourse-graphs.components.canvas.utils.canvasOperations")
@@ -939,6 +943,54 @@ T["canvas view: a text shape takes a checked link"] = function()
   eq(shown[1].default, "")
   eq(pressOnShape(text.id, "l"), {})
   eq(readModel(file).recordsById[text.id].meta.url, "http://x.test/a")
+end
+
+T["canvas view: a relation drawn backwards is stored forwards"] = function()
+  local plugin = makeWorkspace()
+  local file = getFile(plugin, UPSTREAM_CANVAS_PATH)
+  local model = readModel(file)
+  local toItem = function(id)
+    local shape = model.recordsById[id]
+    return { id = id, shape = shape, nodeTypeId = shape.props.nodeTypeId }
+  end
+  local idsBefore = readRelations(plugin)
+  for _, id in ipairs(json.keys(idsBefore)) do
+    relationsStore.removeRelationById(plugin, id)
+  end
+  helpers.captureNotices(function()
+    TldrawView.addRelationToCanvas({
+      plugin = plugin,
+      canvasFile = file,
+      source = toItem("shape:Question0000000000002"),
+      target = toItem("shape:Claim0000000000000001"),
+      relationTypeId = "relation_Ce9ZrK4tHg2VyNb7QhU1d",
+    })
+  end)
+  local relations = readRelations(plugin)
+  local relation = relations[json.keys(relations)[1]]
+  eq(relation.source, getNodeInstanceId(plugin, CLAIM_PATH))
+end
+
+T["canvas view: the panel never stores a relation again"] = function()
+  local plugin = makeWorkspace()
+  local file = getFile(plugin, UPSTREAM_CANVAS_PATH)
+  local model = readModel(file)
+  local question = model.recordsById["shape:Question0000000000002"]
+  local before = readRelations(plugin)
+  local current = assetStore.resolveLinkedFileFromSrc({
+    plugin = plugin,
+    canvasFile = file,
+    src = question.props.src,
+  })
+  local params =
+    { plugin = plugin, canvasFile = file, model = model, nodeShape = question }
+  for _, group in ipairs(RelationPanel.computeRelations(plugin, current)) do
+    for _, target in ipairs(group.linkedFiles) do
+      RelationPanel.handleCreateRelationTo(params, target, group)
+    end
+  end
+  eq(#listShapes(file, "discourse-relation") > 1, true)
+  eq(readRelations(plugin), before)
 end
 
 return T

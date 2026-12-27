@@ -1,6 +1,6 @@
 ---
 name: dg-engineering-writing-style
-description: Draft and revise engineering emails, chat messages, requests, follow-ups, status updates, engineering tickets, PR comments, issue reports, release notes, technical documentation, and other team writing in the shared Discourse Graphs style. Use whenever a contributor asks to write, rewrite, phrase, shorten, clarify, or polish team communication or documentation, unless they request a different style.
+description: Draft and revise engineering emails, chat messages, requests, follow-ups, status updates, engineering tickets, PR comments, issue reports, release notes, and other team writing in the shared Discourse Graphs style. Use whenever a contributor asks to write, rewrite, phrase, shorten, clarify, or polish team communication, unless they request a different style. Not for README.md or the help file: those follow update-user-docs.
 ---
 
 # DG Engineering Writing Style

@@ -37,7 +37,8 @@ git -C "$UPSTREAM" grep -n 'create-discourse-node' origin/main -- apps/obsidian/
 
 - `lua/discourse-graphs/plugin.lua` ports the settings part of `apps/obsidian/src/index.ts`.
 - `workspace.lua`, `metadataCache.lua`, `fileManager.lua`, `editor.lua`, and `frontmatter.lua` in `utils/` stand for Obsidian's own API. Compare them with the calls upstream makes, not with an upstream file.
-- A Base view is drawn by Obsidian from a `.base` file. Here `utils/baseForNodeType.lua` draws the table itself and writes no file. `components/graphView.lua` has no counterpart.
+- A Base view is drawn by Obsidian from a `.base` file. Here `utils/baseForNodeType.lua` draws the table itself and writes no file. Files such as `components/graphView.lua`, `utils/codeReferences.lua`, and `utils/jsonld.lua` have no counterpart.
+- `utils/fileChangeSync.lua` is `fileChangeListener.ts`. `utils/fileChangeListener.lua` stands for the vault events of Obsidian.
 - If there is no counterpart, say so. Do not pick the nearest file.
 
 ## Compare
