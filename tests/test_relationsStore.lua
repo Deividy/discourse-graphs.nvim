@@ -117,6 +117,16 @@ T["relationsStore: loading accepts any version number"] = function()
   eq(relationsStore.loadRelations(helpers.getPlugin(workspacePath)).version, 7)
 end
 
+T["relationsStore: loading drops unknown top level keys"] = function()
+  local workspacePath = helpers.makeWorkspace()
+  helpers.writeFile(
+    relationsPath(workspacePath),
+    '{"extra":true,"version":1,"lastModified":5,"relations":{}}'
+  )
+  local data = relationsStore.loadRelations(helpers.getPlugin(workspacePath))
+  eq(json.keys(data), { "version", "lastModified", "relations" })
+end
+
 T["relationsStore: saving writes JSON with a new lastModified"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
@@ -231,7 +241,7 @@ T["relationsStore: a malformed file is never written over"] = function()
   eq(readRelationsFile(workspacePath), "{ not json")
 end
 
-T["relationsStore: the next write keeps unknown top level keys"] = function()
+T["relationsStore: the next write drops unknown top level keys"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
   helpers.writeFile(
@@ -245,7 +255,7 @@ T["relationsStore: the next write keeps unknown top level keys"] = function()
   })
   eq(
     json.keys(decodeRelationsFile(workspacePath)),
-    { "extra", "version", "lastModified", "relations" }
+    { "version", "lastModified", "relations" }
   )
 end
 

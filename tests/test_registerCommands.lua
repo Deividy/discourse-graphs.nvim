@@ -7,7 +7,7 @@ local eq = MiniTest.expect.equality
 
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })
 
-local OBSIDIAN_COMMANDS = {
+local UPSTREAM_COMMANDS = {
   { "create-discourse-node", "Create discourse node" },
   {
     "convert-current-page-to-discourse-node",
@@ -69,8 +69,8 @@ local run = function(command)
   end)
 end
 
-T["commands: the Obsidian commands keep id and name"] = function()
-  for index, wanted in ipairs(OBSIDIAN_COMMANDS) do
+T["commands: the upstream commands keep id and name"] = function()
+  for index, wanted in ipairs(UPSTREAM_COMMANDS) do
     local command = registerCommands.COMMANDS[index]
     eq({ command.id, command.name }, wanted)
     eq(type(command.callback), "function")

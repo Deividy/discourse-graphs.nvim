@@ -81,13 +81,14 @@ function M.loadRelations(plugin)
     return defaultRelationsFile(),
       errors.new("malformedJson", MALFORMED_RELATIONS_MESSAGE)
   end
-  return data, nil
+  return json.object({
+    version = data.version,
+    lastModified = data.lastModified,
+    relations = data.relations,
+  }, types.RELATIONS_FILE_KEYS)
 end
 
 local copyKeys = function(target, source)
-  for index, value in ipairs(source) do
-    target[tostring(index - 1)] = value
-  end
   for _, key in ipairs(json.keys(source)) do
     target[key] = source[key]
   end
@@ -107,7 +108,7 @@ function M.saveRelations(plugin, data)
   if loadError then
     return nil, loadError
   end
-  local toWrite = copyKeys(json.object({}, json.keys(data)), data)
+  local toWrite = copyKeys(json.object({}, types.RELATIONS_FILE_KEYS), data)
   toWrite.lastModified = date.now()
   local content = json.encode(toWrite, JSON_INDENT)
   local path = workspace.getRelationsFilePath(plugin.workspacePath)
@@ -260,8 +261,7 @@ function M.updateRelation(plugin, id, patch)
   if not values.isTruthy(data.relations[id]) then
     return true, nil
   end
-  local updated = copyKeys(json.object({}), data.relations[id])
-  data.relations[id] = copyKeys(updated, patch)
+  copyKeys(data.relations[id], patch)
   return M.saveRelations(plugin, data)
 end
 

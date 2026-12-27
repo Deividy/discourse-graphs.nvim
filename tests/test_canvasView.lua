@@ -303,14 +303,14 @@ T["canvas view: the preview follows a change made on disk"] = function()
   local plugin = makeWorkspace()
   local file = openPreview(plugin, UPSTREAM_CANVAS_PATH)
   local content = helpers.readFile(file.absolutePath)
-  local fromObsidian = content:gsub("African or European%?", "Laden or not?")
-  helpers.writeFile(file.absolutePath, fromObsidian)
+  local fromOutside = content:gsub("African or European%?", "Laden or not?")
+  helpers.writeFile(file.absolutePath, fromOutside)
 
   local hasChanged = vim.wait(SYNC_TIMEOUT_MS, function()
     return vim.tbl_contains(readLines(), "    note: Laden or not?")
   end)
   eq(hasChanged, true)
-  eq(TldrawView.getView(vim.api.nvim_get_current_buf()).lastKnown, fromObsidian)
+  eq(TldrawView.getView(vim.api.nvim_get_current_buf()).lastKnown, fromOutside)
 end
 
 T["canvas view: an edit on a stale preview keeps the disk change"] = function()
@@ -318,8 +318,8 @@ T["canvas view: an edit on a stale preview keeps the disk change"] = function()
   local file = openPreview(plugin, UPSTREAM_CANVAS_PATH)
   local view = TldrawView.getView(vim.api.nvim_get_current_buf())
   local content = helpers.readFile(file.absolutePath)
-  local fromObsidian = content:gsub("African or European%?", "Laden or not?")
-  helpers.writeFile(file.absolutePath, fromObsidian)
+  local fromOutside = content:gsub("African or European%?", "Laden or not?")
+  helpers.writeFile(file.absolutePath, fromOutside)
   eq(view.lastKnown, content)
 
   local result

@@ -24,7 +24,6 @@ local LAST_BMP_CODE_POINT = 0xFFFF
 local FOLDER_COMPLETION = "customlist,"
   .. "v:lua.require'discourse-graphs.components.GeneralSettings'"
   .. ".completeFolder"
-local SYNC_DOCS_PATH = "/advanced-features/sync-and-import"
 
 ---@class GeneralSetting
 ---@field key? string
@@ -152,8 +151,7 @@ M.SETTINGS = {
       .. "Graph database. Node titles are also sent to OpenAI to create "
       .. "embeddings. Attachments are uploaded only for nodes you publish. "
       .. "Required to publish and import nodes. Learn more: "
-      .. constants.DOCS_URL
-      .. SYNC_DOCS_PATH,
+      .. ":help discourse-graphs-sync",
   },
   {
     key = "username",

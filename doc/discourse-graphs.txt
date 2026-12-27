@@ -35,7 +35,7 @@ CONTENTS                        *discourse-graphs* *discourse-graphs-contents*
 1. REQUIREMENTS                                *discourse-graphs-requirements*
 
 Neovim 0.11 or newer. `curl` on the PATH for the network features (sync,
-publish, import from another space, feedback). No other dependency.
+publish, import from another space, feedback).
 
 Any folder but your home folder works. The project root is the nearest folder
 with `.discourse-graphs/` or `.git`, else the folder of the file, unless
@@ -123,48 +123,51 @@ nextApiRoot                              *discourse-graphs-config-nextApiRoot*
     Without an id, choose a command from a menu.
 
   Id                                       What it does ~
-  create-discourse-node                    Create discourse node
-  convert-current-page-to-discourse-node   Convert current page to discourse
-                                           node
-  bulk-identify-discourse-nodes            Bulk identify discourse nodes
-  open-node-search                         Open node search
-  import-nodes-from-another-space          Import nodes from another space
-  refresh-imported-nodes                   Fetch latest content from imported
-                                           nodes
-  export-dg-schema                         Export discourse graph schema
-  import-dg-schema                         Import discourse graph schema
-  toggle-discourse-context                 Toggle discourse context
-  send-feedback                            Send feedback
-  open-discourse-graph-settings            Open Discourse Graphs settings
-  switch-to-tldraw-edit                    Switch to discourse markdown edit
-  switch-to-tldraw-preview                 Switch to Discourse Graph canvas
-                                           view
-  create-discourse-graph-canvas            Create new Discourse Graph canvas
-  sync-discourse-nodes-to-supabase         Sync discourse nodes to Supabase
-  create-base-for-node-type                Create Base view for node type
-  publish-discourse-node                   Publish current node to lab space
+  create-discourse-node                    Create a node from the selection,
+                                           or from the function at the cursor
+  convert-current-page-to-discourse-node   Turn the whole file into a node
+  bulk-identify-discourse-nodes            Find notes that look like nodes and
+                                           convert them all at once
+  open-node-search                         Search for a node
+  import-nodes-from-another-space          Get nodes from other people
+  refresh-imported-nodes                   Update the imported nodes
+  export-dg-schema                         Save types, relations and templates
+                                           to a file
+  import-dg-schema                         Load them from a file
+  toggle-discourse-context                 Open or close the panel with the
+                                           nodes of the file and their
+                                           relations
+  send-feedback                            Send feedback, needs a backend
+  open-discourse-graph-settings            Change types, colors, relations and
+                                           folders
+  switch-to-tldraw-edit                    Show the Markdown of the canvas
+  switch-to-tldraw-preview                 Go back to the canvas
+  create-discourse-graph-canvas            Create a canvas
+  sync-discourse-nodes-to-supabase         Send nodes and relations to the
+                                           backend
+  create-base-for-node-type                Show the nodes in a table
+  publish-discourse-node                   Share the current node with a group
 
 These act on the text, link, code or canvas at the cursor, or open a view:
 
   Id                                 What it does ~
-  convert-into                       Convert into
-  turn-into-discourse-node           Turn into discourse node
-  convert-to-node                    Convert to node, for the image under the
+  convert-into                       Turn the file into a node, type first
+  turn-into-discourse-node           Choose a type and turn the selection into
+                                     a node
+  convert-to-node                    Turn the image at the cursor into a node
+  modify-discourse-node              Change the content of a node
+  create-node-from-tag               Turn the tagged line into a node
+  insert-node-tag                    Tag the line as a possible node
+  insert-node-link                   Search for a node and link to it
+  add-relation                       Connect the node to another one
+  open-discourse-context-popover     Show the relations of the link at the
                                      cursor
-  modify-discourse-node              Modify discourse node
-  create-node-from-tag               Create discourse node from tagged line
-  insert-node-tag                    Insert node tag
-  insert-node-link                   Search for a node and insert a link to
-                                     it
-  add-relation                       Add a new relation
-  open-discourse-context-popover     Open discourse context for the link
-                                     under the cursor
-  show-help-menu                     Discourse Graph help menu
-  add-discourse-node-to-canvas       Add discourse node to canvas
-  add-discourse-relation-to-canvas   Add discourse relation to canvas
-  open-canvas-visual-view            Open canvas visual view
-  open-graph-view                    Open graph view
-  export-json-ld                     Export JSON-LD (Experimental)
+  show-help-menu                     Docs, community, feedback and settings
+  add-discourse-node-to-canvas       Add a node to the canvas
+  add-discourse-relation-to-canvas   Add a relation to the canvas
+  open-canvas-visual-view            Show the canvas in the browser
+  open-graph-view                    Show all nodes as a graph, in the browser
+  export-json-ld                     Export all nodes and accepted relations
 
 A command that does not apply to the current buffer does nothing or says why
 in a notice.
@@ -172,7 +175,7 @@ in a notice.
 CANVAS                                               *discourse-graphs-canvas*
 
 A canvas file opens as the canvas. `:DG switch-to-tldraw-edit` shows its
-Markdown and `:ViewAsCanvas` goes back.
+Markdown and `:DG switch-to-tldraw-preview` goes back.
 
   Key           Action ~
   <CR>          Open the node or link under the cursor
@@ -420,27 +423,11 @@ gone. With sync mode on, the code is uploaded with the node.
   .discourse-graphs/relations.json   Relations between nodes
   {node name}.md                     A node
 
-- `relations.json` is read, changed and written whole each time.
 - Changing a note's frontmatter rewrites the frontmatter block, without its
   comments.
-- A note that is open in a modified buffer is changed in the buffer.
-- The canvas is shown as text. The width of text is estimated, so the size of
-  a new node can differ.
-- A link added to a canvas has no fetched title or image, and images cannot
-  be dropped on a canvas. `obsidian://` links are not opened.
 - Renaming a code file does not update the nodes that reference it: they say
   "(changed)" until the path in `codeReferences` is corrected.
-- On Linux the creation time of an imported file cannot be set.
 - Files in `.discourse-graphs/` that are symbolic links are read but not
   written. Paths with `..` are refused.
-- A Base view is a table in Neovim. No `.base` file is written.
-- A node gets its `nodeInstanceId` when it is created, so that two clones
-  never give it different ids.
-- A relation drawn against its direction on a canvas is stored in the
-  direction of its type.
-- Data of old versions of the Obsidian plugin is not migrated: relations kept
-  in the frontmatter are not read.
-- Dots at the start of the name of an imported folder or attachment are
-  removed, so an import never creates a hidden folder.
 
  vim:tw=78:ts=8:et:ft=help:norl:

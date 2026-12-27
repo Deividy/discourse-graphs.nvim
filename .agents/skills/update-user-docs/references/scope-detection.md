@@ -12,7 +12,6 @@ Use this question to determine whether a code change requires a documentation up
 - New, changed, or removed commands, options, mappings, or settings
 - Changed installation, requirements, or supported Neovim versions
 - A change in what is written to the workspace or sent to the sync backend
-- A new or removed difference from the Obsidian plugin
 
 ## Do not update docs for
 
@@ -40,4 +39,4 @@ Paths are under `lua/discourse-graphs/` unless they start with another folder.
 | `health.lua` | Help | 11 |
 | `utils/codeReferences.lua`, `utils/codeContext.lua` | How to use | 12 |
 | `components/canvas/`, `components/graphView.lua`, `utils/baseForNodeType.lua` | Canvas, Commands | 3 |
-| Any file, when a limit, a file format or a difference from Obsidian changes | None | 13 |
+| Any file, when a limit or a file format changes | None | 13 |

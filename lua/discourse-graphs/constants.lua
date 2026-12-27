@@ -36,7 +36,7 @@ local makeDiscourseRelation = function(source, relationType, destination)
 end
 
 M.SPACE_PASSWORD_KEY_PREFIX = "space-password-"
-M.PLUGIN_VERSION = "0.2.1"
+M.PLUGIN_VERSION = "0.2.2"
 M.FORMAT_VERSION = "1.5.2"
 
 ---@type table<string, DiscourseNode>
@@ -161,7 +161,7 @@ M.DEFAULT_SETTINGS = json.object({
   spaceNames = json.object({}),
 })
 
-M.DOCS_URL = "https://discoursegraphs.com/docs/obsidian"
+M.DOCS_URL = "https://github.com/Deividy/discourse-graphs.nvim#readme"
 M.COMMUNITY_URL =
   "https://join.slack.com/t/discoursegraphs/shared_invite/zt-37xklatti-cpEjgPQC0YyKYQWPNgAkEg"
 

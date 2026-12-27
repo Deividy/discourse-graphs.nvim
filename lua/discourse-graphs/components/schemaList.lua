@@ -125,7 +125,9 @@ function M.addGroup(rows, params)
       highlight = scratchView.HIGHLIGHTS.heading,
     })
   end
-  vim.tbl_map(params.addSchema, params.schemas)
+  for _, schema in ipairs(params.schemas) do
+    params.addSchema(schema)
+  end
 end
 
 ---@param rows ScratchRow[]

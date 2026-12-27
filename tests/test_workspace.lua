@@ -99,7 +99,7 @@ T["workspace: markdown files are listed without hidden folders"] = function()
   end
 end
 
-T["workspace: paths are normalized as Obsidian normalizes them"] = function()
+T["workspace: paths are normalized as upstream normalizes them"] = function()
   eq(workspace.normalizePath(""), "/")
   eq(workspace.normalizePath("/"), "/")
   eq(workspace.normalizePath("a\194\160b\226\128\175c.md"), "a b c.md")
@@ -176,7 +176,7 @@ T["rename: only the case of a name can change"] = function()
   eq(vim.endswith(helpers.readFile(renamed.absolutePath), "More.\n"), true)
 end
 
-T["rename: an occupied path is refused in the words of Obsidian"] = function()
+T["rename: an occupied path is refused in upstream's words"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   local note = assert(workspace.getFileByPath(plugin, "Notes/Plain note.md"))
   local renamed, err = workspace.rename(plugin, note, CLAIM)
@@ -258,13 +258,13 @@ T["process: a write that lands mid transform is merged, not lost"] = function()
   local result = workspace.process(path, function(content)
     calls = calls + 1
     if calls == 1 then
-      helpers.writeFile(path, "Obsidian wrote this meanwhile.\n")
+      helpers.writeFile(path, "Another program wrote this meanwhile.\n")
     end
     return content .. "Ours.\n"
   end)
   eq(result.outcome, "written")
   eq(calls, 2)
-  eq(helpers.readFile(path), "Obsidian wrote this meanwhile.\nOurs.\n")
+  eq(helpers.readFile(path), "Another program wrote this meanwhile.\nOurs.\n")
 end
 
 T["process: a file that never stops changing is still written"] = function()
@@ -317,15 +317,15 @@ T["process: a clean buffer takes the text on disk first"] = function()
   local bufnr = helpers.editFile(path)
   vim.bo[bufnr].autoread = false
   vim.o.autoread = false
-  helpers.writeFile(path, "Changed by Obsidian.\n")
+  helpers.writeFile(path, "Changed outside.\n")
   local result = workspace.process(path, function(content)
     return content .. "Ours.\n"
   end)
   vim.o.autoread = true
   eq(result.outcome, "written")
-  eq(helpers.readFile(path), "Changed by Obsidian.\nOurs.\n")
+  eq(helpers.readFile(path), "Changed outside.\nOurs.\n")
   eq(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), {
-    "Changed by Obsidian.",
+    "Changed outside.",
     "Ours.",
   })
 end

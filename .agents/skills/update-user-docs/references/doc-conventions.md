@@ -3,7 +3,7 @@
 ## Both files
 
 - Use sentence case for headings. Keep official product names, plugin names, and exact UI labels as they are.
-- Use the command names, setting names, and messages exactly as the code has them. They are the Obsidian plugin's.
+- Use the command names, setting names, and messages exactly as the code has them.
 - State what happens, when it applies, and what the user does next. Say plainly when data can be lost or is sent over the network.
 - Never include a real backend address, key, password, or workspace content. Examples use `http://127.0.0.1:54321` and placeholders in angle brackets.
 

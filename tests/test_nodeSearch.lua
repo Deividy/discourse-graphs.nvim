@@ -123,7 +123,7 @@ end
 
 local SCORE_TOLERANCE = 1e-9
 
-local OBSIDIAN_MATCHES = {
+local UPSTREAM_MATCHES = {
   { "coco", "Swallows carry coconuts", -0.0273, { { 15, 19 } } },
   { "coco", "Cold comets collide often", -1.0425, { { 0, 2 }, { 5, 7 } } },
   { "nut", "Nuts are heavy", -0.0114, { { 0, 3 } } },
@@ -151,8 +151,8 @@ local OBSIDIAN_MATCHES = {
   { "🔬", "a 🔬", -0.0124, { { 2, 6 } } },
 }
 
-T["fuzzy: scores and ranges are the ones Obsidian gives"] = function()
-  for _, expected in ipairs(OBSIDIAN_MATCHES) do
+T["fuzzy: scores and ranges are the ones upstream gives"] = function()
+  for _, expected in ipairs(UPSTREAM_MATCHES) do
     local query, title, score, matches = unpack(expected)
     local found = fuzzySearch.prepareFuzzySearch(query)(title)
     eq({ title, found and found.matches }, { title, matches })
@@ -230,7 +230,7 @@ T["sort: each key orders the whole list in both directions"] = function()
   eq(listTitles(results), { "banana", "Apple", "cherry" })
 end
 
-T["sort: titles collate as in Obsidian"] = function()
+T["sort: titles collate as upstream"] = function()
   local sorted = discourseNodeSort.sortSearchResults({
     results = {
       makeResult("zebra", 0),

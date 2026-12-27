@@ -526,16 +526,16 @@ end
 T["canvas: an edit keeps what another writer added before it"] = function()
   local plugin = makeWorkspace()
   local canvasFile = getFile(plugin, UPSTREAM_CANVAS_PATH)
-  local fromObsidian = addNode(plugin, UPSTREAM_CANVAS_PATH, EVIDENCE_PATH)
+  local fromUpstream = addNode(plugin, UPSTREAM_CANVAS_PATH, EVIDENCE_PATH)
   local result = addNode(plugin, UPSTREAM_CANVAS_PATH, "Notes/Plain note.md")
   local model = canvasRecords.makeModel(readData(canvasFile))
 
   eq(result.outcome, "written")
-  eq(model.recordsById[fromObsidian.shapeId] ~= nil, true)
+  eq(model.recordsById[fromUpstream.shapeId] ~= nil, true)
   eq(model.recordsById[result.shapeId].props.title, "Plain note")
   eq(
     indexKey.isBelow(
-      model.recordsById[fromObsidian.shapeId].index,
+      model.recordsById[fromUpstream.shapeId].index,
       model.recordsById[result.shapeId].index
     ),
     true

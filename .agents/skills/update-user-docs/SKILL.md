@@ -16,7 +16,8 @@ If no argument is provided, use the current branch's diff against main, uncommit
 - User docs live in two files: `README.md` and `doc/discourse-graphs.txt`. Edit only these.
 - Do not add another Markdown file. `tests/test_style.lua` refuses it.
 - Do not change code unless the dev explicitly asks for that separately. A wrong description in `registerCommands.lua` is reported, not fixed here.
-- Concepts shared with Obsidian are documented by the Discourse Graphs team at https://discoursegraphs.com/docs/obsidian. Link there instead of copying.
+- The user docs describe this plugin alone. Never compare it with another one.
+- Leave out what is obvious to someone who uses Neovim.
 - Keep the statement that this is an unofficial community plugin.
 
 ## When to Run

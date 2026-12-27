@@ -2,7 +2,7 @@
 
 Rules for coding agents. What the plugin does is in [README.md](./README.md), and every option, key and file is in `doc/discourse-graphs.txt`.
 
-This is an unofficial Lua port of the Discourse Graphs Obsidian plugin. Never present it as the work of the Discourse Graphs team.
+This is an independent, unofficial plugin of the [Discourse Graphs](https://github.com/DiscourseGraphs/discourse-graph) family, called upstream here. It has the same standards, names and behavior. Never present it as the work of the Discourse Graphs team, and never name the app upstream runs in: not in the docs, messages, code, tests or commits. Only ids that the backend and the file formats need keep that name.
 
 ## Commands
 
@@ -19,8 +19,8 @@ stylua --check lua plugin scripts tests
 
 ## Layout
 
-- `lua/discourse-graphs/` keeps the folders and file names of `apps/obsidian/src` upstream.
-- `workspace.lua`, `metadataCache.lua`, `fileManager.lua`, `editor.lua` and `frontmatter.lua` in `utils/` stand for the API of Obsidian.
+- `lua/discourse-graphs/` keeps the folders and file names of upstream.
+- `workspace.lua`, `metadataCache.lua`, `fileManager.lua`, `editor.lua` and `frontmatter.lua` in `utils/` stand for the API of the app upstream runs in.
 - A command is in `COMMANDS` in `utils/registerCommands.lua` and in `COMMAND_IDS` in `plugin/discourse-graphs.lua`, in the same order.
 
 ## Code
@@ -36,13 +36,13 @@ stylua --check lua plugin scripts tests
 
 ## Same as upstream
 
-- Names, command ids, messages, behavior and file formats are those of the Obsidian plugin. Read the upstream source before changing ported behavior, with the `dg-obsidian-parity-check` skill.
+- Names, command ids, messages, behavior and file formats are those of upstream. Read the upstream source before changing ported behavior, with the `dg-parity-check` skill.
 - Safety wins over parity. Report an upstream bug, don't port it.
-- `PLUGIN_VERSION` in `constants.lua` is ours. `FORMAT_VERSION` is the Obsidian version whose files we write.
+- `PLUGIN_VERSION` in `constants.lua` is ours. `FORMAT_VERSION` is the upstream version whose files we write.
 
 ## Safety
 
-- Never write over a file that does not parse, lose unknown keys or reorder keys.
+- Never write over a file that does not parse, lose unknown keys or reorder keys. Only `relations.json` drops unknown top-level keys, as upstream does.
 - After waiting for the network, read a file again before changing it.
 - Secrets and personal settings never go in a file that can be committed, in a log or in a message. No address or key of the Discourse Graphs backend in the repository.
 - Nothing is uploaded or deleted unless the user asked for it.

@@ -25,7 +25,7 @@ Follow these steps:
 
 `M.PLUGIN_VERSION` in `lua/discourse-graphs/constants.lua` is the version of this plugin. It is shown in the settings and sent with feedback. Set it to `{VERSION}` and update `tests/test_settingsView.lua` and `tests/test_feedback.lua`, which assert it.
 
-`M.FORMAT_VERSION` is the version of the Obsidian plugin whose canvas and schema files this plugin writes. Move it only when those formats change upstream. Leave `tests/fixtures/` alone.
+`M.FORMAT_VERSION` is the upstream version whose canvas and schema files this plugin writes. Move it only when those formats change upstream. Leave `tests/fixtures/` alone.
 
 ## 4. Run the checks
 
@@ -61,7 +61,7 @@ One or two sentences: what is new in this release.
 **All the changes**: https://github.com/Deividy/discourse-graphs.nvim/compare/v{PREVIOUS}...v{VERSION}
 ```
 
-Omit any section that has no entries. Leave out refactors, tests and agent skills. State a change in the files written to the workspace first, because it affects people who share the workspace with Obsidian. Do not present the release as one of the Discourse Graphs team.
+Omit any section that has no entries. Leave out refactors, tests and agent skills. State a change in the files written to the workspace first, because it affects everyone who shares the workspace. Do not present the release as one of the Discourse Graphs team.
 
 The changelog lives in the GitHub release only. Do not add a `CHANGELOG.md`: `tests/test_style.lua` refuses it.
 
@@ -94,4 +94,4 @@ gh release edit v{VERSION} --notes-file {NOTES_FILE}
 
 ---
 
-Adapted from [`create-obsidian-release`](https://github.com/DiscourseGraphs/discourse-graph/tree/main/.agents/skills/create-obsidian-release) in the Discourse Graphs monorepo (Apache-2.0). Changed for this repository.
+Adapted from a [release skill](https://github.com/DiscourseGraphs/discourse-graph/tree/main/.agents/skills) in the Discourse Graphs monorepo (Apache-2.0). Changed for this repository.

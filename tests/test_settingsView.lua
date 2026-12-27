@@ -106,7 +106,7 @@ T["settings view: general settings have upstream's names"] = function()
   Settings.open(plugin)
   eq(vim.api.nvim_buf_get_name(0), "discourse-graphs://settings")
   eq(vim.bo.modifiable, false)
-  eq(helpers.getLines()[1], "Discourse Graphs settings  0.2.1")
+  eq(helpers.getLines()[1], "Discourse Graphs settings  0.2.2")
   eq(
     helpers.getLines()[2],
     "[General]   Node types    Relation types    Discourse relations "

@@ -19,13 +19,7 @@ local IMAGE_EXTENSIONS = {
   tiff = true,
 }
 
----@param plugin DiscourseGraphPlugin
----@param file TFile
----@return table?
-function M.getFrontmatterForFile(plugin, file)
-  local cache = metadataCache.getFileCache(plugin, file)
-  return cache and cache.frontmatter or nil
-end
+M.getFrontmatterForFile = metadataCache.getFrontmatter
 
 ---@param frontmatter? table
 ---@return string?

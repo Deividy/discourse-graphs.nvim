@@ -388,8 +388,7 @@ function M.addUrlToCanvas(params)
 end
 
 local readFrontmatter = function(plugin, file)
-  local cache = metadataCache.getFileCache(plugin, file)
-  return cache and cache.frontmatter or {}
+  return metadataCache.getFrontmatter(plugin, file) or {}
 end
 
 local listCanvases = function(plugin)

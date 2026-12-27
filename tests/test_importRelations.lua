@@ -97,7 +97,7 @@ T["import: selected nodes keep the order of their groups"] = function()
   )
 end
 
-T["import: Obsidian spaces name the author in the header"] = function()
+T["import: spaces like ours name the author in the header"] = function()
   eq(spaceAuthorDisplay.authorNamePlacement("Obsidian"), "header")
   eq(spaceAuthorDisplay.authorNamePlacement("Roam"), "nodes")
 end

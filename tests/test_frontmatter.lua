@@ -43,7 +43,7 @@ T["split: the block counts only at the very start of the file"] = function()
   eq(splitFrontmatter("---\na: 1\n---").body, "")
 end
 
-T["yaml: reads the scalars Obsidian writes"] = function()
+T["yaml: reads the scalars upstream writes"] = function()
   local yaml = table.concat({
     "plain: in progress",
     'double: "[[Experiment]]"',
@@ -159,7 +159,7 @@ T["yaml: what it cannot read is an error, not a guess"] = function()
   end
 end
 
-T["yaml: writes values the way Obsidian does"] = function()
+T["yaml: writes values the way upstream does"] = function()
   local value = json.object({}, {})
   value.nodeTypeId = "node_fX2kQ9wLr7TzN0aVbY3cD"
   value.template = "[[Question]]"

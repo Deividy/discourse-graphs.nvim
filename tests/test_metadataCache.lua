@@ -91,7 +91,7 @@ T["metadataCache: tags are read outside code and frontmatter"] = function()
   })
 end
 
-T["metadataCache: the tag grammar follows Obsidian"] = function()
+T["metadataCache: the tag grammar follows upstream"] = function()
   local content = table.concat({
     "---",
     "tags: #not-a-tag",
