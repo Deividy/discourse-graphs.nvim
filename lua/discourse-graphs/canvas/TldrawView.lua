@@ -744,9 +744,8 @@ local openItem = function(view)
     openNode(item)
     return
   end
-  local url = require("discourse-graphs.canvas.TextLinkDialog").readLinkUrl(
-      item.shape
-    )
+  local url =
+    require("discourse-graphs.canvas.TextLinkDialog").readLinkUrl(item.shape)
   if url ~= "" then
     vim.ui.open(url)
   end
