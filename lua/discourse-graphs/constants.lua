@@ -36,7 +36,7 @@ local makeDiscourseRelation = function(source, relationType, destination)
 end
 
 M.SPACE_PASSWORD_KEY_PREFIX = "space-password-"
-M.PLUGIN_VERSION = "0.2.2"
+M.PLUGIN_VERSION = "0.2.3"
 M.FORMAT_VERSION = "1.5.2"
 
 ---@type table<string, DiscourseNode>
