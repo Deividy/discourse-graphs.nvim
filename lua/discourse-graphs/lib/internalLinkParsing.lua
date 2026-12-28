@@ -6,6 +6,7 @@ local WIKILINK_PREFIX = "[["
 local ENCODED_BYTE = "%%(%x%x)"
 local MALFORMED_ESCAPE = "%%%x?[^%x]"
 local TRAILING_ESCAPE = "%%%x?$"
+local URI_RESERVED = "[^%w%-_%.!~%*'%(%)]"
 local SURROGATE = "\237[\160-\191]"
 
 M.INTERNAL_LINK_PATTERNS = {
@@ -43,6 +44,16 @@ function M.findInternalLinks(text)
     position = stop + 1
   end
   return links
+end
+
+---@param text string
+---@return string
+function M.encodeURIComponent(text)
+  return (
+    text:gsub(URI_RESERVED, function(character)
+      return string.format("%%%02X", character:byte())
+    end)
+  )
 end
 
 ---@param rawPath string

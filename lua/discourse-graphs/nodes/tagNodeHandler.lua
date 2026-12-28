@@ -157,9 +157,8 @@ local replaceTaggedLine = function(params)
   end
 
   if params.relationshipId and params.relationshipTargetFile then
-    local relationJsonUtils =
-      require("discourse-graphs.canvas.utils.relationJsonUtils")
-    relationJsonUtils.addRelationIfRequested(params.plugin, resolved.file, {
+    local addRelation = require("discourse-graphs.relations.addRelation")
+    addRelation.addRelationIfRequested(params.plugin, resolved.file, {
       relationshipId = params.relationshipId,
       relationshipTargetFile = params.relationshipTargetFile,
     })
@@ -222,7 +221,8 @@ function M.createNodeFromTagAtCursor(params)
   local nodeTypes = plugin.settings.nodeTypes
   local codeReferences = require("discourse-graphs.code.codeReferences")
   if params.file and codeReferences.isCodeFile(params.file) then
-    codeReferences.openConvertCodeToNodeModal({
+    local convertCodeToNode = require("discourse-graphs.code.convertCodeToNode")
+    convertCodeToNode.openConvertCodeToNodeModal({
       plugin = plugin,
       editor = editor,
       file = params.file,

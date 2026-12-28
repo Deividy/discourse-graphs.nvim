@@ -1,11 +1,7 @@
-local codeContext = require("discourse-graphs.code.codeContext")
-local createNode = require("discourse-graphs.nodes.createNode")
 local editorUtils = require("discourse-graphs.host.editor")
 local fileChangeListener = require("discourse-graphs.host.fileChangeListener")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local metadataCache = require("discourse-graphs.host.metadataCache")
-local relationJsonUtils =
-  require("discourse-graphs.canvas.utils.relationJsonUtils")
 local typeUtils = require("discourse-graphs.schema.typeUtils")
 local workspace = require("discourse-graphs.host.workspace")
 
@@ -296,9 +292,10 @@ function M.getNodeAtCursor(plugin, editor, file)
   return found
 end
 
+---@param plugin DiscourseGraphPlugin
 ---@param note TFile
 ---@param context CodeContext
-function M.addCodeReference(note, context)
+function M.addCodeReference(plugin, note, context)
   local id = makeId(context)
   local frontmatter = frontmatterUtils.getFrontmatter(note) or {}
   local ids = type(frontmatter.codeReferences) == "table"
@@ -317,6 +314,7 @@ function M.addCodeReference(note, context)
     end),
     note
   )
+  notesByWorkspacePath[plugin.workspacePath] = nil
 end
 
 ---@param reference CodeReference
@@ -330,52 +328,6 @@ function M.formatLocation(reference)
     location = string.format("%s-%d", location, reference.lastLine)
   end
   return reference.isChanged and location .. "  (changed)" or location
-end
-
-local refresh = function(plugin, file)
-  require("discourse-graphs.code.codeReferenceOverlay").refresh(plugin, file)
-  require("discourse-graphs.context.DiscourseContextView").refresh()
-end
-
-local isOnBlankLine = function(editor)
-  local cursor = editorUtils.getCursor(editor)
-  return not editorUtils.somethingSelected(editor)
-    and vim.trim(editorUtils.getLine(editor, cursor.line)) == ""
-end
-
----@param params { plugin: DiscourseGraphPlugin, editor: Editor, file: TFile, initialTitle?: string, initialNodeType?: DiscourseNode, isWholeFile?: boolean }
-function M.openConvertCodeToNodeModal(params)
-  local plugin, file = params.plugin, params.file
-  local context = codeContext.getCodeContext(params.editor, file, {
-    isWholeFile = params.isWholeFile or isOnBlankLine(params.editor),
-  })
-  require("discourse-graphs.nodes.ModifyNodeModal").open({
-    nodeTypes = plugin.settings.nodeTypes,
-    plugin = plugin,
-    initialTitle = params.initialTitle or "",
-    initialNodeType = params.initialNodeType,
-    currentFile = M.getNodeAtCursor(plugin, params.editor, file),
-    codeContext = context,
-    onSubmit = function(submitted)
-      local note = submitted.selectedExistingNode
-        or createNode.createDiscourseNode({
-          plugin = plugin,
-          nodeType = submitted.nodeType,
-          text = submitted.title,
-        })
-      if not note then
-        return false
-      end
-      M.addCodeReference(note, context)
-      notesByWorkspacePath[plugin.workspacePath] = nil
-      relationJsonUtils.addRelationIfRequested(plugin, note, {
-        relationshipId = submitted.relationshipId,
-        relationshipTargetFile = submitted.relationshipTargetFile,
-      })
-      refresh(plugin, file)
-      return true
-    end,
-  })
 end
 
 return M

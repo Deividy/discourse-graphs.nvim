@@ -293,10 +293,6 @@ local handleNodeTypeChange = function(context, nodeType, field, value)
   edited.modified = date.now()
 end
 
-local isTemplateConfigured = function(templateConfig)
-  return templateConfig.isEnabled and templateConfig.folderPath ~= ""
-end
-
 local getReadOnlyTitle = function(context, nodeType)
   return string.format(
     "[Read only] Imported from %s",
@@ -356,8 +352,8 @@ local filterNewCandidates = function(plugin, candidates)
   end, candidates)
 end
 
-local openTemplateImportPanel = function(context, nodeType, templateConfig)
-  if not isTemplateConfigured(templateConfig) then
+local openTemplateImportPanel = function(context, nodeType, templatesFolder)
+  if templatesFolder == "" then
     notice("Set templatesFolder in the discourse-graphs config first.")
     return
   end
@@ -374,7 +370,7 @@ local openTemplateImportPanel = function(context, nodeType, templateConfig)
   local panel
   panel = TemplateImportPanel.open({
     nodeTypeName = nodeType.name,
-    templateFolderPath = templateConfig.folderPath,
+    templateFolderPath = templatesFolder,
     formatRelativeTime = M.formatRelativeTime,
     onImport = function(candidate)
       importSelectedTemplate(context, nodeType, candidate, panel)
@@ -398,8 +394,8 @@ local openTemplateImportPanel = function(context, nodeType, templateConfig)
 end
 
 local editTemplate = function(context, nodeType)
-  local templateConfig = templates.getTemplatePluginInfo(context.plugin)
-  if not isTemplateConfigured(templateConfig) then
+  local templatesFolder = templates.getTemplatesFolder()
+  if templatesFolder == "" then
     return
   end
 
@@ -419,7 +415,7 @@ local editTemplate = function(context, nodeType)
       return
     end
     if option.isImport then
-      openTemplateImportPanel(context, nodeType, templateConfig)
+      openTemplateImportPanel(context, nodeType, templatesFolder)
       return
     end
     handleNodeTypeChange(context, nodeType, "template", option.value)
@@ -502,8 +498,8 @@ local EDITORS = {
 }
 
 local formatTemplate = function(context, value)
-  local templateConfig = templates.getTemplatePluginInfo(context.plugin)
-  if not isTemplateConfigured(templateConfig) then
+  local templatesFolder = templates.getTemplatesFolder()
+  if templatesFolder == "" then
     return TEMPLATE_NOT_CONFIGURED_LABEL
   end
   return value ~= nil and value ~= "" and value or NO_TEMPLATE_LABEL

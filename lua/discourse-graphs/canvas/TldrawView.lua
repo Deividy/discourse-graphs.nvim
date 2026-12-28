@@ -18,6 +18,7 @@ local notice = require("discourse-graphs.host.notice").notice
 local picker = require("discourse-graphs.ui.picker")
 local relationTypeUtils =
   require("discourse-graphs.canvas.utils.relationTypeUtils")
+local setLines = require("discourse-graphs.ui.setLines").setLines
 local showToast = require("discourse-graphs.canvas.utils.toastUtils").showToast
 local tldraw = require("discourse-graphs.canvas.utils.tldraw")
 local typeUtils = require("discourse-graphs.schema.typeUtils")
@@ -234,9 +235,7 @@ local render = function(view)
 
   view.lastKnown = content
   view.rendering = rendering
-  vim.bo[view.bufnr].modifiable = true
-  vim.api.nvim_buf_set_lines(view.bufnr, 0, -1, false, rendering.lines)
-  vim.bo[view.bufnr].modifiable = false
+  setLines(view.bufnr, rendering.lines)
   applyHighlights(view.bufnr, rendering.highlights)
 
   if description and visualViewPathsByFile[view.file.absolutePath] then
@@ -568,19 +567,14 @@ function M.addRelationToCanvas(params)
     })
     reportResult(result)
     showChange(canvasFile, result.shapeId)
-    if not persisted or persisted.alreadyExisted then
+    if not persisted then
       return
     end
-    showToast({
-      severity = "success",
-      title = "Relation Created",
-      description = string.format(
-        "Added %s relation between %s and %s",
-        relationType.label,
-        persisted.sourceFile.basename,
-        persisted.targetFile.basename
-      ),
-    })
+    if result.outcome ~= "written" then
+      relationJsonUtils.undoPersistedRelation(plugin, persisted)
+      return
+    end
+    relationJsonUtils.showRelationCreated(relationType.label, persisted)
   end)
 end
 

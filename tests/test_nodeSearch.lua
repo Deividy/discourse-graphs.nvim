@@ -15,7 +15,7 @@ local nodeTypeBadge = require("discourse-graphs.nodes.nodeTypeBadge")
 local nodeTypeChipCompletion =
   require("discourse-graphs.search.nodeTypeChipCompletion")
 local nodeSummonResults = require("discourse-graphs.search.nodeSummonResults")
-local sourceDates = require("discourse-graphs.search.sourceDates")
+local sourceDates = require("discourse-graphs.context.sourceDates")
 local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality

@@ -19,7 +19,7 @@ stylua --check lua plugin scripts tests
 
 ## Layout
 
-- `lua/discourse-graphs/` has one folder per subject, with its views and its logic together. File names are those of upstream, folders are ours.
+- `lua/discourse-graphs/` has one folder per subject, with its views and its logic together. Files ported from upstream keep its file names; the folders, and the files a big one is split into, are ours.
 - Shared by every subject: `lib/` (text, formats, HTTP, errors), `host/` (files, buffers, notices) and `ui/` (pickers and generic views).
 - Subjects: `nodes/`, `relations/`, `context/`, `search/`, `canvas/`, `code/`, `views/`, `schema/`, `templates/`, `settings/`, `sync/`, `import/` and `commands/`.
 - A new file goes in the folder of its subject. A new folder needs more than one file, and there is no general `utils/` at the root.

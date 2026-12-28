@@ -1,5 +1,6 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
+local async = require("discourse-graphs.lib.async")
 local http = require("discourse-graphs.lib.http")
 local localStorage = require("discourse-graphs.host.localStorage")
 
@@ -289,11 +290,11 @@ end
 T["http: run turns a raised error into the callback's error"] = function()
   local errors = require("discourse-graphs.lib.errors")
   local err, result = support.await(function(callback)
-    http.run(function()
-      local value = http.await(function(done)
+    async.run(function()
+      local value = async.await(function(done)
         done(nil, 20)
       end)
-      http.await(function(done)
+      async.await(function(done)
         vim.schedule(function()
           done(errors.new("network", "refused"), nil)
         end)
@@ -307,8 +308,8 @@ end
 
 T["http: a request that cannot start reaches the callback once"] = function()
   local received = {}
-  http.run(function()
-    http.await(function()
+  async.run(function()
+    async.await(function()
       error("EAGAIN", 0)
     end)
   end, function(err)

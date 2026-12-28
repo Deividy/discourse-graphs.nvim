@@ -1,6 +1,5 @@
 local fileManager = require("discourse-graphs.host.fileManager")
 local metadataCache = require("discourse-graphs.host.metadataCache")
-local tldraw = require("discourse-graphs.canvas.utils.tldraw")
 local workspace = require("discourse-graphs.host.workspace")
 local uuidv4 = require("discourse-graphs.lib.generateUid").uuidv4
 

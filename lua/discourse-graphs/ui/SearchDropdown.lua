@@ -1,4 +1,5 @@
 local errors = require("discourse-graphs.lib.errors")
+local setLines = require("discourse-graphs.ui.setLines").setLines
 
 local M = {}
 
@@ -165,15 +166,7 @@ function M.render(dropdown)
   end
   dropdown.items = dropdown.options.buildItems(dropdown.query)
   local rows = listRows(dropdown)
-  vim.bo[dropdown.listBufnr].modifiable = true
-  vim.api.nvim_buf_set_lines(
-    dropdown.listBufnr,
-    0,
-    -1,
-    false,
-    vim.tbl_map(M.formatItem, rows)
-  )
-  vim.bo[dropdown.listBufnr].modifiable = false
+  setLines(dropdown.listBufnr, vim.tbl_map(M.formatItem, rows))
   vim.api.nvim_win_set_config(dropdown.listWinid, makeListConfig(dropdown))
 
   vim.api.nvim_buf_clear_namespace(dropdown.listBufnr, NAMESPACE, 0, -1)

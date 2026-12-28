@@ -21,8 +21,9 @@ local jsString = require("discourse-graphs.lib.jsString")
 local nodeTypeHighlights = require("discourse-graphs.nodes.nodeTypeHighlights")
 local notice = require("discourse-graphs.host.notice").notice
 local scratchView = require("discourse-graphs.ui.scratchView")
+local setLines = require("discourse-graphs.ui.setLines").setLines
 local splitFrontmatter =
-  require("discourse-graphs.host.splitFrontmatter").splitFrontmatter
+  require("discourse-graphs.host.frontmatter").splitFrontmatter
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
@@ -266,12 +267,6 @@ local makeScratchBuffer = function()
   workspace.setViewSource(bufnr, source)
   vim.bo[bufnr].bufhidden = "wipe"
   return bufnr
-end
-
-local setLines = function(bufnr, lines)
-  vim.bo[bufnr].modifiable = true
-  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
-  vim.bo[bufnr].modifiable = false
 end
 
 local closeWindow = function(winid)

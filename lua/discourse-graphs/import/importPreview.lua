@@ -1,6 +1,5 @@
 local async = require("discourse-graphs.lib.async")
 local console = require("discourse-graphs.lib.console")
-local errors = require("discourse-graphs.lib.errors")
 local http = require("discourse-graphs.lib.http")
 local importRelations = require("discourse-graphs.import.importRelations")
 local json = require("discourse-graphs.lib.json")
@@ -28,13 +27,6 @@ local M = {}
 ---@field keyToRid table<string, string>
 ---@field keyToRelationEndpointId table<string, string>
 ---@field relationInstances RemoteRelationInstance[]
-
-local needValue = function(err, value, message)
-  if err or not value then
-    error(err or errors.new("network", message), 0)
-  end
-  return value
-end
 
 local selectByIds = function(client, columns, ids)
   if #ids == 0 then
@@ -261,12 +253,8 @@ end
 local computeImportPreview = function(params)
   local plugin, selectedNodes = params.plugin, params.selectedNodes
   local relationsStore = require("discourse-graphs.relations.relationsStore")
-  local clientError, client =
-    async.call(supabaseContext.getLoggedInClient, plugin)
-  needValue(clientError, client, "Cannot get Supabase client")
-  local contextError, context =
-    async.call(supabaseContext.getSupabaseContext, plugin)
-  needValue(contextError, context, "Cannot get Supabase context")
+  local client = supabaseContext.needClient(plugin)
+  local context = supabaseContext.needContext(plugin)
   local importNodes = require("discourse-graphs.import.importNodes")
 
   local spaceIds, nodesBySpace = lists.groupBy(selectedNodes, "spaceId")

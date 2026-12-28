@@ -1,7 +1,7 @@
 local async = require("discourse-graphs.lib.async")
 local console = require("discourse-graphs.lib.console")
 local contextFunctions = require("discourse-graphs.sync.contextFunctions")
-local crossAppConverters = require("discourse-graphs.sync.crossAppConverters")
+local date = require("discourse-graphs.lib.date")
 local errors = require("discourse-graphs.lib.errors")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local groups = require("discourse-graphs.sync.groups")
@@ -209,22 +209,6 @@ local addGroup = function(relation, group)
   return true
 end
 
-local markRelationsPublished = function(plugin, relations, params)
-  local relationsStore = needRelationsStore()
-  local relData = relationsStore.loadRelations(plugin)
-  local dataChanged = false
-  for _, relation in ipairs(relations) do
-    local savedRel = params.resourceIds[relation.id]
-      and relData.relations[relation.id]
-    dataChanged = addGroup(savedRel, params.myGroup) or dataChanged
-  end
-  if not dataChanged then
-    return nil
-  end
-  local _, err = relationsStore.saveRelations(plugin, relData)
-  return err
-end
-
 local removeGroup = function(relation, group)
   local publishedTo = relation and listGroupIds(relation) or {}
   for position, publishedGroup in ipairs(publishedTo) do
@@ -234,6 +218,24 @@ local removeGroup = function(relation, group)
     end
   end
   return false
+end
+
+local savePublishedGroups = function(plugin, changes)
+  local relationsStore = needRelationsStore()
+  local data, loadError = relationsStore.loadRelations(plugin)
+  if loadError then
+    return loadError
+  end
+  local hasChanged = false
+  for _, change in ipairs(changes) do
+    local relation = data.relations[change.id]
+    hasChanged = change.apply(relation, change.group) or hasChanged
+  end
+  if not hasChanged then
+    return nil
+  end
+  local _, saveError = relationsStore.saveRelations(plugin, data)
+  return saveError
 end
 
 local difference = function(left, right)
@@ -352,7 +354,7 @@ end
 ---@param relation RelationInstance
 ---@param callback fun(err?: DgError, published?: boolean)
 function M.publishNewRelation(plugin, relation, callback)
-  http.run(function()
+  async.run(function()
     local client = async.await(getClient, plugin)
     local context = async.await(getContext, plugin)
     local endpoints = readRelationEndpoints(plugin, relation)
@@ -365,12 +367,10 @@ function M.publishNewRelation(plugin, relation, callback)
       return false
     end
 
-    local groupsByNode = http.await(function(done)
-      M.getPublishedGroupsByNode({
-        client = client,
-        frontmatterByNode = json.object(endpoints, { "source", "destination" }),
-      }, done)
-    end)
+    local groupsByNode = async.await(M.getPublishedGroupsByNode, {
+      client = client,
+      frontmatterByNode = json.object(endpoints, { "source", "destination" }),
+    })
     local isEitherUnpublished = next(groupsByNode.source) == nil
       or next(groupsByNode.destination) == nil
     if isEitherUnpublished then
@@ -379,25 +379,21 @@ function M.publishNewRelation(plugin, relation, callback)
     local myGroups = async.await(groups.getAvailableGroupIds, client)
     local commonGroups =
       intersection(groupsByNode.source, groupsByNode.destination)
-    local targetGroupsWithAccess = http.await(function(done)
-      getGroupIdsWithSpaceAccess({
-        client = client,
-        spaceId = context.spaceId,
-        groupIds = json.keys(intersection(toSet(myGroups), commonGroups)),
-      }, done)
-    end)
+    local targetGroupsWithAccess = async.await(getGroupIdsWithSpaceAccess, {
+      client = client,
+      spaceId = context.spaceId,
+      groupIds = json.keys(intersection(toSet(myGroups), commonGroups)),
+    })
     local targetGroups = json.keys(targetGroupsWithAccess)
     if #targetGroups == 0 then
       return false
     end
 
-    http.await(function(done)
-      needSync().syncAllNodesAndRelations(
-        plugin,
-        { supabaseContext = context, relationsOnly = true },
-        done
-      )
-    end)
+    async.await(
+      needSync().syncAllNodesAndRelations,
+      plugin,
+      { supabaseContext = context, relationsOnly = true }
+    )
     local entries = {}
     for _, group in ipairs(targetGroups) do
       for _, id in ipairs({ relation.id, relation.type, triple.id }) do
@@ -417,11 +413,17 @@ end
 function M.publishNodeRelations(params, callback)
   local plugin = params.plugin
   local myGroup = params.myGroup
+  local relationsStore = needRelationsStore()
+  local data, loadError = relationsStore.loadRelations(plugin)
+  if loadError then
+    callback(loadError)
+    return
+  end
   local relations = vim.tbl_filter(
     function(relation)
       return not values.toNonEmptyString(relation.importedFromRid)
     end,
-    needRelationsStore().getRelationsForNodeInstanceId(plugin, params.nodeId)
+    relationsStore.getRelationsForNodeInstanceId(plugin, params.nodeId, data)
   )
   local relevantNodeIds = {}
   for _, relation in ipairs(relations) do
@@ -483,13 +485,12 @@ function M.publishNodeRelations(params, callback)
         callback(publishError)
         return
       end
-      callback(
-        markRelationsPublished(
-          plugin,
-          relations,
-          { resourceIds = resourceIds, myGroup = myGroup }
-        )
-      )
+      callback(savePublishedGroups(
+        plugin,
+        vim.tbl_map(function(id)
+          return { id = id, group = myGroup, apply = addGroup }
+        end, json.keys(resourceIds))
+      ))
     end)
   end)
 end
@@ -523,23 +524,6 @@ function M.publishNode(params, callback)
       myGroup = myGroup,
     })
   end, callback)
-end
-
-local savePublishedGroups = function(plugin, changes)
-  local relationsStore = needRelationsStore()
-  local data = relationsStore.loadRelations(plugin)
-  local hasChanged = false
-  for _, change in ipairs(changes) do
-    local relation = data.relations[change.id]
-    hasChanged = change.apply(relation, change.group) or hasChanged
-  end
-  if not hasChanged then
-    return
-  end
-  local _, saveError = relationsStore.saveRelations(plugin, data)
-  if saveError then
-    error(saveError, 0)
-  end
 end
 
 local listWantedIds = function(params, relations)
@@ -705,7 +689,10 @@ function M.ensurePublishedRelationsAccuracy(params, callback)
         apply = addGroup,
       })
     end
-    savePublishedGroups(params.plugin, changes)
+    local saveError = savePublishedGroups(params.plugin, changes)
+    if saveError then
+      error(saveError, 0)
+    end
   end, callback)
 end
 
@@ -788,7 +775,7 @@ function M.publishNodeToGroup(params, callback)
     local isListed =
       vim.list_contains(M.getPublishedToGroups(params.frontmatter), myGroup)
     local isUpToDate = findLastModified(file, attachments)
-      <= crossAppConverters.toEpochMs(content.last_modified)
+      <= date.toEpochMs(content.last_modified)
     if not (isListed and isUpToDate) then
       grantNodeAccess(client, spaceId, params)
     end

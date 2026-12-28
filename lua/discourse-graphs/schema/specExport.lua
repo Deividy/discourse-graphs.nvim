@@ -1,5 +1,4 @@
 local constants = require("discourse-graphs.constants")
-local crossAppConverters = require("discourse-graphs.sync.crossAppConverters")
 local date = require("discourse-graphs.lib.date")
 local json = require("discourse-graphs.lib.json")
 local lists = require("discourse-graphs.lib.lists")
@@ -24,8 +23,8 @@ local filterByIds = function(items, ids)
 end
 
 local getTemplateContents = function(params)
-  local info = templates.getTemplatePluginInfo(params.plugin)
-  if not info.isEnabled or info.folderPath == "" then
+  local templatesFolder = templates.getTemplatesFolder()
+  if templatesFolder == "" then
     if #params.templateNames > 0 then
       params.onWarning(TEMPLATES_SKIPPED_WARNING)
     end
@@ -35,7 +34,7 @@ local getTemplateContents = function(params)
   local templates = {}
   for _, templateName in ipairs(params.templateNames) do
     local templatePath =
-      string.format("%s/%s.md", info.folderPath, templateName)
+      string.format("%s/%s.md", templatesFolder, templateName)
     local templateFile = workspace.getFileByPath(params.plugin, templatePath)
     if templateFile then
       local content, readError = nativeJsonFileDialogs.readFile(
@@ -71,7 +70,7 @@ function M.buildSchemaFile(params)
   local settings = plugin.settings
   return json.object({
     version = specValidation.DG_SCHEMA_EXPORT_VERSION,
-    exportedAt = crossAppConverters.toISOString(date.now()),
+    exportedAt = date.toISOString(date.now()),
     pluginVersion = constants.FORMAT_VERSION,
     vaultName = M.getWorkspaceName(plugin),
     vaultId = supabaseContext.getWorkspaceId(plugin),

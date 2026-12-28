@@ -995,6 +995,30 @@ T["canvas view: a relation drawn backwards is stored forwards"] = function()
   eq(relation.source, getNodeInstanceId(plugin, CLAIM_PATH))
 end
 
+T["canvas view: a relation that cannot be drawn is not stored"] = function()
+  local plugin = makeWorkspace()
+  local file = openPreview(plugin, SCENE_CANVAS_PATH)
+  local model = readModel(file)
+  local before = readRelations(plugin)
+  local notices = helpers.captureNotices(function()
+    TldrawView.addRelationToCanvas({
+      plugin = plugin,
+      canvasFile = file,
+      source = {
+        id = "shape:evidence",
+        shape = model.recordsById["shape:evidence"],
+      },
+      target = {
+        id = "shape:gone",
+        shape = model.recordsById["shape:claim"],
+      },
+      relationTypeId = SUPPORTS_ID,
+    })
+  end)
+  eq(notices, { canvasOperations.NODE_NOT_ON_CANVAS_MESSAGE })
+  eq(readRelations(plugin), before)
+end
+
 T["canvas view: the panel never stores a relation again"] = function()
   local plugin = makeWorkspace()
   local file = getFile(plugin, UPSTREAM_CANVAS_PATH)

@@ -1,3 +1,4 @@
+local errors = require("discourse-graphs.lib.errors")
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
@@ -42,6 +43,19 @@ function M.getNewUniqueFilepath(params)
     num = num + 1
   end
   return fname
+end
+
+---@param filePath string
+---@return string?
+---@return DgError?
+function M.readBinary(filePath)
+  local file, openError = io.open(filePath, "rb")
+  if not file then
+    return nil, errors.new("unreadable", tostring(openError))
+  end
+  local content = file:read("*a")
+  file:close()
+  return content, nil
 end
 
 return M

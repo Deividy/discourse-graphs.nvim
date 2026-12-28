@@ -1,6 +1,6 @@
 local async = require("discourse-graphs.lib.async")
 local console = require("discourse-graphs.lib.console")
-local crossAppConverters = require("discourse-graphs.sync.crossAppConverters")
+local date = require("discourse-graphs.lib.date")
 local errors = require("discourse-graphs.lib.errors")
 local http = require("discourse-graphs.lib.http")
 local jsString = require("discourse-graphs.lib.jsString")
@@ -148,7 +148,7 @@ local fetchTemplateImportCandidates = function(params)
       spaceId = row.space_id,
       spaceName = spaceInfo.name or string.format("Space %s", row.space_id),
       spaceUri = spaceInfo.url,
-      lastModified = row.last_modified and crossAppConverters.toEpochMs(
+      lastModified = row.last_modified and date.toEpochMs(
         row.last_modified
       ) or nil,
     }

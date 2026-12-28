@@ -1,4 +1,4 @@
-local crossAppConverters = require("discourse-graphs.sync.crossAppConverters")
+local date = require("discourse-graphs.lib.date")
 
 local M = {}
 
@@ -55,8 +55,8 @@ function M.resolveImportedNodeContent(rows)
   return {
     fileName = direct.text,
     content = full.text,
-    createdAt = crossAppConverters.toEpochMs(full.created),
-    modifiedAt = crossAppConverters.toEpochMs(full.last_modified),
+    createdAt = date.toEpochMs(full.created),
+    modifiedAt = date.toEpochMs(full.last_modified),
     filePath = readFilePath(direct.metadata),
     authorId = authorId,
   }

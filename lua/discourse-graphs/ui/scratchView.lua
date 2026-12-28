@@ -1,4 +1,5 @@
 local errors = require("discourse-graphs.lib.errors")
+local setLines = require("discourse-graphs.ui.setLines").setLines
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
@@ -147,13 +148,11 @@ local addMark = function(bufnr, line, mark)
   })
 end
 
-local setLines = function(bufnr, rows)
+local setRows = function(bufnr, rows)
   local lines = vim.tbl_map(function(row)
     return row.text
   end, rows)
-  vim.bo[bufnr].modifiable = true
-  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
-  vim.bo[bufnr].modifiable = false
+  setLines(bufnr, lines)
   vim.bo[bufnr].modified = false
 
   vim.api.nvim_buf_clear_namespace(bufnr, NAMESPACE, 0, -1)
@@ -204,7 +203,7 @@ function M.open(options)
       return
     end
     view.rows = options.render()
-    setLines(bufnr, view.rows)
+    setRows(bufnr, view.rows)
   end
 
   view.getRow = function()

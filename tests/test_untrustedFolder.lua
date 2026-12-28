@@ -1,8 +1,8 @@
 local helpers = dofile("tests/helpers.lua")
+local sha256 = require("discourse-graphs.lib.sha256").sha256
 local TextLinkDialog = require("discourse-graphs.canvas.TextLinkDialog")
 local codeContext = require("discourse-graphs.code.codeContext")
 local editorUtils = require("discourse-graphs.host.editor")
-local files = require("discourse-graphs.host.files")
 local http = require("discourse-graphs.lib.http")
 local importFolderMetadata =
   require("discourse-graphs.import.importFolderMetadata")
@@ -205,7 +205,7 @@ T["import: files stay in the import folder"] = function()
   local workspacePath = parent .. "/a/b/c"
   helpers.writeFile(workspacePath .. "/.discourse-graphs/relations.json", "")
   vim.uv.fs_unlink(workspacePath .. "/.discourse-graphs/relations.json")
-  local hash = files.sha256(ASSET)
+  local hash = sha256(ASSET)
   local reference = function(filepath, filehash)
     return { filepath = filepath, filehash = filehash, created = CREATED }
   end

@@ -1,10 +1,9 @@
+local addRelation = require("discourse-graphs.relations.addRelation")
 local canvasOperations =
   require("discourse-graphs.canvas.utils.canvasOperations")
 local console = require("discourse-graphs.lib.console")
 local createNode = require("discourse-graphs.nodes.createNode")
 local errors = require("discourse-graphs.lib.errors")
-local relationJsonUtils =
-  require("discourse-graphs.canvas.utils.relationJsonUtils")
 local showToast = require("discourse-graphs.canvas.utils.toastUtils").showToast
 
 local M = {}
@@ -60,7 +59,7 @@ end
 
 local createNodeOnCanvas = function(params, submitted)
   local file = getNodeFile(params.plugin, submitted)
-  relationJsonUtils.addRelationIfRequested(params.plugin, file, {
+  addRelation.addRelationIfRequested(params.plugin, file, {
     relationshipId = submitted.relationshipId,
     relationshipTargetFile = submitted.relationshipTargetFile,
   }, function(relationError)

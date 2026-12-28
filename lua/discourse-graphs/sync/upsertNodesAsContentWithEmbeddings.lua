@@ -1,3 +1,4 @@
+local async = require("discourse-graphs.lib.async")
 local config = require("discourse-graphs.config")
 local console = require("discourse-graphs.lib.console")
 local errors = require("discourse-graphs.lib.errors")
@@ -48,14 +49,12 @@ local toApiError = function(err, batchNumber)
 end
 
 local fetchEmbeddingBatch = function(nextApiRoot, batch, batchNumber)
-  local err, response = http.try(function(callback)
-    http.request({
-      method = "POST",
-      url = nextApiRoot .. EMBEDDINGS_PATH,
-      headers = { ["Content-Type"] = "application/json" },
-      body = http.encodeBody({ input = batch }),
-    }, callback)
-  end)
+  local err, response = async.call(http.request, {
+    method = "POST",
+    url = nextApiRoot .. EMBEDDINGS_PATH,
+    headers = { ["Content-Type"] = "application/json" },
+    body = http.encodeBody({ input = batch }),
+  })
   if err then
     error(toApiError(err, batchNumber), 0)
   end
@@ -113,7 +112,7 @@ end
 ---@param params { nodes: DiscourseNodeData[], plugin: DiscourseGraphPlugin }
 ---@param callback fun(err?: DgError, contentsByNodeId?: table<string, ChangedNodeContent>)
 function M.buildChangedNodeContent(params, callback)
-  http.run(function()
+  async.run(function()
     local contentsByNodeId = {}
     local titleChangedNodes = {}
     for _, node in ipairs(params.nodes) do
@@ -138,10 +137,8 @@ function M.buildChangedNodeContent(params, callback)
     local titles = vim.tbl_map(function(node)
       return node.file.basename
     end, titleChangedNodes)
-    local embeddingError, titleEmbeddings = http.try(function(done)
-      http.run(function()
-        return fetchEmbeddings(titles)
-      end, done)
+    local embeddingError, titleEmbeddings = async.catch(function()
+      return fetchEmbeddings(titles)
     end)
     if embeddingError then
       console.error(

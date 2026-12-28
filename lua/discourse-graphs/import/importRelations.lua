@@ -1,6 +1,5 @@
 local async = require("discourse-graphs.lib.async")
 local console = require("discourse-graphs.lib.console")
-local crossAppConverters = require("discourse-graphs.sync.crossAppConverters")
 local date = require("discourse-graphs.lib.date")
 local errors = require("discourse-graphs.lib.errors")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
@@ -222,7 +221,7 @@ local toTimestamp = function(databaseTimestamp)
   if databaseTimestamp == nil then
     return nil
   end
-  return crossAppConverters.toEpochMs(databaseTimestamp)
+  return date.toEpochMs(databaseTimestamp)
 end
 
 local fetchSchemaMap = function(client, importable)

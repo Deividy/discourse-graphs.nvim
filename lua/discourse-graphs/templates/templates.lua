@@ -5,17 +5,13 @@ local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local jsString = require("discourse-graphs.lib.jsString")
 local json = require("discourse-graphs.lib.json")
 local splitFrontmatter =
-  require("discourse-graphs.host.splitFrontmatter").splitFrontmatter
+  require("discourse-graphs.host.frontmatter").splitFrontmatter
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
 
 local MARKDOWN_EXTENSION = "md"
 local DEFAULT_TEMPLATE_NAME = "Imported template"
-
----@class TemplatePluginInfo
----@field isEnabled boolean
----@field folderPath string
 
 ---@class TemplateSettingsSyncResult
 ---@field updatedNodeTypeNames string[]
@@ -83,9 +79,9 @@ function M.mergeFrontmatter(template, current)
   return result
 end
 
----@return TemplatePluginInfo
-function M.getTemplatePluginInfo()
-  return { isEnabled = true, folderPath = config.get().templatesFolder }
+---@return string
+function M.getTemplatesFolder()
+  return config.get().templatesFolder
 end
 
 ---@param path string
@@ -128,13 +124,13 @@ end
 function M.syncNodeTypeTemplatesOnTemplateFileChange(params)
   local plugin, oldPath, newFile = params.plugin, params.oldPath, params.newFile
   local unchanged = { updatedNodeTypeNames = {}, action = nil }
-  local info = M.getTemplatePluginInfo(plugin)
+  local templatesFolder = M.getTemplatesFolder()
 
-  if not info.isEnabled or info.folderPath == "" then
+  if templatesFolder == "" then
     return unchanged
   end
 
-  if not M.isDirectTemplateChild(oldPath, info.folderPath) then
+  if not M.isDirectTemplateChild(oldPath, templatesFolder) then
     return unchanged
   end
 
@@ -148,7 +144,7 @@ function M.syncNodeTypeTemplatesOnTemplateFileChange(params)
   end
 
   local isStillTemplate = newFile ~= nil
-    and M.isDirectTemplateChild(newFile.path, info.folderPath)
+    and M.isDirectTemplateChild(newFile.path, templatesFolder)
   setTemplate(matchingNodeTypes, isStillTemplate and newFile.basename or nil)
 
   return {
@@ -162,12 +158,12 @@ end
 ---@param plugin DiscourseGraphPlugin
 ---@return string[]
 function M.getTemplateFiles(plugin)
-  local info = M.getTemplatePluginInfo(plugin)
-  if not info.isEnabled or info.folderPath == "" then
+  local templatesFolder = M.getTemplatesFolder()
+  if templatesFolder == "" then
     return {}
   end
 
-  local templateFolder = vim.fs.joinpath(plugin.workspacePath, info.folderPath)
+  local templateFolder = vim.fs.joinpath(plugin.workspacePath, templatesFolder)
   if vim.fn.isdirectory(templateFolder) == 0 then
     return {}
   end
@@ -184,17 +180,17 @@ function M.getTemplateFiles(plugin)
 end
 
 local getTemplateFolderPath = function(plugin)
-  local info = M.getTemplatePluginInfo(plugin)
+  local templatesFolder = M.getTemplatesFolder()
 
-  if info.folderPath == "" then
+  if templatesFolder == "" then
     return nil, "Templates folder path is not configured"
   end
 
-  local _, err = workspace.createFolder(plugin, info.folderPath)
+  local _, err = workspace.createFolder(plugin, templatesFolder)
   if err then
     error(err, 0)
   end
-  return workspace.normalizePath(info.folderPath), nil
+  return workspace.normalizePath(templatesFolder), nil
 end
 
 local sanitizeTemplateName = function(templateName)
@@ -247,8 +243,8 @@ end
 ---@param params { plugin: DiscourseGraphPlugin, templateName: string }
 ---@return string?
 function M.readTemplateContent(params)
-  local info = M.getTemplatePluginInfo(params.plugin)
-  if not info.isEnabled or info.folderPath == "" then
+  local templatesFolder = M.getTemplatesFolder()
+  if templatesFolder == "" then
     return nil
   end
 
@@ -256,7 +252,7 @@ function M.readTemplateContent(params)
     params.plugin,
     string.format(
       "%s/%s.md",
-      info.folderPath,
+      templatesFolder,
       sanitizeTemplateName(params.templateName)
     )
   )
@@ -286,14 +282,14 @@ end
 
 local applyTemplate = function(params)
   local plugin, targetFile = params.plugin, params.targetFile
-  local info = M.getTemplatePluginInfo(plugin)
-  if not info.isEnabled or info.folderPath == "" then
+  local templatesFolder = M.getTemplatesFolder()
+  if templatesFolder == "" then
     return false
   end
 
   local templateFile = workspace.getFileByPath(
     plugin,
-    string.format("%s/%s.md", info.folderPath, params.templateName)
+    string.format("%s/%s.md", templatesFolder, params.templateName)
   )
   if not templateFile then
     return false

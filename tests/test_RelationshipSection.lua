@@ -1,10 +1,9 @@
 local helpers = dofile("tests/helpers.lua")
+local addRelation = require("discourse-graphs.relations.addRelation")
 local RelationshipSection =
   require("discourse-graphs.relations.RelationshipSection")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local json = require("discourse-graphs.lib.json")
-local relationJsonUtils =
-  require("discourse-graphs.canvas.utils.relationJsonUtils")
 local relationsStore = require("discourse-graphs.relations.relationsStore")
 local workspace = require("discourse-graphs.host.workspace")
 
@@ -590,7 +589,7 @@ T["relation json: missing ends are named in the notice"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   local result
   local notices = helpers.captureNotices(function()
-    result = relationJsonUtils.addRelationToRelationsJson({
+    result = addRelation.addRelationToRelationsJson({
       plugin = plugin,
       sourceFile = getFile(plugin, PLAIN_PATH),
       targetFile = getFile(plugin, "Notes/No frontmatter.md"),
@@ -605,7 +604,7 @@ end
 
 T["relation json: two nodes get a relation with its instance id"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  local result = relationJsonUtils.addRelationToRelationsJson({
+  local result = addRelation.addRelationToRelationsJson({
     plugin = plugin,
     sourceFile = getFile(plugin, EVIDENCE_PATH),
     targetFile = getFile(plugin, CLAIM_PATH),
@@ -613,7 +612,7 @@ T["relation json: two nodes get a relation with its instance id"] = function()
   })
   eq(result.alreadyExisted, false)
   eq(readRelations(plugin)[result.relationInstanceId].destination, CLAIM_ID)
-  local again = relationJsonUtils.addRelationToRelationsJson({
+  local again = addRelation.addRelationToRelationsJson({
     plugin = plugin,
     sourceFile = getFile(plugin, CLAIM_PATH),
     targetFile = getFile(plugin, EVIDENCE_PATH),
@@ -627,7 +626,7 @@ end
 
 T["if requested: the new file is the source of a forward triple"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  relationJsonUtils.addRelationIfRequested(
+  addRelation.addRelationIfRequested(
     plugin,
     getFile(plugin, EVIDENCE_PATH),
     {
@@ -642,7 +641,7 @@ end
 
 T["if requested: the context file is the source when reversed"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  relationJsonUtils.addRelationIfRequested(
+  addRelation.addRelationIfRequested(
     plugin,
     getFile(plugin, QUESTION_PATH),
     {
@@ -657,7 +656,7 @@ end
 
 T["if requested: a same type triple keeps the new file as source"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  relationJsonUtils.addRelationIfRequested(
+  addRelation.addRelationIfRequested(
     plugin,
     getFile(plugin, IMPORTED_PATH),
     {
@@ -710,7 +709,7 @@ T["if requested: nothing is added without a matching request"] = function()
     },
   }
   for _, request in ipairs(requests) do
-    relationJsonUtils.addRelationIfRequested(
+    addRelation.addRelationIfRequested(
       plugin,
       request.file,
       request.params

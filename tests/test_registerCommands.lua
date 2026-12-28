@@ -188,7 +188,7 @@ T["commands: the submit handler creates, links and relates"] = function()
       return { path = "DiscourseGraph/CLM - New.md", basename = "CLM - New" }
     end,
   })
-  helpers.standIn("canvas.utils.relationJsonUtils", {
+  helpers.standIn("relations.addRelation", {
     addRelationIfRequested = function(_, file, params)
       table.insert(calls, { "relate", file.basename, params.relationshipId })
     end,

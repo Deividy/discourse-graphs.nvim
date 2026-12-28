@@ -4,9 +4,9 @@ local contentBuilder =
   require("discourse-graphs.sync.upsertNodesAsContentWithEmbeddings")
 local conceptConversion = require("discourse-graphs.sync.conceptConversion")
 local console = require("discourse-graphs.lib.console")
-local crossAppConverters = require("discourse-graphs.sync.crossAppConverters")
+local date = require("discourse-graphs.lib.date")
 local errors = require("discourse-graphs.lib.errors")
-local files = require("discourse-graphs.host.files")
+local files = require("discourse-graphs.sync.files")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local http = require("discourse-graphs.lib.http")
 local json = require("discourse-graphs.lib.json")
@@ -200,7 +200,7 @@ local getLastSyncTime = function(supabaseClient, tableName, filters)
   if not lastModified then
     return DEFAULT_TIME_MS
   end
-  return crossAppConverters.toEpochMs(lastModified) or DEFAULT_TIME_MS
+  return date.toEpochMs(lastModified) or DEFAULT_TIME_MS
 end
 
 local getLastContentSyncTime = function(supabaseClient, spaceId)
@@ -610,7 +610,7 @@ local listSchemaConcepts = function(params)
       and deleteStaleSchemasAndFindMissing(params)
     or {}
   local missingTemplateIds = params.fullSync
-      and templates.getTemplatePluginInfo().folderPath ~= ""
+      and templates.getTemplatesFolder() ~= ""
       and findMissingTemplateLocalIds(supabaseClient, spaceId)
     or {}
 
@@ -861,7 +861,7 @@ local syncPublishedNodeAssets = function(params)
       local existingRef = existingReferencesByPath[link]
       local isStale = not existingRef
         or existingRef.source_path ~= attachmentFile.path
-        or crossAppConverters.toEpochMs(existingRef.last_modified)
+        or date.toEpochMs(existingRef.last_modified)
           < stats.mtime
       if isStale then
         async.await(files.addFile, {
@@ -967,7 +967,7 @@ end
 
 local trackSync = function(plugin, name, run, callback)
   syncStateByWorkspacePath[plugin.workspacePath] = "syncing"
-  http.run(run, function(err, result)
+  async.run(run, function(err, result)
     syncStateByWorkspacePath[plugin.workspacePath] = err and "failed" or "idle"
     if err then
       console.error(name .. ": Process failed:", err)
@@ -1062,7 +1062,7 @@ end
 ---@param params { concepts: LocalConceptDataInput[], supabaseClient: DGSupabaseClient, spaceId: integer }
 ---@param callback fun(err?: DgError)
 function M.upsertConceptBatches(params, callback)
-  http.run(function()
+  async.run(function()
     upsertConceptBatches(params)
   end, callback)
 end
@@ -1070,7 +1070,7 @@ end
 ---@param params { plugin: DiscourseGraphPlugin, client: DGSupabaseClient, nodeId: string, spaceId: integer, file: TFile, attachments?: EmbeddedAttachment[] }
 ---@param callback fun(err?: DgError)
 function M.syncPublishedNodeAssets(params, callback)
-  http.run(function()
+  async.run(function()
     syncPublishedNodeAssets(params)
   end, callback)
 end
@@ -1120,7 +1120,7 @@ end
 ---@param plugin DiscourseGraphPlugin
 ---@param callback fun(err?: DgError, ids?: string[])
 function M.findOrphans(plugin, callback)
-  http.run(function()
+  async.run(function()
     local params = {
       plugin = plugin,
       supabaseClient = needLoggedInClient(plugin),
@@ -1136,7 +1136,7 @@ end
 ---@param plugin DiscourseGraphPlugin
 ---@param callback fun(err?: DgError, deletedCount?: integer)
 function M.cleanupOrphanedNodes(plugin, callback)
-  http.run(function()
+  async.run(function()
     return cleanupOrphanedNodes(plugin)
   end, callback)
 end
@@ -1144,7 +1144,7 @@ end
 ---@param plugin DiscourseGraphPlugin
 ---@param callback fun(err?: DgError)
 function M.initializeSupabaseSync(plugin, callback)
-  http.run(function()
+  async.run(function()
     local context = getSupabaseContext(plugin)
       or fail("Failed to initialize Supabase sync: could not create context")
     async.await(

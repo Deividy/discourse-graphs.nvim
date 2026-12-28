@@ -7,7 +7,7 @@ local metadataCache = require("discourse-graphs.host.metadataCache")
 local internalLinkParsing = require("discourse-graphs.lib.internalLinkParsing")
 local relationsIndex = require("discourse-graphs.relations.relationsIndex")
 local relationsStore = require("discourse-graphs.relations.relationsStore")
-local sourceDates = require("discourse-graphs.search.sourceDates")
+local sourceDates = require("discourse-graphs.context.sourceDates")
 local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality

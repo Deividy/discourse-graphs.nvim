@@ -1,8 +1,10 @@
 local helpers = dofile("tests/helpers.lua")
 local frontmatter = require("discourse-graphs.host.frontmatter")
 local json = require("discourse-graphs.lib.json")
-local splitFrontmatter =
-  require("discourse-graphs.host.splitFrontmatter").splitFrontmatter
+local yamlParser = require("discourse-graphs.lib.yamlParser")
+local yamlWriter = require("discourse-graphs.lib.yamlWriter")
+
+local splitFrontmatter = frontmatter.splitFrontmatter
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })
@@ -39,8 +41,19 @@ T["split: the block counts only at the very start of the file"] = function()
   eq(splitFrontmatter("text\n---\na: 1\n---\n").yaml, nil)
   eq(splitFrontmatter("---\na: 1\nno end").yaml, nil)
   eq(splitFrontmatter("--- x\na: 1\n---\n").yaml, nil)
-  eq(splitFrontmatter("---  \r\na: 1\r\n--- \t\r\nbody").yaml, "a: 1")
+  eq(splitFrontmatter("---\r\na: 1\r\n--- \t\r\nbody").yaml, "a: 1")
   eq(splitFrontmatter("---\na: 1\n---").body, "")
+end
+
+T["split: the body starts where the properties end"] = function()
+  local block = "---\na: 1\n---\n"
+  local withMark = "\239\187\191" .. block .. "body"
+  eq(frontmatter.readFrontmatter(withMark).a, 1)
+  eq(splitFrontmatter(withMark), { yaml = "a: 1", body = "body" })
+
+  local withSpaces = "---  \na: 1\n---\nbody"
+  eq(frontmatter.readFrontmatter(withSpaces), nil)
+  eq(splitFrontmatter(withSpaces), { body = withSpaces })
 end
 
 T["yaml: reads the scalars upstream writes"] = function()
@@ -62,7 +75,7 @@ T["yaml: reads the scalars upstream writes"] = function()
     "commented: value # note",
     "date: 2026-12-24",
   }, "\n")
-  local value = assert(frontmatter.parseYaml(yaml))
+  local value = assert(yamlParser.parse(yaml))
   eq(value.plain, "in progress")
   eq(value.double, "[[Experiment]]")
   eq(value.single, "it's")
@@ -100,7 +113,7 @@ T["yaml: reads lists in block and flow form"] = function()
     "    size: 1",
     "  - name: second",
   }, "\n")
-  local value = assert(frontmatter.parseYaml(yaml))
+  local value = assert(yamlParser.parse(yaml))
   eq(value.indented, { "a", "b c" })
   eq(value.flush, { "x", "y" })
   eq(value.flow, { "one", "two, three", 4 })
@@ -129,7 +142,7 @@ T["yaml: reads nested maps and block scalars"] = function()
     "  words",
     "after: done",
   }, "\n")
-  local value = assert(frontmatter.parseYaml(yaml))
+  local value = assert(yamlParser.parse(yaml))
   eq(
     value.importedAssets["3f2a9c1b"],
     "import/Other Vault/attachments/figure.png"
@@ -153,7 +166,7 @@ T["yaml: what it cannot read is an error, not a guess"] = function()
     "- top\n- level\nkey: mixed",
   }
   for _, sample in ipairs(samples) do
-    local value, err = frontmatter.parseYaml(sample)
+    local value, err = yamlParser.parse(sample)
     eq(value, nil)
     eq(err.code, "malformedFrontmatter")
   end
@@ -178,7 +191,7 @@ T["yaml: writes values the way upstream does"] = function()
   value.importedAssets = json.object({ hash = "path/to file.png" })
   value.abstract = "one\ntwo"
   eq(
-    frontmatter.stringifyYaml(value),
+    yamlWriter.stringify(value),
     table.concat({
       "nodeTypeId: node_fX2kQ9wLr7TzN0aVbY3cD",
       'template: "[[Question]]"',
@@ -213,7 +226,7 @@ T["yaml: what it writes it reads back the same"] = function()
   value.list = { "x: y", "- dash", "#hash", " padded ", 1.5, true, vim.NIL }
   value.objects = { json.object({ a = 1, b = { "c" } }, { "a", "b" }) }
   value.map = json.object({ ["key: odd"] = "v", empty = json.object({}) })
-  local parsed = assert(frontmatter.parseYaml(frontmatter.stringifyYaml(value)))
+  local parsed = assert(yamlParser.parse(yamlWriter.stringify(value)))
   eq(vim.deep_equal(parsed, value), true)
 end
 
@@ -235,7 +248,7 @@ T["frontmatter: no block or bad yaml is an empty frontmatter"] = function()
 end
 
 T["yaml: anchors and tags read as the library does"] = function()
-  local value = assert(frontmatter.parseYaml(table.concat({
+  local value = assert(yamlParser.parse(table.concat({
     "base: &base [a, b]",
     "same: *base",
     "text: !!str 12",
@@ -250,7 +263,7 @@ T["yaml: anchors and tags read as the library does"] = function()
 end
 
 local stringifyOne = function(value)
-  return frontmatter.stringifyYaml(json.object({ k = value }))
+  return yamlWriter.stringify(json.object({ k = value }))
 end
 
 T["yaml: quotes and escapes are those of the library"] = function()

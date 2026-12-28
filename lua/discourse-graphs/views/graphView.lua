@@ -4,7 +4,7 @@ local collectGraph = require("discourse-graphs.views.collectGraph").collectGraph
 local errors = require("discourse-graphs.lib.errors")
 local notice = require("discourse-graphs.host.notice").notice
 local splitFrontmatter =
-  require("discourse-graphs.host.splitFrontmatter").splitFrontmatter
+  require("discourse-graphs.host.frontmatter").splitFrontmatter
 local toPaletteColor =
   require("discourse-graphs.canvas.utils.relationTypeUtils").toPaletteColor
 local workspace = require("discourse-graphs.host.workspace")

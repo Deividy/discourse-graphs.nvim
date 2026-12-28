@@ -2,7 +2,6 @@ local fileManager = require("discourse-graphs.host.fileManager")
 local QueryEngine = require("discourse-graphs.search.QueryEngine")
 local NodeTypeFilterMenu = require("discourse-graphs.search.NodeTypeFilterMenu")
 local SearchDropdown = require("discourse-graphs.ui.SearchDropdown")
-local editorInsertTarget = require("discourse-graphs.search.editorInsertTarget")
 local editorUtils = require("discourse-graphs.host.editor")
 local errors = require("discourse-graphs.lib.errors")
 local groupNodesForSummonMenu =

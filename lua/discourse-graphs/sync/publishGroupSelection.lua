@@ -4,6 +4,8 @@ local console = require("discourse-graphs.lib.console")
 local errors = require("discourse-graphs.lib.errors")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local groups = require("discourse-graphs.sync.groups")
+local encodeURIComponent =
+  require("discourse-graphs.lib.internalLinkParsing").encodeURIComponent
 local http = require("discourse-graphs.lib.http")
 local lists = require("discourse-graphs.lib.lists")
 local notice = require("discourse-graphs.host.notice").notice
@@ -35,14 +37,6 @@ end
 
 local toPlural = function(count)
   return count == 1 and "" or "s"
-end
-
-local encodeURIComponent = function(value)
-  return (
-    value:gsub("[^%w%-_%.!~%*'%(%)]", function(character)
-      return string.format("%%%02X", character:byte())
-    end)
-  )
 end
 
 local nextRoot = function()

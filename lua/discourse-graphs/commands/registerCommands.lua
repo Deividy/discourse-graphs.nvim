@@ -71,9 +71,8 @@ end
 ---@return fun(params: ModifyNodeSubmitParams): boolean
 function M.createModifyNodeModalSubmitHandler(plugin, editor)
   return function(params)
-    local addRelationIfRequested = require(
-      "discourse-graphs.canvas.utils.relationJsonUtils"
-    ).addRelationIfRequested
+    local addRelationIfRequested =
+      require("discourse-graphs.relations.addRelation").addRelationIfRequested
     local relationParams = {
       relationshipId = params.relationshipId,
       relationshipTargetFile = params.relationshipTargetFile,
@@ -119,7 +118,7 @@ local getCodeFile = function(plugin, editor)
 end
 
 local openConvertCodeToNodeModal = function(params)
-  require("discourse-graphs.code.codeReferences").openConvertCodeToNodeModal(
+  require("discourse-graphs.code.convertCodeToNode").openConvertCodeToNodeModal(
     params
   )
 end

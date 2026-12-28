@@ -1,3 +1,4 @@
+local async = require("discourse-graphs.lib.async")
 local constants = require("discourse-graphs.constants")
 local console = require("discourse-graphs.lib.console")
 local contextFunctions = require("discourse-graphs.sync.contextFunctions")
@@ -287,6 +288,20 @@ function M.getLoggedInClient(plugin, callback)
       end)
     end)
   end)
+end
+
+---@param plugin DiscourseGraphPlugin
+---@return DGSupabaseClient
+function M.needClient(plugin)
+  return async.await(M.getLoggedInClient, plugin)
+    or error(errors.new("network", "Cannot get Supabase client"), 0)
+end
+
+---@param plugin DiscourseGraphPlugin
+---@return SupabaseContext
+function M.needContext(plugin)
+  return async.await(M.getSupabaseContext, plugin)
+    or error(errors.new("network", "Cannot get Supabase context"), 0)
 end
 
 ---@param workspacePath? string

@@ -8,11 +8,12 @@ local discourseLinkFrontmatter =
   require("discourse-graphs.relations.discourseLinkFrontmatter")
 local errors = require("discourse-graphs.lib.errors")
 local getSourceDates =
-  require("discourse-graphs.search.sourceDates").getSourceDates
+  require("discourse-graphs.context.sourceDates").getSourceDates
 local notice = require("discourse-graphs.host.notice").notice
 local pluginRegistry = require("discourse-graphs.plugin")
 local publishNode = require("discourse-graphs.sync.publishNode")
 local relationsIndex = require("discourse-graphs.relations.relationsIndex")
+local setLines = require("discourse-graphs.ui.setLines").setLines
 local typeUtils = require("discourse-graphs.schema.typeUtils")
 local types = require("discourse-graphs.types")
 local values = require("discourse-graphs.lib.values")
@@ -298,9 +299,7 @@ local updateView = function()
 
   local content = renderContent(state)
   state.rows = content.rows
-  vim.bo[state.bufnr].modifiable = true
-  vim.api.nvim_buf_set_lines(state.bufnr, 0, -1, false, content.lines)
-  vim.bo[state.bufnr].modifiable = false
+  setLines(state.bufnr, content.lines)
   vim.api.nvim_buf_clear_namespace(state.bufnr, NAMESPACE, 0, -1)
   for _, highlight in ipairs(content.highlights) do
     vim.api.nvim_buf_set_extmark(

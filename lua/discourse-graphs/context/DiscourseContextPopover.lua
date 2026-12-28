@@ -9,6 +9,7 @@ local notice = require("discourse-graphs.host.notice").notice
 local relationsIndex = require("discourse-graphs.relations.relationsIndex")
 local discourseLinkUtils =
   require("discourse-graphs.context.discourseLinkUtils")
+local setLines = require("discourse-graphs.ui.setLines").setLines
 local typeUtils = require("discourse-graphs.schema.typeUtils")
 local workspace = require("discourse-graphs.host.workspace")
 
@@ -77,9 +78,7 @@ local renderPopover = function(popover)
     popover.rows[#lines] = section.rows[index]
   end
 
-  vim.bo[popover.bufnr].modifiable = true
-  vim.api.nvim_buf_set_lines(popover.bufnr, 0, -1, false, lines)
-  vim.bo[popover.bufnr].modifiable = false
+  setLines(popover.bufnr, lines)
   return #lines
 end
 

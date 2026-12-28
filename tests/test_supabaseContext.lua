@@ -1,10 +1,10 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
 local contextFunctions = require("discourse-graphs.sync.contextFunctions")
-local crossAppConverters = require("discourse-graphs.sync.crossAppConverters")
-local files = require("discourse-graphs.host.files")
+local date = require("discourse-graphs.lib.date")
 local localStorage = require("discourse-graphs.host.localStorage")
 local mimeType = require("discourse-graphs.lib.mimeType")
+local sha256 = require("discourse-graphs.lib.sha256").sha256
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
 
 local eq = MiniTest.expect.equality
@@ -201,24 +201,24 @@ T["identity: a duplicate grant is the only ignorable upsert error"] = function()
 end
 
 T["dates: milliseconds and timestamps convert both ways"] = function()
-  eq(crossAppConverters.toISOString(0), "1970-01-01T00:00:00.000Z")
-  eq(crossAppConverters.toISOString(1798195200123), "2026-12-25T10:40:00.123Z")
-  eq(crossAppConverters.toEpochMs("2026-12-25T10:40:00.123456"), 1798195200123)
-  eq(crossAppConverters.toEpochMs("2026-12-25T10:40:00"), 1798195200000)
-  eq(crossAppConverters.toEpochMs("2024-02-29T23:59:59.9+00:00"), 1709251199900)
+  eq(date.toISOString(0), "1970-01-01T00:00:00.000Z")
+  eq(date.toISOString(1798195200123), "2026-12-25T10:40:00.123Z")
+  eq(date.toEpochMs("2026-12-25T10:40:00.123456"), 1798195200123)
+  eq(date.toEpochMs("2026-12-25T10:40:00"), 1798195200000)
+  eq(date.toEpochMs("2024-02-29T23:59:59.9+00:00"), 1709251199900)
 end
 
 T["files: the hash is SHA-256 in lowercase hex"] = function()
   eq(
-    files.sha256("abc"),
+    sha256("abc"),
     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
   )
   eq(
-    files.sha256(""),
+    sha256(""),
     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   )
   eq(
-    files.sha256(string.rep("a", 1000)),
+    sha256(string.rep("a", 1000)),
     "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3"
   )
 end

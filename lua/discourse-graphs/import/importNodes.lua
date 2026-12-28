@@ -1,9 +1,7 @@
 local async = require("discourse-graphs.lib.async")
 local console = require("discourse-graphs.lib.console")
-local crossAppConverters = require("discourse-graphs.sync.crossAppConverters")
 local date = require("discourse-graphs.lib.date")
 local errors = require("discourse-graphs.lib.errors")
-local files = require("discourse-graphs.host.files")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local http = require("discourse-graphs.lib.http")
 local importFolderMetadata =
@@ -17,8 +15,10 @@ local jsString = require("discourse-graphs.lib.jsString")
 local lists = require("discourse-graphs.lib.lists")
 local notice = require("discourse-graphs.host.notice").notice
 local pluginModule = require("discourse-graphs.plugin")
+local readBinary = require("discourse-graphs.host.file").readBinary
 local rid = require("discourse-graphs.sync.rid")
 local schemaMatching = require("discourse-graphs.schema.schemaMatching")
+local sha256 = require("discourse-graphs.lib.sha256").sha256
 local spaceFromRid = require("discourse-graphs.sync.spaceFromRid")
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
 local typeUtils = require("discourse-graphs.schema.typeUtils")
@@ -42,7 +42,6 @@ local MARKDOWN_LINK_PATTERN = "(!?)%[([^%]]*)%]%(([^)]+)%)"
 local MARKDOWN_IMAGE_PATTERN = "!%[([^%]]*)%]%(([^)]+)%)"
 local UTF8_CHARACTER_PATTERN = "[%z\1-\127\194-\244][\128-\191]*"
 local HALF_MS = 0.5
-local URI_UNRESERVED_PATTERN = "[^%w%-_%.!~%*'%(%)]"
 local UNRESOLVABLE_TEMPLATE_REASONS = {
   ["Templates folder path is not configured"] = true,
 }
@@ -89,14 +88,6 @@ local raiseIfError = function(err)
   end
 end
 
-local needValue = function(err, value, message)
-  raiseIfError(err)
-  if not value then
-    raise("network", message)
-  end
-  return value
-end
-
 local needWritten = function(result)
   raiseIfError(result.error)
   return result
@@ -141,7 +132,7 @@ local toOptionalEpochMs = function(databaseTimestamp)
   if not databaseTimestamp then
     return 0
   end
-  return crossAppConverters.toEpochMs(databaseTimestamp) or 0
+  return date.toEpochMs(databaseTimestamp) or 0
 end
 
 local fetchNodeContentForImport = function(params)
@@ -202,7 +193,7 @@ local downloadFileFromStorage = function(client, filehash)
     )
     return nil
   end
-  if files.sha256(content) ~= filehash:lower() then
+  if sha256(content) ~= filehash:lower() then
     console.error(string.format("File %s does not match its hash", filehash))
     return nil
   end
@@ -227,17 +218,12 @@ local resolvePathRelativeToBase = function(baseDir, relativePath)
   return table.concat(result, "/")
 end
 
-local encodeURIComponent = function(segment)
-  return (
-    segment:gsub(URI_UNRESERVED_PATTERN, function(character)
-      return string.format("%%%02X", character:byte())
-    end)
-  )
-end
-
 local encodeSegments = function(path)
   local segments = vim.split(path, "/", { plain = true })
-  return table.concat(vim.tbl_map(encodeURIComponent, segments), "/")
+  return table.concat(
+    vim.tbl_map(internalLinkParsing.encodeURIComponent, segments),
+    "/"
+  )
 end
 
 local encodePathForMarkdownLink = function(linkPath)
@@ -523,7 +509,7 @@ local occupantHash = function(plugin, path, claimedPaths)
   if stats.type ~= "file" then
     return FOLDER_OCCUPANT
   end
-  return files.sha256(files.readBinary(toAbsolutePath(plugin, path)) or "")
+  return sha256(readBinary(toAbsolutePath(plugin, path)) or "")
 end
 
 local resolveAssetTargetPath = function(params)
@@ -1442,12 +1428,8 @@ end
 
 importNodes = function(params)
   local plugin = params.plugin
-  local clientError, client =
-    async.call(supabaseContext.getLoggedInClient, plugin)
-  needValue(clientError, client, "Cannot get Supabase client")
-  local contextError, context =
-    async.call(supabaseContext.getSupabaseContext, plugin)
-  needValue(contextError, context, "Cannot get Supabase context")
+  local client = supabaseContext.needClient(plugin)
+  local context = supabaseContext.needContext(plugin)
 
   local totalNodes = #params.selectedNodes
   local run = {
@@ -1694,13 +1676,7 @@ end
 function M.refreshImportedFile(params, callback)
   async.run(function()
     local plugin, file = params.plugin, params.file
-    local supabaseClient = params.client
-    if not supabaseClient then
-      local clientError, client =
-        async.call(supabaseContext.getLoggedInClient, plugin)
-      supabaseClient =
-        needValue(clientError, client, "Cannot get Supabase client")
-    end
+    local supabaseClient = params.client or supabaseContext.needClient(plugin)
 
     local frontmatter = readFrontmatter(file)
     local importedFromRid = frontmatter.importedFromRid
@@ -1758,9 +1734,7 @@ end
 function M.refreshAllImportedFiles(plugin, callback)
   async.run(function()
     local importedFiles = newQueryEngine(plugin):getImportedNodePages()
-    local clientError, client =
-      async.call(supabaseContext.getLoggedInClient, plugin)
-    needValue(clientError, client, "Cannot get Supabase client")
+    local client = supabaseContext.needClient(plugin)
 
     local summary = { success = 0, failed = 0, errors = {} }
     for _, file in ipairs(importedFiles) do

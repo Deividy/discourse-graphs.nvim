@@ -1,14 +1,12 @@
 local json = require("discourse-graphs.lib.json")
-local splitFrontmatter =
-  require("discourse-graphs.host.splitFrontmatter").splitFrontmatter
 local workspace = require("discourse-graphs.host.workspace")
 local yamlParser = require("discourse-graphs.lib.yamlParser")
 local yamlWriter = require("discourse-graphs.lib.yamlWriter")
 
 local M = {}
 
-local OPENING = "^\239?\187?\191?%-%-%-\r?\n"
-local CLOSING = "\n%-%-%-[ \t]*()\r?(\n?)"
+local OPENING_DELIMITER = "^\239?\187?\191?%-%-%-\r?\n"
+local CLOSING_DELIMITER = "\n%-%-%-[ \t]*()\r?(\n?)"
 local MARKDOWN_EXTENSION = "md"
 
 ---@class FrontmatterInfo
@@ -20,13 +18,14 @@ local MARKDOWN_EXTENSION = "md"
 ---@param content string
 ---@return FrontmatterInfo?
 function M.getFrontMatterInfo(content)
-  local _, openingEnd = content:find(OPENING)
+  local _, openingEnd = content:find(OPENING_DELIMITER)
   if not openingEnd then
     return nil
   end
   local position = 1
   while true do
-    local first, last, afterDashes, newline = content:find(CLOSING, position)
+    local first, last, afterDashes, newline =
+      content:find(CLOSING_DELIMITER, position)
     if not first then
       return nil
     end
@@ -43,17 +42,21 @@ function M.getFrontMatterInfo(content)
   end
 end
 
----@param yaml string
----@return unknown?
----@return DgError?
-function M.parseYaml(yaml)
-  return yamlParser.parse(yaml)
-end
+---@class SplitFrontmatter
+---@field yaml? string
+---@field body string
 
----@param value table
----@return string
-function M.stringifyYaml(value)
-  return yamlWriter.stringify(value)
+---@param content string
+---@return SplitFrontmatter
+function M.splitFrontmatter(content)
+  local info = M.getFrontMatterInfo(content)
+  if not info then
+    return { yaml = nil, body = content }
+  end
+  return {
+    yaml = (info.yaml:gsub("\r?\n$", "")),
+    body = content:sub(info.contentStart),
+  }
 end
 
 ---@class ParsedFrontmatter
@@ -63,8 +66,8 @@ end
 ---@param content string
 ---@return ParsedFrontmatter
 function M.parseFrontmatter(content)
-  local split = splitFrontmatter(content)
-  local data = split.yaml and M.parseYaml(split.yaml)
+  local split = M.splitFrontmatter(content)
+  local data = split.yaml and yamlParser.parse(split.yaml)
   return {
     frontmatter = json.isObject(data) and data or json.object({}),
     body = split.body,
@@ -79,7 +82,7 @@ function M.readFrontmatter(content)
   if not info then
     return nil, nil
   end
-  local data, parseError = M.parseYaml(info.yaml)
+  local data, parseError = yamlParser.parse(info.yaml)
   if parseError then
     return nil, parseError
   end
@@ -125,7 +128,7 @@ function M.applyFrontMatter(content, fn)
   local info = M.getFrontMatterInfo(content)
   local parsed, parseError = vim.NIL, nil
   if info then
-    parsed, parseError = M.parseYaml(info.yaml)
+    parsed, parseError = yamlParser.parse(info.yaml)
   end
   if parseError then
     return nil, parseError
@@ -138,7 +141,7 @@ function M.applyFrontMatter(content, fn)
   if isEmpty then
     return info and content:sub(info.contentStart) or content, nil
   end
-  local yaml = M.stringifyYaml(data)
+  local yaml = yamlWriter.stringify(data)
   if not info then
     return "---\n" .. yaml .. "---\n" .. content, nil
   end

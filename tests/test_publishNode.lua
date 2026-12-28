@@ -462,6 +462,26 @@ T["publish: access, relations and assets come before the note"] = function()
   eq(results[2].message, "no data while fetching node")
 end
 
+T["publish: relations that cannot be read are not granted"] = function()
+  local plugin = helpers.getPlugin(helpers.makeWorkspace())
+  local writes = answerRequests({})
+  local path = workspace.getRelationsFilePath(plugin.workspacePath)
+  helpers.writeFile(path, "<<<<<<< HEAD")
+  local failure
+  publishNode.publishNodeRelations({
+    plugin = plugin,
+    client = {},
+    nodeId = CLAIM_ID,
+    myGroup = "group-1",
+    spaceId = 7,
+  }, function(err)
+    failure = err
+  end)
+  eq(failure.code, "malformedJson")
+  eq(writes, {})
+  eq(helpers.readFile(path), "<<<<<<< HEAD")
+end
+
 T["publish: a full sync corrects groups and keeps new relations"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   local store = require("discourse-graphs.relations.relationsStore")

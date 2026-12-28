@@ -6,7 +6,6 @@ local relationJsonUtils =
 local relationTypeUtils =
   require("discourse-graphs.canvas.utils.relationTypeUtils")
 local relationUtils = require("discourse-graphs.canvas.utils.relationUtils")
-local relationsStore = require("discourse-graphs.relations.relationsStore")
 local showToast = require("discourse-graphs.canvas.utils.toastUtils").showToast
 local typeUtils = require("discourse-graphs.schema.typeUtils")
 
@@ -74,13 +73,7 @@ end
 
 local undoRelation = function(plugin, persisted, convertError)
   console.error("Could not convert the arrow", convertError)
-  if not persisted.alreadyExisted then
-    local _, removeError =
-      relationsStore.removeRelationById(plugin, persisted.relationInstanceId)
-    if removeError then
-      console.error("Could not remove the relation", removeError)
-    end
-  end
+  relationJsonUtils.undoPersistedRelation(plugin, persisted)
   showToast({
     severity = "error",
     title = "Relation",
@@ -103,18 +96,7 @@ local convertPersisted = function(params, label, persisted)
     undoRelation(plugin, persisted, result.error)
     return
   end
-  if not persisted.alreadyExisted then
-    showToast({
-      severity = "success",
-      title = "Relation Created",
-      description = string.format(
-        "Added %s relation between %s and %s",
-        label,
-        persisted.sourceFile.basename,
-        persisted.targetFile.basename
-      ),
-    })
-  end
+  relationJsonUtils.showRelationCreated(label, persisted)
   if params.onChange then
     params.onChange(result.shapeId)
   end

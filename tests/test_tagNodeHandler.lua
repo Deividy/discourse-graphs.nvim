@@ -60,7 +60,7 @@ end
 
 local standInRelations = function()
   local added = {}
-  helpers.standIn("canvas.utils.relationJsonUtils", {
+  helpers.standIn("relations.addRelation", {
     addRelationIfRequested = function(_, file, params)
       table.insert(added, {
         file = file.path,
@@ -462,7 +462,7 @@ end
 
 T["from tag: an error while adding the relation is shown"] = function()
   local note = openDailyNote()
-  helpers.standIn("canvas.utils.relationJsonUtils", {
+  helpers.standIn("relations.addRelation", {
     addRelationIfRequested = function()
       error("relations.json is locked", 0)
     end,

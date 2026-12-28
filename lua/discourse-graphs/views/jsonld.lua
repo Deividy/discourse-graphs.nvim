@@ -2,7 +2,6 @@ local canvasHtml = require("discourse-graphs.canvas.canvasHtml")
 local codeReferences = require("discourse-graphs.code.codeReferences")
 local collectGraph = require("discourse-graphs.views.collectGraph").collectGraph
 local createNode = require("discourse-graphs.nodes.createNode")
-local crossAppConverters = require("discourse-graphs.sync.crossAppConverters")
 local date = require("discourse-graphs.lib.date")
 local errors = require("discourse-graphs.lib.errors")
 local internalLinkParsing = require("discourse-graphs.lib.internalLinkParsing")
@@ -14,7 +13,7 @@ local nativeJsonFileDialogs =
 local notice = require("discourse-graphs.host.notice").notice
 local rid = require("discourse-graphs.sync.rid")
 local splitFrontmatter =
-  require("discourse-graphs.host.splitFrontmatter").splitFrontmatter
+  require("discourse-graphs.host.frontmatter").splitFrontmatter
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
 local workspace = require("discourse-graphs.host.workspace")
 
@@ -203,8 +202,8 @@ function M.getJsonLdData(plugin, graph)
         node.file.basename
       ),
       content = getContent(node, idsByPath, linkIndex),
-      created = crossAppConverters.toISOString(stat.ctime),
-      modified = crossAppConverters.toISOString(stat.mtime),
+      created = date.toISOString(stat.ctime),
+      modified = date.toISOString(stat.mtime),
       extras = #locations > 0 and { codeReferences = locations } or nil,
     })
   end
@@ -221,7 +220,7 @@ function M.getJsonLdData(plugin, graph)
   return {
     ["@context"] = M.jsonLdContext,
     ["@id"] = spaceUri,
-    ["prov:generatedAtTime"] = crossAppConverters.toISOString(date.now()),
+    ["prov:generatedAtTime"] = date.toISOString(date.now()),
     ["@graph"] = records,
   }
 end

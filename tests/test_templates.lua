@@ -17,12 +17,9 @@ local setTemplatesFolder = function(folder)
   require("discourse-graphs").setup({ templatesFolder = folder })
 end
 
-T["getTemplatePluginInfo: the folder comes from the config"] = function()
-  local plugin = makePlugin()
-  eq(templates.getTemplatePluginInfo(plugin), {
-    isEnabled = true,
-    folderPath = "templates",
-  })
+T["getTemplatesFolder: the folder comes from the config"] = function()
+  makePlugin()
+  eq(templates.getTemplatesFolder(), "templates")
 end
 
 T["getTemplateFiles: direct markdown children, sorted by name"] = function()
