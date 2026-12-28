@@ -1,4 +1,4 @@
-local generateUid = require("discourse-graphs.utils.generateUid")
+local generateUid = require("discourse-graphs.lib.generateUid")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set()

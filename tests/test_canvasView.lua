@@ -1,19 +1,16 @@
 local helpers = dofile("tests/helpers.lua")
-local RelationPanel =
-  require("discourse-graphs.components.canvas.overlays.RelationPanel")
-local TldrawView = require("discourse-graphs.components.canvas.TldrawView")
-local assetStore =
-  require("discourse-graphs.components.canvas.stores.assetStore")
-local canvasHtml = require("discourse-graphs.components.canvas.canvasHtml")
+local RelationPanel = require("discourse-graphs.canvas.overlays.RelationPanel")
+local TldrawView = require("discourse-graphs.canvas.TldrawView")
+local assetStore = require("discourse-graphs.canvas.utils.assetStore")
+local canvasHtml = require("discourse-graphs.canvas.canvasHtml")
 local canvasOperations =
-  require("discourse-graphs.components.canvas.utils.canvasOperations")
-local canvasRecords =
-  require("discourse-graphs.components.canvas.utils.canvasRecords")
+  require("discourse-graphs.canvas.utils.canvasOperations")
+local canvasRecords = require("discourse-graphs.canvas.utils.canvasRecords")
 local constants = require("discourse-graphs.constants")
-local json = require("discourse-graphs.utils.json")
-local relationsStore = require("discourse-graphs.utils.relationsStore")
-local tldraw = require("discourse-graphs.components.canvas.utils.tldraw")
-local workspace = require("discourse-graphs.utils.workspace")
+local json = require("discourse-graphs.lib.json")
+local relationsStore = require("discourse-graphs.relations.relationsStore")
+local tldraw = require("discourse-graphs.canvas.utils.tldraw")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 
@@ -663,7 +660,7 @@ end
 
 local answerNodeForm = function(submitted)
   local opened = {}
-  helpers.standIn("components.ModifyNodeModal", {
+  helpers.standIn("nodes.ModifyNodeModal", {
     open = function(params)
       table.insert(opened, params)
       params.onSubmit(vim.tbl_extend("keep", submitted, {
@@ -862,7 +859,7 @@ T["canvas view: a new relation type is stored for the pair"] = function()
   local plugin = makeWorkspace()
   local settings = plugin.settings
   local dropdown =
-    require("discourse-graphs.components.canvas.overlays.RelationTypeDropdown")
+    require("discourse-graphs.canvas.overlays.RelationTypeDropdown")
   local sourceId = settings.nodeTypes[2].id
   local typesBefore = #settings.relationTypes
   helpers.answerSelectWith({ "Create new", 1, 1, "refutes" })
@@ -904,7 +901,7 @@ T["canvas view: an existing relation type is added to the pair"] = function()
   local plugin = makeWorkspace()
   local settings = plugin.settings
   local dropdown =
-    require("discourse-graphs.components.canvas.overlays.RelationTypeDropdown")
+    require("discourse-graphs.canvas.overlays.RelationTypeDropdown")
   local claim = settings.nodeTypes[2]
   local relationType = settings.relationTypes[1]
   local shown = helpers.answerSelectWith({ "Add existing…", 1, 1 })

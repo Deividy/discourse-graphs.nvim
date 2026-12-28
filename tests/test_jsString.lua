@@ -1,4 +1,4 @@
-local jsString = require("discourse-graphs.utils.jsString")
+local jsString = require("discourse-graphs.lib.jsString")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set()

@@ -1,6 +1,6 @@
 local helpers = dofile("tests/helpers.lua")
 local nodeTypeIdPropertyWidget =
-  require("discourse-graphs.components.nodeTypeIdPropertyWidget")
+  require("discourse-graphs.nodes.nodeTypeIdPropertyWidget")
 local pluginRegistry = require("discourse-graphs.plugin")
 
 local eq = MiniTest.expect.equality

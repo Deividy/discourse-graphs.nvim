@@ -1,6 +1,6 @@
 local helpers = dofile("tests/helpers.lua")
-local metadataCache = require("discourse-graphs.utils.metadataCache")
-local workspace = require("discourse-graphs.utils.workspace")
+local metadataCache = require("discourse-graphs.host.metadataCache")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })

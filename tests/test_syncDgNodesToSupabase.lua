@@ -1,13 +1,13 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
-local fileChangeSync = require("discourse-graphs.utils.fileChangeSync")
+local fileChangeSync = require("discourse-graphs.sync.fileChangeSync")
 local contentBuilder =
-  require("discourse-graphs.utils.upsertNodesAsContentWithEmbeddings")
-local http = require("discourse-graphs.utils.http")
-local fileChangeListener = require("discourse-graphs.utils.fileChangeListener")
+  require("discourse-graphs.sync.upsertNodesAsContentWithEmbeddings")
+local http = require("discourse-graphs.lib.http")
+local fileChangeListener = require("discourse-graphs.host.fileChangeListener")
 local pluginModule = require("discourse-graphs.plugin")
-local supabaseContext = require("discourse-graphs.utils.supabaseContext")
-local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
+local supabaseContext = require("discourse-graphs.sync.supabaseContext")
+local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
 
 local eq = MiniTest.expect.equality
 
@@ -411,7 +411,7 @@ T["sync: an embed that is only mentioned is not an attachment"] = function()
     }, "\n")
   )
   local file =
-    require("discourse-graphs.utils.workspace").getFileByPath(plugin, "Note.md")
+    require("discourse-graphs.host.workspace").getFileByPath(plugin, "Note.md")
   local links = vim.tbl_map(function(attachment)
     return attachment.link
   end, sync.findEmbeddedAttachments(plugin, file))

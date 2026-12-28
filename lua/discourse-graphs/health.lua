@@ -30,7 +30,7 @@ local checkConfig = function()
 end
 
 local findWorkspace = function()
-  local workspace = require("discourse-graphs.utils.workspace")
+  local workspace = require("discourse-graphs.host.workspace")
   local previousBuffer = vim.fn.bufnr("#")
   local hasPreviousBuffer = previousBuffer > 0
     and vim.api.nvim_buf_is_valid(previousBuffer)
@@ -52,7 +52,7 @@ local describeSettings = function(settings)
 end
 
 local checkDataFile = function(workspacePath)
-  local workspace = require("discourse-graphs.utils.workspace")
+  local workspace = require("discourse-graphs.host.workspace")
   local path = workspace.getDataFilePath(workspacePath)
   if not workspace.exists(path) then
     vim.health.info("data.json does not exist yet: run :DG to start")
@@ -77,7 +77,7 @@ local checkDataFile = function(workspacePath)
 end
 
 local isRelationsFile = function(data)
-  local json = require("discourse-graphs.utils.json")
+  local json = require("discourse-graphs.lib.json")
   return json.isObject(data)
     and type(data.version) == "number"
     and type(data.lastModified) == "number"
@@ -85,7 +85,7 @@ local isRelationsFile = function(data)
 end
 
 local checkRelationsFile = function(workspacePath)
-  local workspace = require("discourse-graphs.utils.workspace")
+  local workspace = require("discourse-graphs.host.workspace")
   local path = workspace.getRelationsFilePath(workspacePath)
   if not workspace.exists(path) then
     vim.health.ok("relations.json does not exist yet (no relations)")

@@ -1,9 +1,9 @@
 local helpers = dofile("tests/helpers.lua")
-local picker = require("discourse-graphs.components.picker")
-local fzfLua = require("discourse-graphs.components.pickers.fzfLua")
-local miniPick = require("discourse-graphs.components.pickers.miniPick")
-local snacks = require("discourse-graphs.components.pickers.snacks")
-local telescope = require("discourse-graphs.components.pickers.telescope")
+local picker = require("discourse-graphs.ui.picker")
+local fzfLua = require("discourse-graphs.ui.pickers.fzfLua")
+local miniPick = require("discourse-graphs.ui.pickers.miniPick")
+local snacks = require("discourse-graphs.ui.pickers.snacks")
+local telescope = require("discourse-graphs.ui.pickers.telescope")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })

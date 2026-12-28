@@ -1,9 +1,9 @@
 local helpers = dofile("tests/helpers.lua")
-local collectGraph = require("discourse-graphs.utils.collectGraph").collectGraph
-local json = require("discourse-graphs.utils.json")
-local jsonld = require("discourse-graphs.utils.jsonld")
-local relationsStore = require("discourse-graphs.utils.relationsStore")
-local supabaseContext = require("discourse-graphs.utils.supabaseContext")
+local collectGraph = require("discourse-graphs.views.collectGraph").collectGraph
+local json = require("discourse-graphs.lib.json")
+local jsonld = require("discourse-graphs.views.jsonld")
+local relationsStore = require("discourse-graphs.relations.relationsStore")
+local supabaseContext = require("discourse-graphs.sync.supabaseContext")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })

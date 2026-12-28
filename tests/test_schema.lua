@@ -1,24 +1,22 @@
 local helpers = dofile("tests/helpers.lua")
-local ExportSpecsModal = require("discourse-graphs.components.ExportSpecsModal")
-local ImportSpecsModal = require("discourse-graphs.components.ImportSpecsModal")
-local json = require("discourse-graphs.utils.json")
+local ExportSpecsModal = require("discourse-graphs.schema.ExportSpecsModal")
+local ImportSpecsModal = require("discourse-graphs.schema.ImportSpecsModal")
+local json = require("discourse-graphs.lib.json")
 local nativeJsonFileDialogs =
-  require("discourse-graphs.utils.nativeJsonFileDialogs")
+  require("discourse-graphs.host.nativeJsonFileDialogs")
 local SchemaConflictResolutionStep =
-  require("discourse-graphs.components.SchemaConflictResolutionStep")
-local schemaFieldDiff = require("discourse-graphs.utils.schemaFieldDiff")
-local schemaMatching = require("discourse-graphs.utils.schemaMatching")
+  require("discourse-graphs.schema.SchemaConflictResolutionStep")
+local schemaFieldDiff = require("discourse-graphs.schema.schemaFieldDiff")
+local schemaMatching = require("discourse-graphs.schema.schemaMatching")
 local schemaReconciliation =
-  require("discourse-graphs.utils.schemaReconciliation")
-local specExport = require("discourse-graphs.utils.specExport")
-local specImport = require("discourse-graphs.utils.specImport")
-local specValidation = require("discourse-graphs.utils.specValidation")
-local tldrawColors = require("discourse-graphs.utils.tldrawColors")
-local useSchemaMergePlan =
-  require("discourse-graphs.components.useSchemaMergePlan")
-local useSchemaSelection =
-  require("discourse-graphs.components.useSchemaSelection")
-local workspace = require("discourse-graphs.utils.workspace")
+  require("discourse-graphs.sync.schemaReconciliation")
+local specExport = require("discourse-graphs.schema.specExport")
+local specImport = require("discourse-graphs.schema.specImport")
+local specValidation = require("discourse-graphs.schema.specValidation")
+local tldrawColors = require("discourse-graphs.lib.tldrawColors")
+local useSchemaMergePlan = require("discourse-graphs.schema.useSchemaMergePlan")
+local useSchemaSelection = require("discourse-graphs.schema.useSchemaSelection")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({
@@ -874,7 +872,7 @@ T["schema: a failed import says why and leaves the file alone"] = function()
       templates = { json.object({ name = "New", content = "x" }) },
     }))
   )
-  local templates = require("discourse-graphs.utils.templates")
+  local templates = require("discourse-graphs.templates.templates")
   local original = templates.createTemplateFile
   MiniTest.finally(function()
     templates.createTemplateFile = original

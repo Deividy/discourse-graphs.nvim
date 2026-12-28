@@ -1,10 +1,10 @@
 local helpers = dofile("tests/helpers.lua")
 local nodeForm = dofile("tests/nodeForm.lua")
-local codeContext = require("discourse-graphs.utils.codeContext")
-local codeReferences = require("discourse-graphs.utils.codeReferences")
-local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
-local json = require("discourse-graphs.utils.json")
-local workspace = require("discourse-graphs.utils.workspace")
+local codeContext = require("discourse-graphs.code.codeContext")
+local codeReferences = require("discourse-graphs.code.codeReferences")
+local frontmatterUtils = require("discourse-graphs.host.frontmatter")
+local json = require("discourse-graphs.lib.json")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 
@@ -43,7 +43,7 @@ end
 
 local captureForm = function()
   local seen = {}
-  helpers.standIn("components.ModifyNodeModal", {
+  helpers.standIn("nodes.ModifyNodeModal", {
     open = function(params)
       seen.params = params
     end,
@@ -147,7 +147,7 @@ end
 T["code: outside a function the line at the cursor is taken"] = function()
   local plugin = openCode()
   local file = assert(workspace.getActiveFile(plugin))
-  local editor = require("discourse-graphs.utils.editor").getActiveEditor()
+  local editor = require("discourse-graphs.host.editor").getActiveEditor()
   local context = codeContext.getCodeContext(editor, file)
   eq({ context.firstLine, context.lastLine, context.symbol }, { 1, 1, nil })
 end
@@ -288,7 +288,7 @@ T["code: committed code is linked to its commit"] = function()
   runGit(workspacePath, { "add", CODE_PATH })
   runGit(workspacePath, { "commit", "-q", "-m", "cache" })
 
-  local editor = require("discourse-graphs.utils.editor").getActiveEditor()
+  local editor = require("discourse-graphs.host.editor").getActiveEditor()
   local file = assert(workspace.getActiveFile(plugin))
   eq(codeContext.getCodeContext(editor, file).url, nil)
   runGit(workspacePath, { "update-ref", "refs/remotes/origin/main", "HEAD" })
@@ -349,7 +349,7 @@ end
 
 T["code: a node written by another program shows after a while"] = function()
   local plugin = openCode()
-  local listener = require("discourse-graphs.utils.fileChangeListener")
+  local listener = require("discourse-graphs.host.fileChangeListener")
   codeReferences.initialize(plugin)
   listener.initialize(plugin)
   local file = assert(workspace.getActiveFile(plugin))

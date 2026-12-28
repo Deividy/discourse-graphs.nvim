@@ -1,12 +1,12 @@
 local helpers = dofile("tests/helpers.lua")
 local RelationshipSection =
-  require("discourse-graphs.components.RelationshipSection")
-local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
-local json = require("discourse-graphs.utils.json")
+  require("discourse-graphs.relations.RelationshipSection")
+local frontmatterUtils = require("discourse-graphs.host.frontmatter")
+local json = require("discourse-graphs.lib.json")
 local relationJsonUtils =
-  require("discourse-graphs.components.canvas.utils.relationJsonUtils")
-local relationsStore = require("discourse-graphs.utils.relationsStore")
-local workspace = require("discourse-graphs.utils.workspace")
+  require("discourse-graphs.canvas.utils.relationJsonUtils")
+local relationsStore = require("discourse-graphs.relations.relationsStore")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 
@@ -542,7 +542,7 @@ end
 
 T["search: a query engine that throws becomes the search error"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  helpers.standIn("services.QueryEngine", {
+  helpers.standIn("search.QueryEngine", {
     new = function()
       error("Search broke", 0)
     end,

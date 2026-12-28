@@ -1,5 +1,5 @@
 local helpers = dofile("tests/helpers.lua")
-local editorUtils = require("discourse-graphs.utils.editor")
+local editorUtils = require("discourse-graphs.host.editor")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })

@@ -1,4 +1,4 @@
-local taggedLine = require("discourse-graphs.utils.taggedLine")
+local taggedLine = require("discourse-graphs.nodes.taggedLine")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set()

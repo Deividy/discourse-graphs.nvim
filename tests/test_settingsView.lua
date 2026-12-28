@@ -1,11 +1,11 @@
 local helpers = dofile("tests/helpers.lua")
-local date = require("discourse-graphs.utils.date")
-local GeneralSettings = require("discourse-graphs.components.GeneralSettings")
-local json = require("discourse-graphs.utils.json")
-local NodeTypeSettings = require("discourse-graphs.components.NodeTypeSettings")
+local date = require("discourse-graphs.lib.date")
+local GeneralSettings = require("discourse-graphs.settings.GeneralSettings")
+local json = require("discourse-graphs.lib.json")
+local NodeTypeSettings = require("discourse-graphs.settings.NodeTypeSettings")
 local pluginRegistry = require("discourse-graphs.plugin")
-local Settings = require("discourse-graphs.components.Settings")
-local workspace = require("discourse-graphs.utils.workspace")
+local Settings = require("discourse-graphs.settings.Settings")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({
@@ -212,7 +212,7 @@ T["settings view: ten folders are suggested, or those that match"] = function()
   eq(
     vim.fn.getcompletion(
       "zone 11",
-      "customlist,v:lua.require'discourse-graphs.components"
+      "customlist,v:lua.require'discourse-graphs.settings"
         .. ".GeneralSettings'.completeFolder"
     ),
     { "Zone 11", "Zone 11/Sub" }
@@ -222,7 +222,7 @@ end
 T["settings view: sync mode starts at once, a username is sent"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   local started, usernames = 0, {}
-  helpers.standIn("utils.syncDgNodesToSupabase", {
+  helpers.standIn("sync.syncDgNodesToSupabase", {
     initializeSupabaseSync = function(startedPlugin, callback)
       eq(readData(startedPlugin).syncModeEnabled, true)
       started = started + 1
@@ -230,7 +230,7 @@ T["settings view: sync mode starts at once, a username is sent"] = function()
     end,
     unload = function() end,
   })
-  helpers.standIn("utils.supabaseContext", {
+  helpers.standIn("sync.supabaseContext", {
     updateUsername = function(_, username, callback)
       table.insert(usernames, username)
       callback("offline")
@@ -452,7 +452,7 @@ T["settings view: a shared template is previewed, then imported"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   plugin.settings.syncModeEnabled = true
   local deliver
-  helpers.standIn("utils.templateImport", {
+  helpers.standIn("templates.templateImport", {
     fetchTemplateImportCandidates = function(params, callback)
       eq(params.nodeTypeName, "Claim")
       deliver = callback
@@ -502,7 +502,7 @@ end
 T["settings view: a failed template import says why"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   plugin.settings.syncModeEnabled = true
-  local templates = require("discourse-graphs.utils.templates")
+  local templates = require("discourse-graphs.templates.templates")
   local original = templates.createTemplateFileWithUniqueName
   MiniTest.finally(function()
     templates.createTemplateFileWithUniqueName = original
@@ -510,7 +510,7 @@ T["settings view: a failed template import says why"] = function()
   templates.createTemplateFileWithUniqueName = function()
     error("disk full", 0)
   end
-  helpers.standIn("utils.templateImport", {
+  helpers.standIn("templates.templateImport", {
     fetchTemplateImportCandidates = function(_, callback)
       callback(nil, {
         { id = 1, templateName = "A", templateContent = "", spaceName = "Lab" },

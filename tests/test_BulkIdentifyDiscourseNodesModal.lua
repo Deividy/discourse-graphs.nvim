@@ -1,7 +1,7 @@
 local helpers = dofile("tests/helpers.lua")
 local BulkIdentifyDiscourseNodesModal =
-  require("discourse-graphs.components.BulkIdentifyDiscourseNodesModal")
-local workspace = require("discourse-graphs.utils.workspace")
+  require("discourse-graphs.nodes.BulkIdentifyDiscourseNodesModal")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 
@@ -31,7 +31,7 @@ end
 
 local standInScan = function(scan)
   local scans = {}
-  helpers.standIn("services.QueryEngine", {
+  helpers.standIn("search.QueryEngine", {
     new = function()
       return {
         scanForBulkImportCandidates = function(_, patterns, validNodeTypes)

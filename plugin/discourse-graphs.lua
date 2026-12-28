@@ -43,11 +43,13 @@ local COMMAND_IDS = {
 }
 
 local runCommand = function(commandOptions)
-  require("discourse-graphs.utils.registerCommands").runCommand(commandOptions)
+  require("discourse-graphs.commands.registerCommands").runCommand(
+    commandOptions
+  )
 end
 
 local complete = function(argLead, commandLine)
-  return require("discourse-graphs.utils.registerCommands").complete(
+  return require("discourse-graphs.commands.registerCommands").complete(
     argLead,
     commandLine
   )
@@ -86,7 +88,7 @@ end
 local group = vim.api.nvim_create_augroup(AUGROUP_NAME, { clear = true })
 
 local runGuarded = function(run)
-  require("discourse-graphs.utils.errors").guard("Discourse Graphs", run)()
+  require("discourse-graphs.lib.errors").guard("Discourse Graphs", run)()
 end
 
 vim.api.nvim_create_autocmd("VimEnter", {

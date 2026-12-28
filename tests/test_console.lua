@@ -1,4 +1,4 @@
-local console = require("discourse-graphs.utils.console")
+local console = require("discourse-graphs.lib.console")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set()

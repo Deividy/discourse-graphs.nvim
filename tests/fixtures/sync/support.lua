@@ -198,7 +198,7 @@ function M.cleanup()
     embeddingsServer.handle:close()
     embeddingsServer = nil
   end
-  require("discourse-graphs.utils.supabaseContext").unload()
+  require("discourse-graphs.sync.supabaseContext").unload()
   vim.fn.delete(stateHome, "rf")
   helpers.cleanup()
 end

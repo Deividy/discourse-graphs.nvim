@@ -1,17 +1,17 @@
 local helpers = dofile("tests/helpers.lua")
-local createNode = require("discourse-graphs.utils.createNode")
-local decorateTitle = require("discourse-graphs.utils.decorateTitle")
-local editorUtils = require("discourse-graphs.utils.editor")
+local createNode = require("discourse-graphs.nodes.createNode")
+local decorateTitle = require("discourse-graphs.nodes.decorateTitle")
+local editorUtils = require("discourse-graphs.host.editor")
 local extractContentFromTitle = require(
-  "discourse-graphs.utils.extractContentFromTitle"
+  "discourse-graphs.nodes.extractContentFromTitle"
 ).extractContentFromTitle
-local fileManager = require("discourse-graphs.utils.fileManager")
+local fileManager = require("discourse-graphs.host.fileManager")
 local formatExpression =
-  require("discourse-graphs.utils.getDiscourseNodeFormatExpression")
-local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
-local nodeInstanceId = require("discourse-graphs.utils.nodeInstanceId")
+  require("discourse-graphs.nodes.getDiscourseNodeFormatExpression")
+local frontmatterUtils = require("discourse-graphs.host.frontmatter")
+local nodeInstanceId = require("discourse-graphs.nodes.nodeInstanceId")
 local pluginRegistry = require("discourse-graphs.plugin")
-local workspace = require("discourse-graphs.utils.workspace")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 

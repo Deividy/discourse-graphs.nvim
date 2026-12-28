@@ -1,12 +1,12 @@
 local helpers = dofile("tests/helpers.lua")
 local discourseGraphs = require("discourse-graphs")
-local workspace = require("discourse-graphs.utils.workspace")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 
 local EXTENSION_MODULE =
-  "discourse-graphs.utils.discourseContextOverlayExtension"
-local BROKEN_MODULE = "discourse-graphs.utils.fileChangeListener"
+  "discourse-graphs.context.discourseContextOverlayExtension"
+local BROKEN_MODULE = "discourse-graphs.host.fileChangeListener"
 local PLAIN_NOTE = "/Notes/Plain note.md"
 local QUESTION = "/DiscourseGraph/"
   .. "QUE - What is the airspeed of an unladen swallow.md"
@@ -67,7 +67,7 @@ T["init: a markdown file in a workspace loads the workspace once"] = function()
 end
 
 T["init: an error while a note opens is shown, not thrown"] = function()
-  local notice = require("discourse-graphs.utils.notice").notice
+  local notice = require("discourse-graphs.host.notice").notice
   local autocmd = vim.api.nvim_create_autocmd("BufReadPost", {
     callback = function()
       notice("Refused", nil, vim.log.levels.ERROR)
@@ -159,7 +159,7 @@ T["init: one broken extension does not stop the others"] = function()
   local workspacePath = helpers.makeWorkspace()
   vim.cmd("filetype on")
   local logged = {}
-  replaceFunction("discourse-graphs.utils.console", "error", function(...)
+  replaceFunction("discourse-graphs.lib.console", "error", function(...)
     table.insert(logged, { ... })
   end)
   local notices = helpers.captureNotices(function()
@@ -197,8 +197,8 @@ T["init: the statusline creates nothing"] = function()
   local folder = helpers.makeTemporaryFolder()
   helpers.writeFile(folder .. "/main.lua", "return 1\n")
   helpers.editFile(folder .. "/main.lua")
-  eq(require("discourse-graphs.utils.helpMenu").statusline(), "")
-  eq(require("discourse-graphs.utils.syncDgNodesToSupabase").statusline(), "")
+  eq(require("discourse-graphs.commands.helpMenu").statusline(), "")
+  eq(require("discourse-graphs.sync.syncDgNodesToSupabase").statusline(), "")
   eq(workspace.exists(folder .. "/.discourse-graphs"), false)
 end
 

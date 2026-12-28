@@ -1,25 +1,25 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
 local dbToCrossAppConverters =
-  require("discourse-graphs.utils.dbToCrossAppConverters")
-local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
-local http = require("discourse-graphs.utils.http")
+  require("discourse-graphs.sync.dbToCrossAppConverters")
+local frontmatterUtils = require("discourse-graphs.host.frontmatter")
+local http = require("discourse-graphs.lib.http")
 local importFolderMetadata =
-  require("discourse-graphs.utils.importFolderMetadata")
-local ImportNodesModal = require("discourse-graphs.components.ImportNodesModal")
-local importNodes = require("discourse-graphs.utils.importNodes")
-local importPreview = require("discourse-graphs.utils.importPreview")
-local importRelations = require("discourse-graphs.utils.importRelations")
-local importSelection = require("discourse-graphs.utils.importSelection")
+  require("discourse-graphs.import.importFolderMetadata")
+local ImportNodesModal = require("discourse-graphs.import.ImportNodesModal")
+local importNodes = require("discourse-graphs.import.importNodes")
+local importPreview = require("discourse-graphs.import.importPreview")
+local importRelations = require("discourse-graphs.import.importRelations")
+local importSelection = require("discourse-graphs.import.importSelection")
 local importedNodeContent =
-  require("discourse-graphs.utils.importedNodeContent")
-local rid = require("discourse-graphs.utils.rid")
-local sourceTriple = require("discourse-graphs.utils.sourceTriple")
-local spaceAuthorDisplay = require("discourse-graphs.utils.spaceAuthorDisplay")
-local supabaseContext = require("discourse-graphs.utils.supabaseContext")
-local templateImport = require("discourse-graphs.utils.templateImport")
-local tripleMatching = require("discourse-graphs.utils.tripleMatching")
-local workspace = require("discourse-graphs.utils.workspace")
+  require("discourse-graphs.import.importedNodeContent")
+local rid = require("discourse-graphs.sync.rid")
+local sourceTriple = require("discourse-graphs.import.sourceTriple")
+local spaceAuthorDisplay = require("discourse-graphs.import.spaceAuthorDisplay")
+local supabaseContext = require("discourse-graphs.sync.supabaseContext")
+local templateImport = require("discourse-graphs.templates.templateImport")
+local tripleMatching = require("discourse-graphs.import.tripleMatching")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = support.cleanup } })
@@ -48,7 +48,7 @@ local signIn = function(plugin)
 end
 
 local createGroup = function(client)
-  local groups = require("discourse-graphs.utils.groups")
+  local groups = require("discourse-graphs.sync.groups")
   local name = string.format("dg-nvim-test-%d", vim.uv.hrtime())
   support.awaitOk(function(callback)
     http.invoke(client, "create-group", { name = name }, callback)
@@ -346,7 +346,7 @@ T["import: a relation between two imported nodes comes along"] = function()
   skipWithoutBackend()
   support.setup()
   local source = helpers.getPlugin(helpers.makeWorkspace())
-  local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
+  local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
   support.awaitOk(function(callback)
     sync.syncAllNodesAndRelations(source, {}, callback)
   end)
@@ -363,7 +363,7 @@ T["import: a relation between two imported nodes comes along"] = function()
   end)
 
   local publishGroupSelection =
-    require("discourse-graphs.utils.publishGroupSelection")
+    require("discourse-graphs.sync.publishGroupSelection")
   for _, path in ipairs({ CLAIM_PATH, QUESTION_PATH }) do
     support.awaitOk(function(callback)
       publishGroupSelection.publishNodeToAllGroups({
@@ -406,7 +406,7 @@ T["import: a relation between two imported nodes comes along"] = function()
     { success = 2, failed = 0 }
   )
 
-  local relationsStore = require("discourse-graphs.utils.relationsStore")
+  local relationsStore = require("discourse-graphs.relations.relationsStore")
   local relations =
     vim.tbl_values(relationsStore.loadRelations(target).relations)
   eq(#relations, 1)

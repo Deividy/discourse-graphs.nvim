@@ -1,14 +1,14 @@
 local helpers = dofile("tests/helpers.lua")
 local discourseLinkFrontmatter =
-  require("discourse-graphs.utils.discourseLinkFrontmatter")
-local discourseLinkUtils = require("discourse-graphs.utils.discourseLinkUtils")
-local metadataCache = require("discourse-graphs.utils.metadataCache")
-local internalLinkParsing =
-  require("discourse-graphs.utils.internalLinkParsing")
-local relationsIndex = require("discourse-graphs.utils.relationsIndex")
-local relationsStore = require("discourse-graphs.utils.relationsStore")
-local sourceDates = require("discourse-graphs.components.sourceDates")
-local workspace = require("discourse-graphs.utils.workspace")
+  require("discourse-graphs.relations.discourseLinkFrontmatter")
+local discourseLinkUtils =
+  require("discourse-graphs.context.discourseLinkUtils")
+local metadataCache = require("discourse-graphs.host.metadataCache")
+local internalLinkParsing = require("discourse-graphs.lib.internalLinkParsing")
+local relationsIndex = require("discourse-graphs.relations.relationsIndex")
+local relationsStore = require("discourse-graphs.relations.relationsStore")
+local sourceDates = require("discourse-graphs.search.sourceDates")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })

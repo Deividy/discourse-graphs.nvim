@@ -231,7 +231,7 @@ end
 ---@return { query: string, nodeTypeId?: string }[]
 function M.standInQueryEngine(results)
   local searches = {}
-  M.standIn("services.QueryEngine", {
+  M.standIn("search.QueryEngine", {
     new = function()
       return {
         searchDiscourseNodesByTitle = function(_, query, nodeTypeId)

@@ -1,12 +1,12 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
-local fileChangeSync = require("discourse-graphs.utils.fileChangeSync")
+local fileChangeSync = require("discourse-graphs.sync.fileChangeSync")
 local pluginModule = require("discourse-graphs.plugin")
-local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
+local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
 
 local eq = MiniTest.expect.equality
 
-local MODULE_NAME = "discourse-graphs.utils.fileChangeListener"
+local MODULE_NAME = "discourse-graphs.host.fileChangeListener"
 local CLAIM_PATH = "DiscourseGraph/CLM - Swallows can carry coconuts.md"
 local PLAIN_PATH = "Notes/Plain note.md"
 local IMPORTED_PATH = "import/Other Vault/CLM - Imported claim.md"
@@ -129,7 +129,7 @@ end
 T["queue: a failed upload is dropped and the next path still goes"] = function()
   local harness = start()
   vim.cmd("messages clear")
-  local errors = require("discourse-graphs.utils.errors")
+  local errors = require("discourse-graphs.lib.errors")
   sync.syncDiscourseNodeChanges = function(_, changeTypesByPath, callback)
     table.insert(harness.synced, changeTypesByPath)
     callback(errors.new("network", "refused"))

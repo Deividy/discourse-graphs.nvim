@@ -19,15 +19,18 @@ stylua --check lua plugin scripts tests
 
 ## Layout
 
-- `lua/discourse-graphs/` keeps the folders and file names of upstream.
-- `workspace.lua`, `metadataCache.lua`, `fileManager.lua`, `editor.lua` and `frontmatter.lua` in `utils/` stand for the API of the app upstream runs in.
-- A command is in `COMMANDS` in `utils/registerCommands.lua` and in `COMMAND_IDS` in `plugin/discourse-graphs.lua`, in the same order.
+- `lua/discourse-graphs/` has one folder per subject, with its views and its logic together. File names are those of upstream, folders are ours.
+- Shared by every subject: `lib/` (text, formats, HTTP, errors), `host/` (files, buffers, notices) and `ui/` (pickers and generic views).
+- Subjects: `nodes/`, `relations/`, `context/`, `search/`, `canvas/`, `code/`, `views/`, `schema/`, `templates/`, `settings/`, `sync/`, `import/` and `commands/`.
+- A new file goes in the folder of its subject. A new folder needs more than one file, and there is no general `utils/` at the root.
+- `workspace.lua`, `metadataCache.lua`, `fileManager.lua`, `editor.lua` and `frontmatter.lua` in `host/` stand for the API of the app upstream runs in.
+- A command is in `COMMANDS` in `commands/registerCommands.lua` and in `COMMAND_IDS` in `plugin/discourse-graphs.lua`, in the same order.
 
 ## Code
 
 - No comments, only `---@` annotations. 80 columns. `tests/test_style.lua` checks both.
-- The least code that works: reuse what is in `utils/` first, and no abstraction before a second caller.
-- Early returns and small functions. Flatten callbacks with `utils/async.lua`.
+- The least code that works: reuse what is in `lib/`, `host/` and `ui/` first, and no abstraction before a second caller.
+- Early returns and small functions. Flatten callbacks with `lib/async.lua`.
 - `local M = {}`, exports as `function M.name()`, private helpers as `local name = function()`. camelCase, constants in `UPPER_SNAKE`.
 - One params table where upstream takes an object, otherwise at most three parameters, `plugin` first.
 - An expected failure returns `nil, errors.new(code, message)`. Wrap commands, autocommands, timers and callbacks in `errors.guard(context, fn)`. Never drop an error: log what failed.

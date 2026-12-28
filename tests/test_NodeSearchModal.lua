@@ -1,6 +1,6 @@
 local helpers = dofile("tests/helpers.lua")
-local NodeSearchModal = require("discourse-graphs.components.NodeSearchModal")
-local editorUtils = require("discourse-graphs.utils.editor")
+local NodeSearchModal = require("discourse-graphs.search.NodeSearchModal")
+local editorUtils = require("discourse-graphs.host.editor")
 
 local eq = MiniTest.expect.equality
 
@@ -488,7 +488,7 @@ local openInChild = function()
   ]])
   child.cmd("DG open-node-search")
   child.lua([[
-    modal = require("discourse-graphs.components.NodeSearchModal").getActive()
+    modal = require("discourse-graphs.search.NodeSearchModal").getActive()
     readList = function()
       return vim.api.nvim_buf_get_lines(modal.listBufnr, 0, -1, false)
     end

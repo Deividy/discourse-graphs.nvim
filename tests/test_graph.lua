@@ -1,7 +1,7 @@
 local helpers = dofile("tests/helpers.lua")
-local baseForNodeType = require("discourse-graphs.utils.baseForNodeType")
-local collectGraph = require("discourse-graphs.utils.collectGraph").collectGraph
-local graphView = require("discourse-graphs.components.graphView")
+local baseForNodeType = require("discourse-graphs.views.baseForNodeType")
+local collectGraph = require("discourse-graphs.views.collectGraph").collectGraph
+local graphView = require("discourse-graphs.views.graphView")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })

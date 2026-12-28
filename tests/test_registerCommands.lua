@@ -1,7 +1,7 @@
 local helpers = dofile("tests/helpers.lua")
 local nodeForm = dofile("tests/nodeForm.lua")
-local editorUtils = require("discourse-graphs.utils.editor")
-local registerCommands = require("discourse-graphs.utils.registerCommands")
+local editorUtils = require("discourse-graphs.host.editor")
+local registerCommands = require("discourse-graphs.commands.registerCommands")
 
 local eq = MiniTest.expect.equality
 
@@ -141,7 +141,7 @@ T["commands: a view buffer runs them on its workspace and file"] = function()
   vim.cmd("wincmd l")
   eq(vim.bo.filetype, "discourse-context-view")
   local seen
-  helpers.standIn("components.ModifyNodeModal", {
+  helpers.standIn("nodes.ModifyNodeModal", {
     open = function(params)
       seen = params
     end,
@@ -159,7 +159,7 @@ end
 T["commands: create passes the selection and the current file"] = function()
   local workspacePath = helpers.makeWorkspace()
   local seen
-  helpers.standIn("components.ModifyNodeModal", {
+  helpers.standIn("nodes.ModifyNodeModal", {
     open = function(params)
       seen = params
     end,
@@ -182,13 +182,13 @@ T["commands: the submit handler creates, links and relates"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
   local calls = {}
-  helpers.standIn("utils.createNode", {
+  helpers.standIn("nodes.createNode", {
     createDiscourseNode = function(params)
       table.insert(calls, { "create", params.text, params.nodeType.name })
       return { path = "DiscourseGraph/CLM - New.md", basename = "CLM - New" }
     end,
   })
-  helpers.standIn("components.canvas.utils.relationJsonUtils", {
+  helpers.standIn("canvas.utils.relationJsonUtils", {
     addRelationIfRequested = function(_, file, params)
       table.insert(calls, { "relate", file.basename, params.relationshipId })
     end,
@@ -226,7 +226,7 @@ end
 T["commands: convert refuses a page that is already a node"] = function()
   local workspacePath = helpers.makeWorkspace()
   local seen
-  helpers.standIn("components.ModifyNodeModal", {
+  helpers.standIn("nodes.ModifyNodeModal", {
     open = function(params)
       seen = params
     end,
@@ -244,7 +244,7 @@ T["commands: convert refuses a page that is already a node"] = function()
   eq(seen.disableExistingNodeSearch, true)
 
   local converted
-  helpers.standIn("utils.createNode", {
+  helpers.standIn("nodes.createNode", {
     convertPageToDiscourseNode = function(params)
       converted = params
     end,
@@ -258,12 +258,12 @@ end
 T["commands: a failed conversion reaches the modal"] = function()
   local workspacePath = helpers.makeWorkspace()
   local seen
-  helpers.standIn("components.ModifyNodeModal", {
+  helpers.standIn("nodes.ModifyNodeModal", {
     open = function(params)
       seen = params
     end,
   })
-  helpers.standIn("utils.createNode", {
+  helpers.standIn("nodes.createNode", {
     createDiscourseNode = function()
       error("no room", 0)
     end,
@@ -285,7 +285,7 @@ end
 T["commands: convert-into picks the type before the title"] = function()
   local workspacePath = helpers.makeWorkspace()
   local seen
-  helpers.standIn("components.ModifyNodeModal", {
+  helpers.standIn("nodes.ModifyNodeModal", {
     open = function(params)
       seen = params
     end,
@@ -333,7 +333,7 @@ T["commands: relations are shown when buffers are not attached"] = function()
   eq(run("DG open-discourse-context-popover"), {})
   eq(helpers.hasLine("QUE - What is the airspeed"), true)
   local plugin = helpers.getPlugin(workspacePath)
-  local relationsIndex = require("discourse-graphs.utils.relationsIndex")
+  local relationsIndex = require("discourse-graphs.relations.relationsIndex")
   eq(
     #relationsIndex.getRelationsForEndpointIds(plugin, { CLAIM_INSTANCE_ID })
       > 0,
@@ -344,7 +344,7 @@ end
 T["commands: turn-into-discourse-node needs a selection"] = function()
   local workspacePath = helpers.makeWorkspace()
   local seen
-  helpers.standIn("components.ModifyNodeModal", {
+  helpers.standIn("nodes.ModifyNodeModal", {
     open = function(params)
       seen = params
     end,
@@ -381,7 +381,7 @@ T["commands: sync commands run once sync mode is on"] = function()
   end)
   local steps = {}
   local orphans = {}
-  helpers.standIn("utils.syncDgNodesToSupabase", {
+  helpers.standIn("sync.syncDgNodesToSupabase", {
     findOrphans = function(_, callback)
       callback(nil, orphans)
     end,
@@ -394,13 +394,13 @@ T["commands: sync commands run once sync mode is on"] = function()
       callback(nil)
     end,
   })
-  helpers.standIn("utils.importNodes", {
+  helpers.standIn("import.importNodes", {
     refreshAllImportedFiles = function(_, callback)
       callback(nil, { success = 2, failed = 1, errors = {} })
     end,
   })
   local published
-  helpers.standIn("utils.publishGroupSelection", {
+  helpers.standIn("sync.publishGroupSelection", {
     openPublishGroupPicker = function(params)
       published = params.file.path
     end,
@@ -443,7 +443,7 @@ end
 T["commands: canvas and base commands reach their modules"] = function()
   local workspacePath = helpers.makeWorkspace()
   local calls = {}
-  helpers.standIn("components.canvas.TldrawView", {
+  helpers.standIn("canvas.TldrawView", {
     isCanvasFile = function()
       return true
     end,
@@ -451,7 +451,7 @@ T["commands: canvas and base commands reach their modules"] = function()
       table.insert(calls, { params.type, params.file.name })
     end,
   })
-  helpers.standIn("components.canvas.utils.tldraw", {
+  helpers.standIn("canvas.utils.tldraw", {
     createCanvas = function(plugin)
       table.insert(
         calls,
@@ -471,7 +471,7 @@ T["commands: canvas and base commands reach their modules"] = function()
 end
 
 T["commands: an error inside a command is one notice"] = function()
-  helpers.standIn("components.DiscourseContextView", {
+  helpers.standIn("context.DiscourseContextView", {
     toggleDiscourseContextView = function()
       error("boom")
     end,

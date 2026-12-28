@@ -1,15 +1,15 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
-local errors = require("discourse-graphs.utils.errors")
-local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
-local http = require("discourse-graphs.utils.http")
-local ImportNodesModal = require("discourse-graphs.components.ImportNodesModal")
-local importNodes = require("discourse-graphs.utils.importNodes")
-local importPreview = require("discourse-graphs.utils.importPreview")
-local json = require("discourse-graphs.utils.json")
-local sharedNodes = require("discourse-graphs.utils.sharedNodes")
-local supabaseContext = require("discourse-graphs.utils.supabaseContext")
-local workspace = require("discourse-graphs.utils.workspace")
+local errors = require("discourse-graphs.lib.errors")
+local frontmatterUtils = require("discourse-graphs.host.frontmatter")
+local http = require("discourse-graphs.lib.http")
+local ImportNodesModal = require("discourse-graphs.import.ImportNodesModal")
+local importNodes = require("discourse-graphs.import.importNodes")
+local importPreview = require("discourse-graphs.import.importPreview")
+local json = require("discourse-graphs.lib.json")
+local sharedNodes = require("discourse-graphs.import.sharedNodes")
+local supabaseContext = require("discourse-graphs.sync.supabaseContext")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = support.cleanup } })
@@ -36,7 +36,7 @@ local skipWithoutBackend = function()
 end
 
 local syncAll = function(plugin)
-  local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
+  local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
   support.awaitOk(function(callback)
     sync.syncAllNodesAndRelations(plugin, {}, callback)
   end)
@@ -53,7 +53,7 @@ local signIn = function(plugin)
 end
 
 local createGroup = function(client)
-  local groups = require("discourse-graphs.utils.groups")
+  local groups = require("discourse-graphs.sync.groups")
   local name = string.format("dg-nvim-test-%d", vim.uv.hrtime())
   support.awaitOk(function(callback)
     http.invoke(client, "create-group", { name = name }, callback)
@@ -90,7 +90,7 @@ local makePublishedPair = function(prepareSource)
   end)
 
   local file = assert(workspace.getFileByPath(source, CLAIM_PATH))
-  local publishNode = require("discourse-graphs.utils.publishNode")
+  local publishNode = require("discourse-graphs.sync.publishNode")
   support.awaitOk(function(callback)
     publishNode.publishNodeToGroup({
       plugin = source,

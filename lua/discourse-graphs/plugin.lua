@@ -1,12 +1,12 @@
 local constants = require("discourse-graphs.constants")
-local date = require("discourse-graphs.utils.date")
-local console = require("discourse-graphs.utils.console")
-local errors = require("discourse-graphs.utils.errors")
-local generateUid = require("discourse-graphs.utils.generateUid").generateUid
-local json = require("discourse-graphs.utils.json")
-local localStorage = require("discourse-graphs.utils.localStorage")
-local notice = require("discourse-graphs.utils.notice").notice
-local workspace = require("discourse-graphs.utils.workspace")
+local date = require("discourse-graphs.lib.date")
+local console = require("discourse-graphs.lib.console")
+local errors = require("discourse-graphs.lib.errors")
+local generateUid = require("discourse-graphs.lib.generateUid").generateUid
+local json = require("discourse-graphs.lib.json")
+local localStorage = require("discourse-graphs.host.localStorage")
+local notice = require("discourse-graphs.host.notice").notice
+local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
 
@@ -28,12 +28,12 @@ local pluginsByWorkspacePath = {}
 
 local SETTINGS_REFRESHES = {
   {
-    module = "components.nodeTypeIdPropertyWidget",
+    module = "nodes.nodeTypeIdPropertyWidget",
     name = "updateFrontmatterStyles",
   },
-  { module = "utils.tagNodeHandler", name = "refreshDiscourseTagColors" },
+  { module = "nodes.tagNodeHandler", name = "refreshDiscourseTagColors" },
   {
-    module = "utils.discourseContextOverlayRefresh",
+    module = "context.discourseContextOverlayRefresh",
     name = "refreshDiscourseContextOverlaySurfaces",
   },
 }

@@ -1,10 +1,10 @@
 local helpers = dofile("tests/helpers.lua")
 local config = require("discourse-graphs.config")
-local picker = require("discourse-graphs.components.picker")
+local picker = require("discourse-graphs.ui.picker")
 
 local eq = MiniTest.expect.equality
 
-local ADAPTER_MODULE = "discourse-graphs.components.pickers.telescope"
+local ADAPTER_MODULE = "discourse-graphs.ui.pickers.telescope"
 
 local restore = function()
   package.loaded[ADAPTER_MODULE] = nil
@@ -134,7 +134,7 @@ T["picker: the node type modal offers the configured types"] = function()
   local shown = helpers.answerSelectWith({ 4 })
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   local chosen
-  require("discourse-graphs.components.NodeTypeModal").open(
+  require("discourse-graphs.nodes.NodeTypeModal").open(
     plugin,
     function(nodeType)
       chosen = nodeType

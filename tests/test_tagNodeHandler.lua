@@ -1,13 +1,13 @@
 local helpers = dofile("tests/helpers.lua")
 local InlineNodeTypePicker =
-  require("discourse-graphs.components.InlineNodeTypePicker")
+  require("discourse-graphs.nodes.InlineNodeTypePicker")
 local NodeTagSuggestModal =
-  require("discourse-graphs.components.NodeTagSuggestModal")
-local editorUtils = require("discourse-graphs.utils.editor")
+  require("discourse-graphs.nodes.NodeTagSuggestModal")
+local editorUtils = require("discourse-graphs.host.editor")
 local nodeForm = dofile("tests/nodeForm.lua")
 local pluginRegistry = require("discourse-graphs.plugin")
-local tagNodeHandler = require("discourse-graphs.utils.tagNodeHandler")
-local workspace = require("discourse-graphs.utils.workspace")
+local tagNodeHandler = require("discourse-graphs.nodes.tagNodeHandler")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 
@@ -60,7 +60,7 @@ end
 
 local standInRelations = function()
   local added = {}
-  helpers.standIn("components.canvas.utils.relationJsonUtils", {
+  helpers.standIn("canvas.utils.relationJsonUtils", {
     addRelationIfRequested = function(_, file, params)
       table.insert(added, {
         file = file.path,
@@ -462,7 +462,7 @@ end
 
 T["from tag: an error while adding the relation is shown"] = function()
   local note = openDailyNote()
-  helpers.standIn("components.canvas.utils.relationJsonUtils", {
+  helpers.standIn("canvas.utils.relationJsonUtils", {
     addRelationIfRequested = function()
       error("relations.json is locked", 0)
     end,

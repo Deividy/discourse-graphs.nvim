@@ -1,7 +1,7 @@
 local helpers = dofile("tests/helpers.lua")
-local QueryEngine = require("discourse-graphs.services.QueryEngine")
-local console = require("discourse-graphs.utils.console")
-local workspace = require("discourse-graphs.utils.workspace")
+local QueryEngine = require("discourse-graphs.search.QueryEngine")
+local console = require("discourse-graphs.lib.console")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })

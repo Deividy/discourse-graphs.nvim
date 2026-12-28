@@ -1,4 +1,4 @@
-local colorUtils = require("discourse-graphs.utils.colorUtils")
+local colorUtils = require("discourse-graphs.lib.colorUtils")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set()

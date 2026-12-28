@@ -1,6 +1,6 @@
-local date = require("discourse-graphs.utils.date")
-local generateUid = require("discourse-graphs.utils.generateUid").generateUid
-local json = require("discourse-graphs.utils.json")
+local date = require("discourse-graphs.lib.date")
+local generateUid = require("discourse-graphs.lib.generateUid").generateUid
+local json = require("discourse-graphs.lib.json")
 local types = require("discourse-graphs.types")
 
 local M = {}

@@ -1,0 +1,77 @@
+local console = require("discourse-graphs.lib.console")
+local jsString = require("discourse-graphs.lib.jsString")
+local metadataCache = require("discourse-graphs.host.metadataCache")
+local workspace = require("discourse-graphs.host.workspace")
+
+local M = {}
+
+local MARKDOWN_IMAGE = "^!%[[^%]]*%]%(([^)]+)%)"
+local WIKILINK_EMBED = "^!%[%[([^%]]+)%]%]"
+local IMAGE_EXTENSIONS = {
+  png = true,
+  jpg = true,
+  jpeg = true,
+  gif = true,
+  webp = true,
+  svg = true,
+  bmp = true,
+  tif = true,
+  tiff = true,
+}
+
+M.getFrontmatterForFile = metadataCache.getFrontmatter
+
+---@param frontmatter? table
+---@return string?
+function M.getNodeTypeIdFromFrontmatter(frontmatter)
+  local nodeTypeId = frontmatter and frontmatter.nodeTypeId
+  return type(nodeTypeId) == "string" and nodeTypeId or nil
+end
+
+local normalizeLinkTarget = function(target)
+  local unwrapped = target:gsub('%s+"[^"]*"%s*$', ""):gsub("^<(.+)>$", "%1")
+  return jsString.trim((unwrapped:gsub("[|#].*$", "")))
+end
+
+local isExternalUrl = function(target)
+  return target:lower():match("^https?://") ~= nil
+end
+
+local isImageFile = function(file)
+  return file ~= nil and IMAGE_EXTENSIONS[file.extension:lower()] == true
+end
+
+---@param plugin DiscourseGraphPlugin
+---@param file TFile
+---@return string?
+function M.getFirstImageSrcForFile(plugin, file)
+  local content, readError = workspace.read(file)
+  if not content then
+    console.warn("getFirstImageSrcForFile: failed to extract image", readError)
+    return nil
+  end
+
+  local position = content:find("![", 1, true)
+  while position do
+    local rest = content:sub(position)
+    local markdownTarget = rest:match(MARKDOWN_IMAGE)
+    local target = markdownTarget or rest:match(WIKILINK_EMBED)
+    target = target and jsString.trim(target)
+    if markdownTarget and isExternalUrl(target) then
+      return target
+    end
+    local imageFile = target
+      and metadataCache.getFirstLinkpathDest(
+        plugin,
+        normalizeLinkTarget(target),
+        file.path
+      )
+    if isImageFile(imageFile) then
+      return nil
+    end
+    position = content:find("![", position + 1, true)
+  end
+  return nil
+end
+
+return M

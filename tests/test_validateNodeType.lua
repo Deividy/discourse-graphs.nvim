@@ -1,4 +1,4 @@
-local validateNodeType = require("discourse-graphs.utils.validateNodeType")
+local validateNodeType = require("discourse-graphs.nodes.validateNodeType")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set()

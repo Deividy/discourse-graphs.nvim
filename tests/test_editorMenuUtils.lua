@@ -1,8 +1,8 @@
 local helpers = dofile("tests/helpers.lua")
-local editorMenuUtils = require("discourse-graphs.utils.editorMenuUtils")
-local editorUtils = require("discourse-graphs.utils.editor")
+local editorMenuUtils = require("discourse-graphs.commands.editorMenuUtils")
+local editorUtils = require("discourse-graphs.host.editor")
 local nodeForm = dofile("tests/nodeForm.lua")
-local workspace = require("discourse-graphs.utils.workspace")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 

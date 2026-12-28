@@ -1,7 +1,7 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
-local http = require("discourse-graphs.utils.http")
-local localStorage = require("discourse-graphs.utils.localStorage")
+local http = require("discourse-graphs.lib.http")
+local localStorage = require("discourse-graphs.host.localStorage")
 
 local eq = MiniTest.expect.equality
 
@@ -274,7 +274,7 @@ T["session: only its owner can read the stored file"] = function()
 end
 
 T["http: request bodies keep empty objects, nulls and integers"] = function()
-  local json = require("discourse-graphs.utils.json")
+  local json = require("discourse-graphs.lib.json")
   eq(
     http.encodeBody({
       empty = json.object({}),
@@ -287,7 +287,7 @@ T["http: request bodies keep empty objects, nulls and integers"] = function()
 end
 
 T["http: run turns a raised error into the callback's error"] = function()
-  local errors = require("discourse-graphs.utils.errors")
+  local errors = require("discourse-graphs.lib.errors")
   local err, result = support.await(function(callback)
     http.run(function()
       local value = http.await(function(done)

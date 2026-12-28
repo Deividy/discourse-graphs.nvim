@@ -1,5 +1,5 @@
 local helpers = dofile("tests/helpers.lua")
-local registerCommands = require("discourse-graphs.utils.registerCommands")
+local registerCommands = require("discourse-graphs.commands.registerCommands")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set()

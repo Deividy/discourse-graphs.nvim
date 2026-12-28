@@ -1,22 +1,22 @@
 local M = {}
 
 local EXTENSIONS = {
-  "utils.templateSettingsSync",
-  "components.nodeTypeIdPropertyWidget",
-  "utils.syncDgNodesToSupabase",
-  "utils.fileChangeListener",
-  "utils.relationsIndex",
-  "utils.codeReferences",
-  "utils.discourseContextOverlayExtension",
-  "utils.tagNodeHandler",
-  "utils.nodeSummonExtension",
-  "components.canvas.TldrawView",
+  "templates.templateSettingsSync",
+  "nodes.nodeTypeIdPropertyWidget",
+  "sync.syncDgNodesToSupabase",
+  "host.fileChangeListener",
+  "relations.relationsIndex",
+  "code.codeReferences",
+  "context.discourseContextOverlayExtension",
+  "nodes.tagNodeHandler",
+  "search.nodeSummonExtension",
+  "canvas.TldrawView",
 }
 
 local DEFAULT_FAILURE = "Failed to load plugin discourse-graphs:"
 local FAILURES = {
-  ["utils.syncDgNodesToSupabase"] = "Failed to initialize Supabase sync:",
-  ["utils.fileChangeListener"] = "Failed to initialize FileChangeListener:",
+  ["sync.syncDgNodesToSupabase"] = "Failed to initialize Supabase sync:",
+  ["host.fileChangeListener"] = "Failed to initialize FileChangeListener:",
 }
 local MARKDOWN_FILETYPE = "markdown"
 
@@ -32,7 +32,7 @@ local loadedPluginsByWorkspacePath = {}
 local stopReloadByWorkspacePath = {}
 
 local callExtensions = function(functionName, ...)
-  local errors = require("discourse-graphs.utils.errors")
+  local errors = require("discourse-graphs.lib.errors")
   for _, name in ipairs(EXTENSIONS) do
     local message = FAILURES[name] or DEFAULT_FAILURE
     errors.logged(message, function(...)
@@ -57,7 +57,7 @@ function M.getPlugin(target)
 end
 
 local attachBuffer = function(plugin, bufnr)
-  local workspace = require("discourse-graphs.utils.workspace")
+  local workspace = require("discourse-graphs.host.workspace")
   local file = workspace.makeFile(plugin, vim.api.nvim_buf_get_name(bufnr))
   if not file then
     return
@@ -66,10 +66,7 @@ local attachBuffer = function(plugin, bufnr)
     callExtensions("attach", plugin, bufnr)
     return
   end
-  require("discourse-graphs.components.codeReferenceOverlay").attach(
-    plugin,
-    bufnr
-  )
+  require("discourse-graphs.code.codeReferenceOverlay").attach(plugin, bufnr)
 end
 
 local isFileBuffer = function(bufnr)
@@ -80,14 +77,14 @@ local isPluginInstalled = function(workspacePath)
   if require("discourse-graphs.config").get().workspacePath then
     return true
   end
-  local workspace = require("discourse-graphs.utils.workspace")
+  local workspace = require("discourse-graphs.host.workspace")
   local folder = vim.fs.dirname(workspace.getDataFilePath(workspacePath))
   return vim.fn.isdirectory(folder) == 1
 end
 
 local getInstalledPlugin = function(path)
   local workspacePath =
-    require("discourse-graphs.utils.workspace").findWorkspacePath(path)
+    require("discourse-graphs.host.workspace").findWorkspacePath(path)
   if not isPluginInstalled(workspacePath) then
     return nil
   end
@@ -100,14 +97,14 @@ end
 
 local reloadWhenChanged = function(plugin)
   local pluginRegistry = require("discourse-graphs.plugin")
-  local workspace = require("discourse-graphs.utils.workspace")
+  local workspace = require("discourse-graphs.host.workspace")
   local settingsPaths = vim.tbl_map(function(path)
     return workspace.toWorkspaceRelativePath(plugin, path)
   end, {
     workspace.getDataFilePath(plugin.workspacePath),
     workspace.getLocalDataFilePath(plugin.workspacePath),
   })
-  local listener = require("discourse-graphs.utils.fileChangeListener")
+  local listener = require("discourse-graphs.host.fileChangeListener")
   return listener.onChange(plugin, function(change)
     local isSettings = vim.list_contains(settingsPaths, change.filePath)
     if not isSettings or change.isDeleted then
@@ -139,7 +136,7 @@ function M.onunload(plugin)
   stopReloadByWorkspacePath[plugin.workspacePath]()
   stopReloadByWorkspacePath[plugin.workspacePath] = nil
   callExtensions("unload", plugin)
-  require("discourse-graphs.components.codeReferenceOverlay").unload(plugin)
+  require("discourse-graphs.code.codeReferenceOverlay").unload(plugin)
 end
 
 ---@return DiscourseGraphPlugin[]

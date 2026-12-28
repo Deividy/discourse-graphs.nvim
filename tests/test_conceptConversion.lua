@@ -1,10 +1,10 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
-local conceptConversion = require("discourse-graphs.utils.conceptConversion")
-local http = require("discourse-graphs.utils.http")
-local json = require("discourse-graphs.utils.json")
-local sourceSlot = require("discourse-graphs.utils.sourceSlot")
-local typeUtils = require("discourse-graphs.utils.typeUtils")
+local conceptConversion = require("discourse-graphs.sync.conceptConversion")
+local http = require("discourse-graphs.lib.http")
+local json = require("discourse-graphs.lib.json")
+local sourceSlot = require("discourse-graphs.sync.sourceSlot")
+local typeUtils = require("discourse-graphs.schema.typeUtils")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({

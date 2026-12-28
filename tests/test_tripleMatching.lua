@@ -1,5 +1,5 @@
 local helpers = dofile("tests/helpers.lua")
-local tripleMatching = require("discourse-graphs.utils.tripleMatching")
+local tripleMatching = require("discourse-graphs.import.tripleMatching")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })

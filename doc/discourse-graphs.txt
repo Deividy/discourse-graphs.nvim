@@ -310,7 +310,7 @@ The setting "Show help menu icon in status bar" controls a statusline
 component that is empty when the setting is off: >lua
 
   vim.o.statusline = "%f %m%="
-    .. "%{v:lua.require'discourse-graphs.utils.helpMenu'.statusline()}"
+    .. "%{v:lua.require'discourse-graphs.commands.helpMenu'.statusline()}"
 <
 
 ==============================================================================
@@ -330,7 +330,7 @@ conflict, is never written over. Commands stop with an error until it is
 fixed. >lua
 
   local fileChangeListener =
-    require("discourse-graphs.utils.fileChangeListener")
+    require("discourse-graphs.host.fileChangeListener")
   local unsubscribe = fileChangeListener.onChange(plugin, function(change)
     print(change.filePath, vim.inspect(change.changeTypes))
   end)
@@ -379,7 +379,7 @@ require("discourse-graphs.plugin").saveSettings({plugin}, {fn})
     Call {fn} with the settings, then write them to `data.json` and
     `local.json`.
 
-require("discourse-graphs.utils.registerCommands").COMMANDS
+require("discourse-graphs.commands.registerCommands").COMMANDS
     The command table: `id`, `name`, `callback`.
 
 ==============================================================================

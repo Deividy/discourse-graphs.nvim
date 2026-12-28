@@ -1,7 +1,7 @@
 local helpers = dofile("tests/helpers.lua")
-local json = require("discourse-graphs.utils.json")
-local templates = require("discourse-graphs.utils.templates")
-local workspace = require("discourse-graphs.utils.workspace")
+local json = require("discourse-graphs.lib.json")
+local templates = require("discourse-graphs.templates.templates")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })

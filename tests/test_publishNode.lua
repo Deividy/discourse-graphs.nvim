@@ -1,15 +1,15 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
-local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
-local groups = require("discourse-graphs.utils.groups")
-local http = require("discourse-graphs.utils.http")
+local frontmatterUtils = require("discourse-graphs.host.frontmatter")
+local groups = require("discourse-graphs.sync.groups")
+local http = require("discourse-graphs.lib.http")
 local publishGroupSelection =
-  require("discourse-graphs.utils.publishGroupSelection")
+  require("discourse-graphs.sync.publishGroupSelection")
 local PublishGroupSuggestModal =
-  require("discourse-graphs.components.PublishGroupSuggestModal")
-local publishNode = require("discourse-graphs.utils.publishNode")
-local supabaseContext = require("discourse-graphs.utils.supabaseContext")
-local workspace = require("discourse-graphs.utils.workspace")
+  require("discourse-graphs.sync.PublishGroupSuggestModal")
+local publishNode = require("discourse-graphs.sync.publishNode")
+local supabaseContext = require("discourse-graphs.sync.supabaseContext")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 local originalHttp = vim.tbl_extend("force", {}, http)
@@ -51,7 +51,7 @@ end
 local makeSyncedWorkspace = function()
   support.setup()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
+  local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
   support.awaitOk(function(callback)
     sync.syncAllNodesAndRelations(plugin, {}, callback)
   end)
@@ -270,7 +270,7 @@ T["publish: publishing both ends grants the relation between them"] = function()
     0
   )
 
-  local relationsStore = require("discourse-graphs.utils.relationsStore")
+  local relationsStore = require("discourse-graphs.relations.relationsStore")
   local published = vim.tbl_filter(function(relation)
     return vim.list_contains(relation.publishedToGroupId or {}, groupId)
   end, vim.tbl_values(relationsStore.loadRelations(plugin).relations))
@@ -326,7 +326,7 @@ T["publish: a relation added between published nodes is granted"] = function()
   end
 
   plugin.settings.syncModeEnabled = true
-  local relationsStore = require("discourse-graphs.utils.relationsStore")
+  local relationsStore = require("discourse-graphs.relations.relationsStore")
   local _, evidence = getNode(plugin, EVIDENCE_PATH)
   local params = {
     type = "relation_Ce9ZrK4tHg2VyNb7QhU1d",
@@ -356,7 +356,7 @@ end
 T["publish: groups are read for ends with no group in common"] = function()
   skipWithoutBackend()
   local plugin = makeSyncedWorkspace()
-  local relationsStore = require("discourse-graphs.utils.relationsStore")
+  local relationsStore = require("discourse-graphs.relations.relationsStore")
   local relation = vim.tbl_filter(function(candidate)
     return candidate.source == CLAIM_ID and candidate.destination == QUESTION_ID
   end, vim.tbl_values(relationsStore.loadRelations(plugin).relations))[1]
@@ -464,7 +464,7 @@ end
 
 T["publish: a full sync corrects groups and keeps new relations"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  local store = require("discourse-graphs.utils.relationsStore")
+  local store = require("discourse-graphs.relations.relationsStore")
   local add = function(source, groupIds)
     return store.addRelationNoCheck(plugin, {
       type = "relation_Ce9ZrK4tHg2VyNb7QhU1d",
@@ -542,7 +542,7 @@ T["publish: a note that cannot be read keeps its files"] = function()
   local writes = answerRequests({})
   local file = getNode(plugin, CLAIM_PATH)
   assert(vim.uv.fs_unlink(file.absolutePath))
-  local sync = require("discourse-graphs.utils.syncDgNodesToSupabase")
+  local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
   local failure
   sync.syncPublishedNodeAssets({
     plugin = plugin,

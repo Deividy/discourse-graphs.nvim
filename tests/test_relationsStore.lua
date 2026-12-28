@@ -1,13 +1,13 @@
 local helpers = dofile("tests/helpers.lua")
-local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
-local json = require("discourse-graphs.utils.json")
-local relationsStore = require("discourse-graphs.utils.relationsStore")
-local workspace = require("discourse-graphs.utils.workspace")
+local frontmatterUtils = require("discourse-graphs.host.frontmatter")
+local json = require("discourse-graphs.lib.json")
+local relationsStore = require("discourse-graphs.relations.relationsStore")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 
-local PUBLISH_MODULE = "discourse-graphs.utils.publishNode"
-local SPACE_MODULE = "discourse-graphs.utils.spaceFromRid"
+local PUBLISH_MODULE = "discourse-graphs.sync.publishNode"
+local SPACE_MODULE = "discourse-graphs.sync.spaceFromRid"
 local originalModules = {
   [PUBLISH_MODULE] = package.loaded[PUBLISH_MODULE],
   [SPACE_MODULE] = package.loaded[SPACE_MODULE],

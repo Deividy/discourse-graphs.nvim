@@ -1,0 +1,362 @@
+local async = require("discourse-graphs.lib.async")
+local console = require("discourse-graphs.lib.console")
+local errors = require("discourse-graphs.lib.errors")
+local http = require("discourse-graphs.lib.http")
+local importRelations = require("discourse-graphs.import.importRelations")
+local json = require("discourse-graphs.lib.json")
+local lists = require("discourse-graphs.lib.lists")
+local rid = require("discourse-graphs.sync.rid")
+local schemaMatching = require("discourse-graphs.schema.schemaMatching")
+local supabaseContext = require("discourse-graphs.sync.supabaseContext")
+local values = require("discourse-graphs.lib.values")
+
+local M = {}
+
+---@class RelationTriplet
+---@field sourceNodeTypeName string
+---@field relationTypeLabel string
+---@field destNodeTypeName string
+---@field isNewTriplet boolean
+
+---@class ImportPreviewData
+---@field selectedNodeCount integer
+---@field newNodeTypeSchemas { id: string, name: string }[]
+---@field relationInstanceCount integer
+---@field newRelationTypeSchemas { id: string, label: string, complement: string }[]
+---@field relationTriplets RelationTriplet[]
+---@field nodeKeys table<string, boolean>
+---@field keyToRid table<string, string>
+---@field keyToRelationEndpointId table<string, string>
+---@field relationInstances RemoteRelationInstance[]
+
+local needValue = function(err, value, message)
+  if err or not value then
+    error(err or errors.new("network", message), 0)
+  end
+  return value
+end
+
+local selectByIds = function(client, columns, ids)
+  if #ids == 0 then
+    return {}
+  end
+  local err, rows = async.call(
+    http.select,
+    client,
+    "my_concepts",
+    { select = columns, id = http.inList(ids) }
+  )
+  if err then
+    console.error("Could not get the concepts to preview:", err)
+  end
+  return rows or {}
+end
+
+local resolveLocalNodeTypeId = function(plugin, remoteId, remoteName)
+  local match = schemaMatching.findLocalNodeTypeMatch({
+    localNodeTypes = plugin.settings.nodeTypes,
+    id = remoteId,
+    name = remoteName,
+  })
+  return match and match.id or remoteId
+end
+
+local resolveLocalRelTypeId = function(plugin, remoteId, remoteLabel)
+  local match = schemaMatching.findLocalRelationTypeMatch({
+    localRelationTypes = plugin.settings.relationTypes,
+    id = remoteId,
+    label = remoteLabel,
+  })
+  return match and match.id or remoteId
+end
+
+local collectNodeTypes = function(state, client)
+  local plugin = state.plugin
+  local importNodes = require("discourse-graphs.import.importNodes")
+  local seenNodeTypeIds = {}
+  for _, nodeType in ipairs(plugin.settings.nodeTypes) do
+    state.nodeTypeIdToName[nodeType.id] = nodeType.name
+  end
+
+  for _, spaceId in ipairs(state.spaceIds) do
+    local nodeInstanceIds = vim.tbl_map(function(node)
+      return node.nodeInstanceId
+    end, state.nodesBySpace[spaceId])
+    local _, infoByInstance =
+      async.call(importNodes.fetchNodeImportInfoForInstances, {
+        client = client,
+        spaceId = spaceId,
+        nodeInstanceIds = nodeInstanceIds,
+      })
+    for _, nodeInstanceId in ipairs(json.keys(infoByInstance)) do
+      local info = infoByInstance[nodeInstanceId]
+      table.insert(state.selectedNodeConceptIds, info.conceptId)
+      local schema = info.schema
+      if schema and not state.nodeTypeIdToName[schema.nodeTypeId] then
+        state.nodeTypeIdToName[schema.nodeTypeId] = schema.name
+      end
+      if schema and not seenNodeTypeIds[schema.nodeTypeId] then
+        seenNodeTypeIds[schema.nodeTypeId] = true
+        local localId =
+          resolveLocalNodeTypeId(plugin, schema.nodeTypeId, schema.name)
+        local isKnown = lists.findById(plugin.settings.nodeTypes, localId)
+        if not isKnown then
+          table.insert(
+            state.newNodeTypeSchemas,
+            { id = schema.nodeTypeId, name = schema.name }
+          )
+        end
+      end
+    end
+  end
+end
+
+local findMatchingRelations = function(relationInstances, keyToEndpointId)
+  local matchingRelations = {}
+  for _, rel in ipairs(relationInstances) do
+    local ends = importRelations.resolveRelationEnds(rel, keyToEndpointId)
+    if ends then
+      table.insert(matchingRelations, {
+        rel = rel,
+        sourceConceptId = ends.sourceData.id,
+        destConceptId = ends.destData.id,
+      })
+    end
+  end
+  return matchingRelations
+end
+
+local collectRelationTypes = function(state, client, matchingRelations)
+  local plugin = state.plugin
+  for _, relationType in ipairs(plugin.settings.relationTypes) do
+    state.relationTypeIdToInfo[relationType.id] = {
+      label = relationType.label,
+      complement = relationType.complement or "",
+    }
+  end
+
+  local relationSchemaIds = {}
+  for _, match in ipairs(matchingRelations) do
+    table.insert(relationSchemaIds, match.rel.schema_id)
+  end
+  local schemaRows = selectByIds(
+    client,
+    "id, source_local_id, name, literal_content",
+    lists.toUniqueList(relationSchemaIds)
+  )
+
+  local seenRelationTypeIds = {}
+  for _, row in ipairs(schemaRows) do
+    state.relSchemaIdToLocalId[row.id] = row.source_local_id
+  end
+  for _, row in ipairs(schemaRows) do
+    local relTypeLocalId = row.source_local_id
+    local isLocal =
+      lists.findById(plugin.settings.relationTypes, relTypeLocalId)
+    local isNew = not seenRelationTypeIds[relTypeLocalId]
+      and not isLocal
+      and values.toNonEmptyString(row.name)
+    seenRelationTypeIds[relTypeLocalId] = true
+    if isNew then
+      local literal = values.toLiteralObject(row.literal_content)
+      local label = values.toNonEmptyString(literal.label) or row.name
+      local complement = values.toNonEmptyString(literal.complement) or ""
+      state.relationTypeIdToInfo[relTypeLocalId] =
+        { label = label, complement = complement }
+      local hasMatch = resolveLocalRelTypeId(plugin, relTypeLocalId, label)
+        ~= relTypeLocalId
+      if not hasMatch then
+        table.insert(
+          state.newRelationTypeSchemas,
+          { id = relTypeLocalId, label = label, complement = complement }
+        )
+      end
+    end
+  end
+end
+
+local fetchNodeSchemas = function(state, client, matchingRelations)
+  local endpointConceptIds = {}
+  for _, match in ipairs(matchingRelations) do
+    table.insert(endpointConceptIds, match.sourceConceptId)
+    table.insert(endpointConceptIds, match.destConceptId)
+  end
+  local conceptIdToSchemaId = {}
+  local schemaIds = {}
+  local conceptRows =
+    selectByIds(client, "id, schema_id", lists.toUniqueList(endpointConceptIds))
+  for _, row in ipairs(conceptRows) do
+    if row.schema_id ~= nil then
+      conceptIdToSchemaId[row.id] = row.schema_id
+      table.insert(schemaIds, row.schema_id)
+    end
+  end
+
+  local nodeSchemaIdToInfo = {}
+  local schemaRows = selectByIds(
+    client,
+    "id, source_local_id, name",
+    lists.toUniqueList(schemaIds)
+  )
+  for _, row in ipairs(schemaRows) do
+    nodeSchemaIdToInfo[row.id] =
+      { source_local_id = row.source_local_id, name = row.name }
+    if not state.nodeTypeIdToName[row.source_local_id] then
+      state.nodeTypeIdToName[row.source_local_id] = row.name
+    end
+  end
+  return conceptIdToSchemaId, nodeSchemaIdToInfo
+end
+
+local toTriplet = function(state, match, lookups)
+  local plugin = state.plugin
+  local relTypeLocalId = state.relSchemaIdToLocalId[match.rel.schema_id or -1]
+  local relInfo = relTypeLocalId and state.relationTypeIdToInfo[relTypeLocalId]
+  local sourceSchemaId = lookups.conceptIdToSchemaId[match.sourceConceptId]
+  local destSchemaId = lookups.conceptIdToSchemaId[match.destConceptId]
+  local sourceSchema = lookups.nodeSchemaIdToInfo[sourceSchemaId or -1]
+  local destSchema = lookups.nodeSchemaIdToInfo[destSchemaId or -1]
+  if not relInfo or not sourceSchema or not destSchema then
+    return nil, nil
+  end
+
+  local names = state.nodeTypeIdToName
+  local sourceNodeTypeName = names[sourceSchema.source_local_id]
+    or sourceSchema.name
+  local destNodeTypeName = names[destSchema.source_local_id] or destSchema.name
+  local tripletKey = string.format(
+    "%s:%s:%s",
+    sourceSchema.source_local_id,
+    relTypeLocalId,
+    destSchema.source_local_id
+  )
+
+  local existing = schemaMatching.findExistingTriple({
+    discourseRelations = plugin.settings.discourseRelations or {},
+    sourceId = resolveLocalNodeTypeId(
+      plugin,
+      sourceSchema.source_local_id,
+      sourceNodeTypeName
+    ),
+    destinationId = resolveLocalNodeTypeId(
+      plugin,
+      destSchema.source_local_id,
+      destNodeTypeName
+    ),
+    relationshipTypeId = resolveLocalRelTypeId(
+      plugin,
+      relTypeLocalId,
+      relInfo.label
+    ),
+  })
+  return tripletKey,
+    {
+      sourceNodeTypeName = sourceNodeTypeName,
+      relationTypeLabel = relInfo.label,
+      destNodeTypeName = destNodeTypeName,
+      isNewTriplet = existing == nil,
+    }
+end
+
+local computeImportPreview = function(params)
+  local plugin, selectedNodes = params.plugin, params.selectedNodes
+  local relationsStore = require("discourse-graphs.relations.relationsStore")
+  local clientError, client =
+    async.call(supabaseContext.getLoggedInClient, plugin)
+  needValue(clientError, client, "Cannot get Supabase client")
+  local contextError, context =
+    async.call(supabaseContext.getSupabaseContext, plugin)
+  needValue(contextError, context, "Cannot get Supabase context")
+  local importNodes = require("discourse-graphs.import.importNodes")
+
+  local spaceIds, nodesBySpace = lists.groupBy(selectedNodes, "spaceId")
+  local state = {
+    plugin = plugin,
+    spaceIds = spaceIds,
+    nodesBySpace = nodesBySpace,
+    nodeTypeIdToName = {},
+    selectedNodeConceptIds = {},
+    newNodeTypeSchemas = {},
+    relationTypeIdToInfo = {},
+    relSchemaIdToLocalId = {},
+    newRelationTypeSchemas = {},
+  }
+  local _, spaceInfoById =
+    async.call(importNodes.getSpaceInfoFromIds, client, spaceIds)
+  collectNodeTypes(state, client)
+
+  local queryEngine = require("discourse-graphs.search.QueryEngine").new(plugin)
+  local infoError, importedInfo =
+    async.call(relationsStore.getImportedNodesInfo, {
+      queryEngine = queryEngine,
+      plugin = plugin,
+      client = client,
+    })
+  if infoError then
+    error(infoError, 0)
+  end
+  local nodeKeys, keyToRid = importedInfo.nodeKeys, importedInfo.keyToRid
+  for _, spaceId in ipairs(spaceIds) do
+    local spaceUri = (spaceInfoById[spaceId] or {}).url
+    for _, node in ipairs(spaceUri and nodesBySpace[spaceId] or {}) do
+      local key = string.format("%s:%s", spaceId, node.nodeInstanceId)
+      nodeKeys[key] = true
+      keyToRid[key] = keyToRid[key]
+        or rid.spaceUriAndLocalIdToRid(spaceUri, node.nodeInstanceId, "note")
+    end
+  end
+
+  local keyToRelationEndpointId = vim.tbl_extend(
+    "force",
+    {},
+    keyToRid,
+    relationsStore.getLocalNodeKeyToEndpointId(plugin, context.spaceId)
+  )
+  local _, relationInstances =
+    async.call(importRelations.fetchRelationInstancesForImport, {
+      client = client,
+      localSpaceId = context.spaceId,
+      spaceIds = spaceIds,
+      nodeConceptIds = state.selectedNodeConceptIds,
+    })
+  local matchingRelations =
+    findMatchingRelations(relationInstances, keyToRelationEndpointId)
+  collectRelationTypes(state, client, matchingRelations)
+  local conceptIdToSchemaId, nodeSchemaIdToInfo =
+    fetchNodeSchemas(state, client, matchingRelations)
+
+  local seenTriplets = {}
+  local relationTriplets = {}
+  for _, match in ipairs(matchingRelations) do
+    local tripletKey, triplet = toTriplet(state, match, {
+      conceptIdToSchemaId = conceptIdToSchemaId,
+      nodeSchemaIdToInfo = nodeSchemaIdToInfo,
+    })
+    if tripletKey and not seenTriplets[tripletKey] then
+      seenTriplets[tripletKey] = true
+      table.insert(relationTriplets, triplet)
+    end
+  end
+
+  return {
+    selectedNodeCount = #selectedNodes,
+    newNodeTypeSchemas = state.newNodeTypeSchemas,
+    relationInstanceCount = #matchingRelations,
+    newRelationTypeSchemas = state.newRelationTypeSchemas,
+    relationTriplets = relationTriplets,
+    nodeKeys = nodeKeys,
+    keyToRid = keyToRid,
+    keyToRelationEndpointId = keyToRelationEndpointId,
+    relationInstances = relationInstances,
+  }
+end
+
+---@param params { plugin: DiscourseGraphPlugin, selectedNodes: ImportableNode[] }
+---@param callback fun(err?: DgError, preview?: ImportPreviewData)
+function M.computeImportPreview(params, callback)
+  async.run(function()
+    return computeImportPreview(params)
+  end, callback)
+end
+
+return M

@@ -1,8 +1,8 @@
 local helpers = dofile("tests/helpers.lua")
-local ModifyNodeModal = require("discourse-graphs.components.ModifyNodeModal")
+local ModifyNodeModal = require("discourse-graphs.nodes.ModifyNodeModal")
 local nodeForm = dofile("tests/nodeForm.lua")
 local pluginRegistry = require("discourse-graphs.plugin")
-local workspace = require("discourse-graphs.utils.workspace")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 

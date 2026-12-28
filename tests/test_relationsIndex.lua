@@ -1,10 +1,10 @@
 local helpers = dofile("tests/helpers.lua")
-local fileChangeListener = require("discourse-graphs.utils.fileChangeListener")
-local json = require("discourse-graphs.utils.json")
+local fileChangeListener = require("discourse-graphs.host.fileChangeListener")
+local json = require("discourse-graphs.lib.json")
 local relationsEndpointIndex =
-  require("discourse-graphs.utils.relationsEndpointIndex")
-local relationsIndex = require("discourse-graphs.utils.relationsIndex")
-local relationsStore = require("discourse-graphs.utils.relationsStore")
+  require("discourse-graphs.relations.relationsEndpointIndex")
+local relationsIndex = require("discourse-graphs.relations.relationsIndex")
+local relationsStore = require("discourse-graphs.relations.relationsStore")
 
 local eq = MiniTest.expect.equality
 

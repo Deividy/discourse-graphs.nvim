@@ -1,12 +1,12 @@
 local helpers = dofile("tests/helpers.lua")
 local config = require("discourse-graphs.config")
-local FeedbackModal = require("discourse-graphs.components.FeedbackModal")
-local helpMenu = require("discourse-graphs.utils.helpMenu")
-local json = require("discourse-graphs.utils.json")
+local FeedbackModal = require("discourse-graphs.ui.FeedbackModal")
+local helpMenu = require("discourse-graphs.commands.helpMenu")
+local json = require("discourse-graphs.lib.json")
 local pluginRegistry = require("discourse-graphs.plugin")
 local templateSettingsSync =
-  require("discourse-graphs.utils.templateSettingsSync")
-local workspace = require("discourse-graphs.utils.workspace")
+  require("discourse-graphs.templates.templateSettingsSync")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({
@@ -302,8 +302,7 @@ T["template sync: a note outside the folder changes nothing"] = function()
 end
 
 T["template sync: a rename on disk reaches the settings"] = function()
-  local fileChangeListener =
-    require("discourse-graphs.utils.fileChangeListener")
+  local fileChangeListener = require("discourse-graphs.host.fileChangeListener")
   local debounceDelay = fileChangeListener.LOCAL_DEBOUNCE_DELAY_MS
   fileChangeListener.LOCAL_DEBOUNCE_DELAY_MS = 20
   local plugin = helpers.getPlugin(helpers.makeWorkspace())

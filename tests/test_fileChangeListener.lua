@@ -1,6 +1,6 @@
 local helpers = dofile("tests/helpers.lua")
-local fileChangeListener = require("discourse-graphs.utils.fileChangeListener")
-local workspace = require("discourse-graphs.utils.workspace")
+local fileChangeListener = require("discourse-graphs.host.fileChangeListener")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 

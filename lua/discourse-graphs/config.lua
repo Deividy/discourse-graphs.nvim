@@ -1,4 +1,4 @@
-local errors = require("discourse-graphs.utils.errors")
+local errors = require("discourse-graphs.lib.errors")
 
 local M = {}
 

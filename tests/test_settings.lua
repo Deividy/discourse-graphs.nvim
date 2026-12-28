@@ -1,9 +1,9 @@
 local helpers = dofile("tests/helpers.lua")
 local constants = require("discourse-graphs.constants")
-local json = require("discourse-graphs.utils.json")
+local json = require("discourse-graphs.lib.json")
 local pluginRegistry = require("discourse-graphs.plugin")
-local typeUtils = require("discourse-graphs.utils.typeUtils")
-local workspace = require("discourse-graphs.utils.workspace")
+local typeUtils = require("discourse-graphs.schema.typeUtils")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })
@@ -253,7 +253,7 @@ end
 T["settings: a save refreshes the tag colours"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   local refreshed = {}
-  helpers.standIn("utils.tagNodeHandler", {
+  helpers.standIn("nodes.tagNodeHandler", {
     refreshDiscourseTagColors = function(target)
       table.insert(refreshed, target)
     end,
@@ -305,7 +305,7 @@ T["type utils: import sources are read from the rid"] = function()
 end
 
 T["type utils: rids go to a space and an id and back"] = function()
-  local rid = require("discourse-graphs.utils.rid")
+  local rid = require("discourse-graphs.sync.rid")
   eq(
     rid.spaceUriAndLocalIdToRid("obsidian:abc", "id-1", "note"),
     "orn:obsidian.note:abc/id-1"

@@ -1,8 +1,8 @@
 local helpers = dofile("tests/helpers.lua")
-local frontmatter = require("discourse-graphs.utils.frontmatter")
-local json = require("discourse-graphs.utils.json")
+local frontmatter = require("discourse-graphs.host.frontmatter")
+local json = require("discourse-graphs.lib.json")
 local splitFrontmatter =
-  require("discourse-graphs.utils.splitFrontmatter").splitFrontmatter
+  require("discourse-graphs.host.splitFrontmatter").splitFrontmatter
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })

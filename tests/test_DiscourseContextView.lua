@@ -1,17 +1,17 @@
 local helpers = dofile("tests/helpers.lua")
 local DiscourseContextView =
-  require("discourse-graphs.components.DiscourseContextView")
-local errors = require("discourse-graphs.utils.errors")
-local frontmatterUtils = require("discourse-graphs.utils.frontmatter")
-local json = require("discourse-graphs.utils.json")
-local registerCommands = require("discourse-graphs.utils.registerCommands")
-local relationsStore = require("discourse-graphs.utils.relationsStore")
+  require("discourse-graphs.context.DiscourseContextView")
+local errors = require("discourse-graphs.lib.errors")
+local frontmatterUtils = require("discourse-graphs.host.frontmatter")
+local json = require("discourse-graphs.lib.json")
+local registerCommands = require("discourse-graphs.commands.registerCommands")
+local relationsStore = require("discourse-graphs.relations.relationsStore")
 
 local eq = MiniTest.expect.equality
 
 local VIEW_FILETYPE = "discourse-context-view"
-local IMPORT_MODULE = "discourse-graphs.utils.importNodes"
-local PUBLISH_MODULE = "discourse-graphs.components.PublishGroupDropdown"
+local IMPORT_MODULE = "discourse-graphs.import.importNodes"
+local PUBLISH_MODULE = "discourse-graphs.sync.PublishGroupDropdown"
 local STAND_IN_MODULES = { IMPORT_MODULE, PUBLISH_MODULE }
 local originalModules = {}
 for _, name in ipairs(STAND_IN_MODULES) do

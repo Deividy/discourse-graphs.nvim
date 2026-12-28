@@ -1,9 +1,9 @@
 local helpers = dofile("tests/helpers.lua")
-local NodeSummonMenu = require("discourse-graphs.components.NodeSummonMenu")
-local editorUtils = require("discourse-graphs.utils.editor")
+local NodeSummonMenu = require("discourse-graphs.search.NodeSummonMenu")
+local editorUtils = require("discourse-graphs.host.editor")
 local nodeSummonExtension =
-  require("discourse-graphs.utils.nodeSummonExtension")
-local workspace = require("discourse-graphs.utils.workspace")
+  require("discourse-graphs.search.nodeSummonExtension")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 
@@ -63,12 +63,11 @@ local startChild = function(nodeSearchTrigger)
     [[
       local nodeSearchTrigger = ...
       helpers = dofile("tests/helpers.lua")
-      NodeSummonMenu =
-        require("discourse-graphs.components.NodeSummonMenu")
+      NodeSummonMenu = require("discourse-graphs.search.NodeSummonMenu")
       plugin = helpers.getPlugin(helpers.makeWorkspace())
       plugin.settings.nodeSearchTrigger = nodeSearchTrigger
       bufnr = helpers.editFile(plugin.workspacePath .. "/Notes/Plain note.md")
-      require("discourse-graphs.utils.nodeSummonExtension").attach(
+      require("discourse-graphs.search.nodeSummonExtension").attach(
         plugin,
         bufnr
       )
@@ -332,7 +331,7 @@ T["summon: a menu left open elsewhere does not block this one"] = function()
     local other = helpers.editFile(plugin.workspacePath .. "/Notes/Other.md")
     NodeSummonMenu.openNodeSummonMenu({
       plugin = plugin,
-      editor = require("discourse-graphs.utils.editor").getActiveEditor(),
+      editor = require("discourse-graphs.host.editor").getActiveEditor(),
       triggerFrom = { line = 0, ch = 0 },
       trigger = "",
     })

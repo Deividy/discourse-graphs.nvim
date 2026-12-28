@@ -1,11 +1,11 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
-local contextFunctions = require("discourse-graphs.utils.contextFunctions")
-local crossAppConverters = require("discourse-graphs.utils.crossAppConverters")
-local files = require("discourse-graphs.utils.files")
-local localStorage = require("discourse-graphs.utils.localStorage")
-local mimeType = require("discourse-graphs.utils.mimeType")
-local supabaseContext = require("discourse-graphs.utils.supabaseContext")
+local contextFunctions = require("discourse-graphs.sync.contextFunctions")
+local crossAppConverters = require("discourse-graphs.sync.crossAppConverters")
+local files = require("discourse-graphs.host.files")
+local localStorage = require("discourse-graphs.host.localStorage")
+local mimeType = require("discourse-graphs.lib.mimeType")
+local supabaseContext = require("discourse-graphs.sync.supabaseContext")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = support.cleanup } })
@@ -192,7 +192,7 @@ T["session: another space's account is signed out first"] = function()
 end
 
 T["identity: a duplicate grant is the only ignorable upsert error"] = function()
-  local errors = require("discourse-graphs.utils.errors")
+  local errors = require("discourse-graphs.lib.errors")
   local duplicate = errors.new("network", "duplicate", { code = "23505" })
   local refused = errors.new("network", "refused", { code = "42501" })
   eq(contextFunctions.isIgnorableUpsertError(nil), true)

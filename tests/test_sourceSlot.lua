@@ -1,5 +1,5 @@
 local helpers = dofile("tests/helpers.lua")
-local sourceSlot = require("discourse-graphs.utils.sourceSlot")
+local sourceSlot = require("discourse-graphs.sync.sourceSlot")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })

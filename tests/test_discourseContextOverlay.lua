@@ -1,19 +1,19 @@
 local helpers = dofile("tests/helpers.lua")
 local DiscourseContextPopover =
-  require("discourse-graphs.components.DiscourseContextPopover")
+  require("discourse-graphs.context.DiscourseContextPopover")
 local discourseContextBadge =
-  require("discourse-graphs.components.discourseContextBadge")
-local editorUtils = require("discourse-graphs.utils.editor")
+  require("discourse-graphs.context.discourseContextBadge")
+local editorUtils = require("discourse-graphs.host.editor")
 local overlayExtension =
-  require("discourse-graphs.utils.discourseContextOverlayExtension")
+  require("discourse-graphs.context.discourseContextOverlayExtension")
 local overlayPostProcessor =
-  require("discourse-graphs.utils.discourseContextOverlayPostProcessor")
+  require("discourse-graphs.context.discourseContextOverlayPostProcessor")
 local overlayRefresh =
-  require("discourse-graphs.utils.discourseContextOverlayRefresh")
-local registerCommands = require("discourse-graphs.utils.registerCommands")
-local relationsIndex = require("discourse-graphs.utils.relationsIndex")
-local relationsStore = require("discourse-graphs.utils.relationsStore")
-local workspace = require("discourse-graphs.utils.workspace")
+  require("discourse-graphs.context.discourseContextOverlayRefresh")
+local registerCommands = require("discourse-graphs.commands.registerCommands")
+local relationsIndex = require("discourse-graphs.relations.relationsIndex")
+local relationsStore = require("discourse-graphs.relations.relationsStore")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 
@@ -172,7 +172,7 @@ end
 T["overlay: a new relation updates the count after the debounce"] = function()
   local plugin, bufnr = attach(helpers.makeWorkspace(), PLAIN_PATH)
   eq(overlayRefresh.REFRESH_DEBOUNCE_MS, 300)
-  require("discourse-graphs.utils.supabaseContext").getWorkspaceId(plugin)
+  require("discourse-graphs.sync.supabaseContext").getWorkspaceId(plugin)
   relationsStore.addRelationNoCheck(plugin, {
     type = OPPOSES,
     source = SOURCE_ID,

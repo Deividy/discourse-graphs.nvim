@@ -1,19 +1,17 @@
 local helpers = dofile("tests/helpers.lua")
-local assetStore =
-  require("discourse-graphs.components.canvas.stores.assetStore")
+local assetStore = require("discourse-graphs.canvas.utils.assetStore")
 local canvasOperations =
-  require("discourse-graphs.components.canvas.utils.canvasOperations")
-local canvasRecords =
-  require("discourse-graphs.components.canvas.utils.canvasRecords")
+  require("discourse-graphs.canvas.utils.canvasOperations")
+local canvasRecords = require("discourse-graphs.canvas.utils.canvasRecords")
 local discourseNodeShapeUtils =
-  require("discourse-graphs.components.canvas.shapes.discourseNodeShapeUtils")
-local indexKey = require("discourse-graphs.components.canvas.utils.indexKey")
-local json = require("discourse-graphs.utils.json")
+  require("discourse-graphs.canvas.shapes.discourseNodeShapeUtils")
+local indexKey = require("discourse-graphs.canvas.utils.indexKey")
+local json = require("discourse-graphs.lib.json")
 local relationTypeUtils =
-  require("discourse-graphs.components.canvas.utils.relationTypeUtils")
-local tldraw = require("discourse-graphs.components.canvas.utils.tldraw")
-local typeUtils = require("discourse-graphs.utils.typeUtils")
-local workspace = require("discourse-graphs.utils.workspace")
+  require("discourse-graphs.canvas.utils.relationTypeUtils")
+local tldraw = require("discourse-graphs.canvas.utils.tldraw")
+local typeUtils = require("discourse-graphs.schema.typeUtils")
+local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })
