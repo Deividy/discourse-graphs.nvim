@@ -1,6 +1,7 @@
 local lists = require("discourse-graphs.lib.lists")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local relationsStore = require("discourse-graphs.relations.relationsStore")
+local storeNewRelation = require("discourse-graphs.relations.storeNewRelation")
 
 local M = {}
 
@@ -54,7 +55,7 @@ function M.addRelationToRelationsJson(params, callback)
         relationInstanceId = relation.id,
       }
   end
-  local result, addError = relationsStore.addRelation(plugin, {
+  local result, addError = storeNewRelation.addRelation(plugin, {
     type = params.relationTypeId,
     source = sourceId,
     destination = destId,

@@ -1,10 +1,23 @@
 local lists = require("discourse-graphs.lib.lists")
+
 local M = {}
 
-local REQUIRED_NODE_TYPE_REASON = "This node type is required by a selected "
-  .. "relation triple. Remove the triple first."
-local REQUIRED_RELATION_TYPE_REASON = "This relation type is required by a "
-  .. "selected relation triple. Remove the triple first."
+local NODE_TYPES = "selectedNodeTypeIds"
+local RELATION_TYPES = "selectedRelationTypeIds"
+local TRIPLES = "selectedRelationIds"
+local TEMPLATES = "selectedTemplateNames"
+
+local REQUIRED_BY_TRIPLE = {
+  [NODE_TYPES] = { "sourceId", "destinationId" },
+  [RELATION_TYPES] = { "relationshipTypeId" },
+}
+
+local REQUIRED_REASONS = {
+  [NODE_TYPES] = "This node type is required by a selected "
+    .. "relation triple. Remove the triple first.",
+  [RELATION_TYPES] = "This relation type is required by a "
+    .. "selected relation triple. Remove the triple first.",
+}
 
 ---@class SchemaSelectionSource
 ---@field nodeTypes DiscourseNode[]
@@ -34,166 +47,153 @@ function M.getReferencedTemplateNames(nodeTypes)
   return lists.toUniqueList(names)
 end
 
----@param params { source: SchemaSelectionSource, initialTemplateNames?: string[] }
----@return SchemaSelectionState
-function M.useSchemaSelection(params)
-  local source = params.source
-  local nodeTypeIds = lists.listIds(source.nodeTypes)
-  local relationTypeIds = lists.listIds(source.relationTypes)
-  local relationIds = lists.listIds(source.relationTriples)
-  local state = {}
-  local ordered = {}
+local select = function(state, key, values)
+  state.ordered[key] = lists.toUniqueList(values)
+  state[key] = lists.toSet(values)
+end
 
-  local select = function(key, values)
-    ordered[key] = lists.toUniqueList(values)
-    state[key] = lists.toSet(values)
+local toggle = function(state, key, item)
+  local others = vim.tbl_filter(function(candidate)
+    return candidate ~= item.id
+  end, state.ordered[key])
+  local isAdded = item.shouldSelect and not state[key][item.id]
+  if isAdded then
+    table.insert(others, item.id)
   end
-
-  local toggle = function(key, value, shouldSelect)
-    local others = vim.tbl_filter(function(candidate)
-      return candidate ~= value
-    end, ordered[key])
-    local isAdded = shouldSelect and not state[key][value]
-    if isAdded then
-      table.insert(others, value)
-    end
-    if isAdded or not shouldSelect then
-      select(key, others)
-    end
+  if isAdded or not item.shouldSelect then
+    select(state, key, others)
   end
+end
 
-  local getRequiredIds = function(keys)
-    local requiredIds = {}
-    for _, relation in ipairs(source.relationTriples) do
-      if state.selectedRelationIds[relation.id] then
-        vim.list_extend(
-          requiredIds,
-          vim.tbl_map(function(key)
-            return relation[key]
-          end, keys)
-        )
+local listRequiredIds = function(state, key)
+  local requiredIds = {}
+  for _, relation in ipairs(state.source.relationTriples) do
+    if state.selectedRelationIds[relation.id] then
+      for _, relationKey in ipairs(REQUIRED_BY_TRIPLE[key]) do
+        table.insert(requiredIds, relation[relationKey])
       end
     end
-    return requiredIds
   end
+  return requiredIds
+end
 
-  local listRequiredRelationTypeIds = function()
-    return getRequiredIds({ "relationshipTypeId" })
+local selectRequired = function(state)
+  for key in pairs(REQUIRED_BY_TRIPLE) do
+    local ids = vim.list_slice(state.ordered[key])
+    select(state, key, vim.list_extend(ids, listRequiredIds(state, key)))
   end
+end
 
-  local listRequiredNodeTypeIds = function()
-    return getRequiredIds({ "sourceId", "destinationId" })
+local toggleType = function(state, key, item)
+  local isRequired = vim.list_contains(listRequiredIds(state, key), item.id)
+  if not item.shouldSelect and isRequired then
+    return { ok = false, reason = REQUIRED_REASONS[key] }
   end
+  toggle(state, key, item)
+  return { ok = true }
+end
 
-  local selectRequired = function()
-    select(
-      "selectedRelationTypeIds",
-      vim.list_extend(
-        ordered.selectedRelationTypeIds,
-        listRequiredRelationTypeIds()
-      )
-    )
-    select(
-      "selectedNodeTypeIds",
-      vim.list_extend(ordered.selectedNodeTypeIds, listRequiredNodeTypeIds())
-    )
-  end
-
-  select("selectedNodeTypeIds", nodeTypeIds)
-  select("selectedRelationTypeIds", relationTypeIds)
-  select("selectedRelationIds", relationIds)
-  select(
-    "selectedTemplateNames",
-    params.initialTemplateNames or source.templateNames
-  )
-  selectRequired()
-
-  state.getRequiredRelationTypeIds = function()
-    return lists.toSet(listRequiredRelationTypeIds())
-  end
-
+local addNodeTypeActions = function(state)
   state.getRequiredNodeTypeIds = function()
-    return lists.toSet(listRequiredNodeTypeIds())
+    return lists.toSet(listRequiredIds(state, NODE_TYPES))
   end
-
   state.selectAllNodeTypes = function()
-    select("selectedNodeTypeIds", nodeTypeIds)
+    select(state, NODE_TYPES, lists.listIds(state.source.nodeTypes))
   end
-
   state.deselectOptionalNodeTypes = function()
-    select("selectedNodeTypeIds", listRequiredNodeTypeIds())
+    select(state, NODE_TYPES, listRequiredIds(state, NODE_TYPES))
   end
-
-  state.toggleNodeType = function(nodeTypeId, shouldSelect)
-    if not shouldSelect and state.getRequiredNodeTypeIds()[nodeTypeId] then
-      return { ok = false, reason = REQUIRED_NODE_TYPE_REASON }
-    end
-    toggle("selectedNodeTypeIds", nodeTypeId, shouldSelect)
-    return { ok = true }
+  state.toggleNodeType = function(id, shouldSelect)
+    return toggleType(
+      state,
+      NODE_TYPES,
+      { id = id, shouldSelect = shouldSelect }
+    )
   end
+end
 
+local addRelationTypeActions = function(state)
+  state.getRequiredRelationTypeIds = function()
+    return lists.toSet(listRequiredIds(state, RELATION_TYPES))
+  end
   state.selectAllRelationTypes = function()
-    select("selectedRelationTypeIds", relationTypeIds)
+    select(state, RELATION_TYPES, lists.listIds(state.source.relationTypes))
   end
-
   state.deselectOptionalRelationTypes = function()
-    select("selectedRelationTypeIds", listRequiredRelationTypeIds())
+    select(state, RELATION_TYPES, listRequiredIds(state, RELATION_TYPES))
   end
-
-  state.toggleRelationType = function(relationTypeId, shouldSelect)
-    local isRequired = state.getRequiredRelationTypeIds()[relationTypeId]
-    if not shouldSelect and isRequired then
-      return { ok = false, reason = REQUIRED_RELATION_TYPE_REASON }
-    end
-    toggle("selectedRelationTypeIds", relationTypeId, shouldSelect)
-    return { ok = true }
+  state.toggleRelationType = function(id, shouldSelect)
+    return toggleType(
+      state,
+      RELATION_TYPES,
+      { id = id, shouldSelect = shouldSelect }
+    )
   end
+end
 
+local addRelationTripleActions = function(state)
   state.selectAllRelationTriples = function()
-    select("selectedRelationIds", relationIds)
-    selectRequired()
+    select(state, TRIPLES, lists.listIds(state.source.relationTriples))
+    selectRequired(state)
   end
-
   state.deselectAllRelationTriples = function()
-    select("selectedRelationIds", {})
+    select(state, TRIPLES, {})
   end
-
-  state.toggleRelationTriple = function(relationId, shouldSelect)
-    toggle("selectedRelationIds", relationId, shouldSelect)
-    selectRequired()
+  state.toggleRelationTriple = function(id, shouldSelect)
+    toggle(state, TRIPLES, { id = id, shouldSelect = shouldSelect })
+    selectRequired(state)
     return { ok = true }
   end
+end
 
+local addTemplateActions = function(state)
   state.selectAllTemplates = function()
-    select("selectedTemplateNames", source.templateNames)
+    select(state, TEMPLATES, state.source.templateNames)
   end
-
   state.deselectAllTemplates = function()
-    select("selectedTemplateNames", {})
+    select(state, TEMPLATES, {})
   end
-
-  state.toggleTemplate = function(templateName, shouldSelect)
-    toggle("selectedTemplateNames", templateName, shouldSelect)
+  state.toggleTemplate = function(name, shouldSelect)
+    toggle(state, TEMPLATES, { id = name, shouldSelect = shouldSelect })
     return { ok = true }
   end
+end
 
+local addPayload = function(state)
+  local ordered = state.ordered
   state.hasAnySelection = function()
-    return #ordered.selectedNodeTypeIds > 0
-      or #ordered.selectedRelationTypeIds > 0
-      or #ordered.selectedRelationIds > 0
-      or #ordered.selectedTemplateNames > 0
+    return vim.iter(ordered):any(function(_, selected)
+      return #selected > 0
+    end)
   end
 
   ---@return SchemaSelection
   state.asSelectionPayload = function()
     return {
-      nodeTypeIds = vim.list_slice(ordered.selectedNodeTypeIds),
-      relationTypeIds = vim.list_slice(ordered.selectedRelationTypeIds),
-      discourseRelationIds = vim.list_slice(ordered.selectedRelationIds),
-      templateNames = vim.list_slice(ordered.selectedTemplateNames),
+      nodeTypeIds = vim.list_slice(ordered[NODE_TYPES]),
+      relationTypeIds = vim.list_slice(ordered[RELATION_TYPES]),
+      discourseRelationIds = vim.list_slice(ordered[TRIPLES]),
+      templateNames = vim.list_slice(ordered[TEMPLATES]),
     }
   end
+end
 
+---@param params { source: SchemaSelectionSource, initialTemplateNames?: string[] }
+---@return SchemaSelectionState
+function M.useSchemaSelection(params)
+  local state = { source = params.source, ordered = {} }
+  addNodeTypeActions(state)
+  addRelationTypeActions(state)
+  addRelationTripleActions(state)
+  addTemplateActions(state)
+  addPayload(state)
+
+  state.selectAllNodeTypes()
+  state.selectAllRelationTypes()
+  state.selectAllRelationTriples()
+  local templateNames = params.initialTemplateNames
+    or params.source.templateNames
+  select(state, TEMPLATES, templateNames)
   return state
 end
 

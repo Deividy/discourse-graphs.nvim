@@ -5,7 +5,7 @@ local discourseLinkFrontmatter =
 local editorUtils = require("discourse-graphs.host.editor")
 local errors = require("discourse-graphs.lib.errors")
 local internalLinkParsing = require("discourse-graphs.lib.internalLinkParsing")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local relationsIndex = require("discourse-graphs.relations.relationsIndex")
 local discourseLinkUtils =
   require("discourse-graphs.context.discourseLinkUtils")

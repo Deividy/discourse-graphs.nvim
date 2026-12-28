@@ -4,14 +4,13 @@ local contextFunctions = require("discourse-graphs.sync.contextFunctions")
 local date = require("discourse-graphs.lib.date")
 local errors = require("discourse-graphs.lib.errors")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
+local groupAccess = require("discourse-graphs.sync.groupAccess")
 local groups = require("discourse-graphs.sync.groups")
 local http = require("discourse-graphs.lib.http")
-local json = require("discourse-graphs.lib.json")
-local lists = require("discourse-graphs.lib.lists")
-local relationsEndpointIndex =
-  require("discourse-graphs.relations.relationsEndpointIndex")
+local nodeAssets = require("discourse-graphs.sync.syncPublishedNodeAssets")
+local publishRelations = require("discourse-graphs.sync.publishRelations")
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
-local typeUtils = require("discourse-graphs.schema.typeUtils")
+local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
 local values = require("discourse-graphs.lib.values")
 local workspace = require("discourse-graphs.host.workspace")
 
@@ -30,115 +29,6 @@ local M = {}
 ---@field myGroup string
 ---@field skipFrontmatterUpdate? boolean
 
-local needRelationsStore = function()
-  return require("discourse-graphs.relations.relationsStore")
-end
-
-local needSync = function()
-  return require("discourse-graphs.sync.syncDgNodesToSupabase")
-end
-
-local toSet = function(items)
-  local set = json.object({})
-  for _, value in ipairs(items) do
-    set[value] = true
-  end
-  return set
-end
-
-local listGroupIds = function(relation)
-  local groupIds = relation.publishedToGroupId
-  return type(groupIds) == "table" and groupIds or {}
-end
-
-local listRelations = function(relationInstancesData)
-  return relationsEndpointIndex.listRelations(relationInstancesData.relations)
-end
-
-local getClient = function(plugin, callback)
-  supabaseContext.getLoggedInClient(plugin, function(err, client)
-    if not client then
-      callback(err or errors.new("network", "Cannot get client"), nil)
-      return
-    end
-    callback(nil, client)
-  end)
-end
-
-local getContext = function(plugin, callback)
-  supabaseContext.getSupabaseContext(plugin, function(err, context)
-    if not context then
-      callback(err or errors.new("network", "Cannot get context"), nil)
-      return
-    end
-    callback(nil, context)
-  end)
-end
-
-local findTriple = function(relationTriples, relation, nodeTypeIds)
-  for _, triple in ipairs(relationTriples) do
-    local isMatch = triple.relationshipTypeId == relation.type
-      and triple.sourceId == nodeTypeIds.source
-      and triple.destinationId == nodeTypeIds.destination
-    if isMatch then
-      return triple
-    end
-  end
-  return nil
-end
-
-local toAccessRecord = function(groupId, sourceLocalId, spaceId)
-  return {
-    account_uid = groupId,
-    source_local_id = sourceLocalId,
-    space_id = spaceId,
-  }
-end
-
-local upsertResourceAccess = function(client, records, callback)
-  http.upsert(client, {
-    table = "ResourceAccess",
-    values = records,
-    options = { ignoreDuplicates = true },
-  }, function(err)
-    if not contextFunctions.isIgnorableUpsertError(err) then
-      callback(err)
-      return
-    end
-    callback(nil)
-  end)
-end
-
-local getGroupIdsWithSpaceAccess = function(params, callback)
-  if #params.groupIds == 0 then
-    callback(nil, {})
-    return
-  end
-  groups.ensurePartialSpaceAccess({
-    client = params.client,
-    groupIds = params.groupIds,
-    spaceId = params.spaceId,
-  }, function(err, access)
-    if err then
-      callback(err, nil)
-      return
-    end
-    if access.missing then
-      console.error(
-        "Could not give these groups access to the space",
-        access.missing
-      )
-    end
-    local withAccess = json.object({})
-    for _, groupId in ipairs(params.groupIds) do
-      if access.existing[groupId] ~= nil then
-        withAccess[groupId] = true
-      end
-    end
-    callback(nil, withAccess)
-  end)
-end
-
 local publishSchema = function(params, callback)
   http.maybeSingle(params.client, "Concept", {
     select = "source_local_id",
@@ -153,345 +43,21 @@ local publishSchema = function(params, callback)
       callback()
       return
     end
-    local record =
-      toAccessRecord(params.groupId, params.nodeTypeId, params.spaceId)
-    upsertResourceAccess(params.client, record, function(publishError)
-      if publishError then
-        console.error("Error publishing schema:", publishError)
-      end
-      callback()
-    end)
-  end)
-end
-
-local readFrontmatterById = function(plugin, nodeIds)
-  local relationsStore = needRelationsStore()
-  local frontmatterById = json.object({})
-  for _, id in ipairs(nodeIds) do
-    local file = relationsStore.getFileForNodeInstanceId(plugin, id)
-    local frontmatter = file and frontmatterUtils.getFrontmatter(file)
-    if frontmatter then
-      frontmatterById[id] = frontmatter
-    end
-  end
-  return frontmatterById
-end
-
-local getVisibleOtherNodes = function(params, callback)
-  M.getPublishedGroupsByNode({
-    client = params.client,
-    frontmatterByNode = params.otherNodeFrontmatterById,
-  }, function(err, groupsByNode)
-    if err then
-      callback(err, nil)
-      return
-    end
-    local visible = {}
-    for id, nodeGroups in pairs(groupsByNode) do
-      if nodeGroups[params.myGroup] then
-        visible[id] = true
-      end
-    end
-    callback(nil, visible)
-  end)
-end
-
-local addGroup = function(relation, group)
-  if not relation then
-    return false
-  end
-  local groupIds = listGroupIds(relation)
-  if vim.list_contains(groupIds, group) then
-    return false
-  end
-  table.insert(groupIds, group)
-  relation.publishedToGroupId = groupIds
-  return true
-end
-
-local removeGroup = function(relation, group)
-  local publishedTo = relation and listGroupIds(relation) or {}
-  for position, publishedGroup in ipairs(publishedTo) do
-    if publishedGroup == group then
-      table.remove(publishedTo, position)
-      return true
-    end
-  end
-  return false
-end
-
-local savePublishedGroups = function(plugin, changes)
-  local relationsStore = needRelationsStore()
-  local data, loadError = relationsStore.loadRelations(plugin)
-  if loadError then
-    return loadError
-  end
-  local hasChanged = false
-  for _, change in ipairs(changes) do
-    local relation = data.relations[change.id]
-    hasChanged = change.apply(relation, change.group) or hasChanged
-  end
-  if not hasChanged then
-    return nil
-  end
-  local _, saveError = relationsStore.saveRelations(plugin, data)
-  return saveError
-end
-
-local difference = function(left, right)
-  return toSet(vim.tbl_filter(function(value)
-    return not right[value]
-  end, json.keys(left)))
-end
-
-local intersection = function(left, right)
-  local isLeftSmaller = #json.keys(left) <= #json.keys(right)
-  local smaller = isLeftSmaller and left or right
-  local larger = isLeftSmaller and right or left
-  return toSet(vim.tbl_filter(function(value)
-    return larger[value]
-  end, json.keys(smaller)))
-end
-
-local getSyncedRelationIds = function(params, callback)
-  local relationIds = toSet(lists.listIds(params.relationInstances))
-  http.select(params.client, "Concept", {
-    select = "source_local_id",
-    space_id = "eq." .. params.spaceId,
-    is_schema = "eq.false",
-    is_relation = "eq.true",
-  }, function(err, rows)
-    if err then
-      callback(err, nil)
-      return
-    end
-    local syncedRelationIds = toSet(vim.tbl_map(function(row)
-      return row.source_local_id
-    end, rows or {}))
-    local orphanRelationIds = difference(syncedRelationIds, relationIds)
-    syncedRelationIds = difference(syncedRelationIds, orphanRelationIds)
-    if not params.deletesOrphans or next(orphanRelationIds) == nil then
-      callback(nil, syncedRelationIds)
-      return
-    end
-    http.delete(params.client, "Concept", {
-      space_id = "eq." .. params.spaceId,
-      source_local_id = http.inList(json.keys(orphanRelationIds)),
-    }, function(deleteError)
-      if deleteError then
-        console.error("Could not delete orphan relations:", deleteError)
-      end
-      callback(nil, syncedRelationIds)
-    end)
-  end)
-end
-
-local readRelationEndpoints = function(plugin, relation)
-  local frontmatterById =
-    readFrontmatterById(plugin, { relation.source, relation.destination })
-  local source = frontmatterById[relation.source]
-  local destination = frontmatterById[relation.destination]
-  if not source or not destination then
-    return nil
-  end
-  return { source = source, destination = destination }
-end
-
-local isPublishable = function(plugin, relation, triple)
-  local relationType = typeUtils.getRelationTypeById(plugin, relation.type)
-  local isProvisionalType = relationType
-    and typeUtils.isProvisionalSchema(relationType)
-  return not typeUtils.isProvisionalSchema(triple)
-    and not isProvisionalType
-    and relation.tentative ~= false
-end
-
----@param frontmatter table
----@return string[]
-function M.getPublishedToGroups(frontmatter)
-  local publishedToGroups = frontmatter.publishedToGroups
-  if type(publishedToGroups) ~= "table" or json.isObject(publishedToGroups) then
-    return {}
-  end
-  return vim.tbl_filter(function(group)
-    return type(group) == "string"
-  end, publishedToGroups)
-end
-
----@param params { client: DGSupabaseClient, frontmatterByNode: table<string, table> }
----@param callback fun(err?: DgError, groupsByNode?: table<string, table<string, true>>)
-function M.getPublishedGroupsByNode(params, callback)
-  local importedRidByNode = {}
-  local importedRids = {}
-  for _, node in ipairs(json.keys(params.frontmatterByNode)) do
-    local importedFromRid = params.frontmatterByNode[node].importedFromRid
-    if type(importedFromRid) == "string" then
-      importedRidByNode[node] = importedFromRid
-      table.insert(importedRids, importedFromRid)
-    end
-  end
-  groups.getPublishedGroupIdsByRid({
-    client = params.client,
-    rids = lists.toUniqueList(importedRids),
-  }, function(err, groupIdsByRid)
-    if err then
-      callback(err, nil)
-      return
-    end
-    local groupsByNode = {}
-    for node, frontmatter in pairs(params.frontmatterByNode) do
-      local importedRid = importedRidByNode[node]
-      local groupIds = importedRid == nil
-          and M.getPublishedToGroups(frontmatter)
-        or (groupIdsByRid[importedRid] or {})
-      groupsByNode[node] = toSet(groupIds)
-    end
-    callback(nil, groupsByNode)
-  end)
-end
-
----@param plugin DiscourseGraphPlugin
----@param relation RelationInstance
----@param callback fun(err?: DgError, published?: boolean)
-function M.publishNewRelation(plugin, relation, callback)
-  async.run(function()
-    local client = async.await(getClient, plugin)
-    local context = async.await(getContext, plugin)
-    local endpoints = readRelationEndpoints(plugin, relation)
-    local triple = endpoints
-      and findTriple(plugin.settings.discourseRelations or {}, relation, {
-        source = endpoints.source.nodeTypeId,
-        destination = endpoints.destination.nodeTypeId,
-      })
-    if not triple or not isPublishable(plugin, relation, triple) then
-      return false
-    end
-
-    local groupsByNode = async.await(M.getPublishedGroupsByNode, {
-      client = client,
-      frontmatterByNode = json.object(endpoints, { "source", "destination" }),
-    })
-    local isEitherUnpublished = next(groupsByNode.source) == nil
-      or next(groupsByNode.destination) == nil
-    if isEitherUnpublished then
-      return false
-    end
-    local myGroups = async.await(groups.getAvailableGroupIds, client)
-    local commonGroups =
-      intersection(groupsByNode.source, groupsByNode.destination)
-    local targetGroupsWithAccess = async.await(getGroupIdsWithSpaceAccess, {
-      client = client,
-      spaceId = context.spaceId,
-      groupIds = json.keys(intersection(toSet(myGroups), commonGroups)),
-    })
-    local targetGroups = json.keys(targetGroupsWithAccess)
-    if #targetGroups == 0 then
-      return false
-    end
-
-    async.await(
-      needSync().syncAllNodesAndRelations,
-      plugin,
-      { supabaseContext = context, relationsOnly = true }
+    local record = groupAccess.toAccessRecord(
+      params.groupId,
+      params.nodeTypeId,
+      params.spaceId
     )
-    local entries = {}
-    for _, group in ipairs(targetGroups) do
-      for _, id in ipairs({ relation.id, relation.type, triple.id }) do
-        table.insert(entries, toAccessRecord(group, id, context.spaceId))
+    groupAccess.upsertResourceAccess(
+      params.client,
+      record,
+      function(publishError)
+        if publishError then
+          console.error("Error publishing schema:", publishError)
+        end
+        callback()
       end
-    end
-    async.await(upsertResourceAccess, client, entries)
-    relation.publishedToGroupId = lists.toUniqueList(
-      vim.list_extend(vim.list_slice(listGroupIds(relation)), targetGroups)
     )
-    return true
-  end, callback)
-end
-
----@param params { plugin: DiscourseGraphPlugin, client: DGSupabaseClient, nodeId: string, myGroup: string, spaceId: integer }
----@param callback fun(err?: DgError)
-function M.publishNodeRelations(params, callback)
-  local plugin = params.plugin
-  local myGroup = params.myGroup
-  local relationsStore = needRelationsStore()
-  local data, loadError = relationsStore.loadRelations(plugin)
-  if loadError then
-    callback(loadError)
-    return
-  end
-  local relations = vim.tbl_filter(
-    function(relation)
-      return not values.toNonEmptyString(relation.importedFromRid)
-    end,
-    relationsStore.getRelationsForNodeInstanceId(plugin, params.nodeId, data)
-  )
-  local relevantNodeIds = {}
-  for _, relation in ipairs(relations) do
-    vim.list_extend(relevantNodeIds, { relation.source, relation.destination })
-  end
-  local frontmatterById =
-    readFrontmatterById(plugin, lists.toUniqueList(relevantNodeIds))
-  local otherNodeFrontmatterById = json.object({})
-  for _, id in ipairs(json.keys(frontmatterById)) do
-    local frontmatter = frontmatterById[id]
-    if frontmatter.nodeInstanceId ~= params.nodeId then
-      otherNodeFrontmatterById[id] = frontmatter
-    end
-  end
-
-  getVisibleOtherNodes({
-    client = params.client,
-    myGroup = myGroup,
-    otherNodeFrontmatterById = otherNodeFrontmatterById,
-  }, function(visibleError, visibleOtherNodes)
-    if visibleError then
-      callback(visibleError)
-      return
-    end
-    local relevantNodeTypeById = {}
-    for id, frontmatter in pairs(frontmatterById) do
-      local isRelevant = frontmatter.nodeInstanceId == params.nodeId
-        or visibleOtherNodes[id]
-      if isRelevant then
-        relevantNodeTypeById[id] = frontmatter.nodeTypeId
-      end
-    end
-
-    local resourceIds = json.object({})
-    for _, relation in ipairs(relations) do
-      local isAlreadyPublished =
-        vim.list_contains(listGroupIds(relation), myGroup)
-      local triple = not isAlreadyPublished
-        and findTriple(plugin.settings.discourseRelations or {}, relation, {
-          source = relevantNodeTypeById[relation.source],
-          destination = relevantNodeTypeById[relation.destination],
-        })
-      if triple then
-        resourceIds[relation.id] = true
-        resourceIds[relation.type] = true
-        resourceIds[triple.id] = true
-      end
-    end
-    if next(resourceIds) == nil then
-      callback(nil)
-      return
-    end
-
-    local records = vim.tbl_map(function(sourceLocalId)
-      return toAccessRecord(myGroup, sourceLocalId, params.spaceId)
-    end, json.keys(resourceIds))
-    upsertResourceAccess(params.client, records, function(publishError)
-      if publishError then
-        callback(publishError)
-        return
-      end
-      callback(savePublishedGroups(
-        plugin,
-        vim.tbl_map(function(id)
-          return { id = id, group = myGroup, apply = addGroup }
-        end, json.keys(resourceIds))
-      ))
-    end)
   end)
 end
 
@@ -500,22 +66,19 @@ end
 function M.publishNode(params, callback)
   local plugin = params.plugin
   async.run(function()
-    local client = async.await(getClient, plugin)
+    local client = supabaseContext.needClient(plugin, "Cannot get client")
     local groupIds = async.await(groups.getAvailableGroupIds, client)
     if #groupIds == 0 then
-      error(errors.new("invalidArgument", "Cannot get group"), 0)
+      errors.raise("invalidArgument", "Cannot get group")
     end
-    async.await(needSync().syncAllNodesAndRelations, plugin, {})
+    async.await(sync.syncAllNodesAndRelations, plugin, {})
 
     local commonGroups = vim.tbl_filter(function(group)
       return vim.list_contains(groupIds, group)
-    end, M.getPublishedToGroups(params.frontmatter))
+    end, groupAccess.getPublishedToGroups(params.frontmatter))
     local myGroup = params.groupId or commonGroups[1] or groupIds[1]
     if not vim.list_contains(groupIds, myGroup) then
-      error(
-        errors.new("invalidArgument", "You are not a member of that group"),
-        0
-      )
+      errors.raise("invalidArgument", "You are not a member of that group")
     end
     async.await(M.publishNodeToGroup, {
       plugin = plugin,
@@ -523,176 +86,6 @@ function M.publishNode(params, callback)
       frontmatter = params.frontmatter,
       myGroup = myGroup,
     })
-  end, callback)
-end
-
-local listWantedIds = function(params, relations)
-  local wantedIds = {}
-  for _, relation in ipairs(relations) do
-    vim.list_extend(wantedIds, { relation.id, relation.type })
-    local source = params.allNodesById[relation.source] or {}
-    local destination = params.allNodesById[relation.destination] or {}
-    local triple = findTriple(params.relationTriples, relation, {
-      source = source.nodeTypeId,
-      destination = destination.nodeTypeId,
-    })
-    if triple then
-      table.insert(wantedIds, triple.id)
-    end
-  end
-  return wantedIds
-end
-
-local reconcileGroup = function(params, group)
-  local spaceId = params.spaceId
-  local selectError, rows =
-    async.call(http.select, params.client, "ResourceAccess", {
-      select = "source_local_id",
-      account_uid = "eq." .. group,
-      space_id = "eq." .. spaceId,
-    })
-  if selectError then
-    console.error("Could not get synced relation ids", selectError)
-    return {}, {}
-  end
-
-  local publishable = vim.tbl_filter(function(relation)
-    return (params.groupsByNodeId[relation.source] or {})[group] == true
-      and (params.groupsByNodeId[relation.destination] or {})[group] == true
-  end, params.ownRelations)
-  local publishedIds = toSet(vim.tbl_map(function(row)
-    return row.source_local_id
-  end, rows or {}))
-  local wantedIds = toSet(listWantedIds(params, publishable))
-  local missingRecords = vim.tbl_map(function(id)
-    return toAccessRecord(group, id, spaceId)
-  end, json.keys(difference(wantedIds, publishedIds)))
-  local extraIds = json.keys(
-    difference(
-      intersection(params.syncedRelationIds, publishedIds),
-      toSet(lists.listIds(publishable))
-    )
-  )
-  if #extraIds == 0 then
-    return missingRecords, {}
-  end
-
-  local deleteError = async.call(http.delete, params.client, "ResourceAccess", {
-    account_uid = "eq." .. group,
-    space_id = "eq." .. spaceId,
-    source_local_id = http.inList(extraIds),
-  })
-  if deleteError then
-    console.error("Could not unpublish relations", deleteError)
-    return missingRecords, {}
-  end
-  return missingRecords, extraIds
-end
-
-local publishMissingRecords = function(client, spaceId, records)
-  local groupIds = lists.toUniqueList(vim.tbl_map(function(record)
-    return record.account_uid
-  end, records))
-  local accessError, withAccess = async.call(
-    getGroupIdsWithSpaceAccess,
-    { client = client, spaceId = spaceId, groupIds = groupIds }
-  )
-  if accessError then
-    console.error("Could not give groups access to the space", accessError)
-    return {}
-  end
-  local publishable = vim.tbl_filter(function(record)
-    return withAccess[record.account_uid] == true
-  end, records)
-  if #publishable == 0 then
-    return {}
-  end
-
-  local upsertError = async.call(
-    http.upsert,
-    client,
-    { table = "ResourceAccess", values = publishable }
-  )
-  if upsertError then
-    console.error("Could not publish relations", upsertError)
-    return {}
-  end
-  return publishable
-end
-
----@param params { client: DGSupabaseClient, context: SupabaseContext, plugin: DiscourseGraphPlugin, allNodesById: table<string, table>, relationInstancesData: table, deletesOrphans?: boolean }
----@param callback fun(err?: DgError)
-function M.ensurePublishedRelationsAccuracy(params, callback)
-  local client, spaceId = params.client, params.context.spaceId
-  local allNodesById = params.allNodesById
-  local relationInstances = listRelations(params.relationInstancesData)
-
-  async.run(function()
-    local myGroups = async.await(groups.getAvailableGroupIds, client)
-    local syncedError, syncedRelationIds = async.call(getSyncedRelationIds, {
-      client = client,
-      spaceId = spaceId,
-      relationInstances = relationInstances,
-      deletesOrphans = params.deletesOrphans,
-    })
-    if syncedError then
-      console.error("Could not get synced relation ids", syncedError)
-      return
-    end
-
-    local ownRelations = vim.tbl_filter(function(relation)
-      return not values.toNonEmptyString(relation.importedFromRid)
-        and syncedRelationIds[relation.id] == true
-    end, relationInstances)
-    local frontmatterByNode = json.object({})
-    for _, relation in ipairs(ownRelations) do
-      for _, id in ipairs({ relation.source, relation.destination }) do
-        frontmatterByNode[id] = (allNodesById[id] or {}).frontmatter
-      end
-    end
-    local publishedError, groupsByNodeId = async.call(
-      M.getPublishedGroupsByNode,
-      { client = client, frontmatterByNode = frontmatterByNode }
-    )
-    if publishedError then
-      console.error(
-        "Could not get the groups of imported nodes",
-        publishedError
-      )
-      return
-    end
-
-    local missingRecords, changes = {}, {}
-    for _, group in ipairs(myGroups) do
-      local missing, unpublishedIds = reconcileGroup({
-        client = client,
-        spaceId = spaceId,
-        ownRelations = ownRelations,
-        syncedRelationIds = syncedRelationIds,
-        groupsByNodeId = groupsByNodeId,
-        allNodesById = allNodesById,
-        relationTriples = vim.tbl_filter(
-          typeUtils.isAcceptedSchema,
-          params.plugin.settings.discourseRelations or {}
-        ),
-      }, group)
-      vim.list_extend(missingRecords, missing)
-      for _, id in ipairs(unpublishedIds) do
-        table.insert(changes, { id = id, group = group, apply = removeGroup })
-      end
-    end
-    local published = publishMissingRecords(client, spaceId, missingRecords)
-    for _, record in ipairs(published) do
-      table.insert(changes, {
-        id = record.source_local_id,
-        group = record.account_uid,
-        apply = addGroup,
-      })
-    end
-    local saveError = savePublishedGroups(params.plugin, changes)
-    if saveError then
-      error(saveError, 0)
-    end
   end, callback)
 end
 
@@ -711,9 +104,13 @@ local grantNodeAccess = function(client, spaceId, params)
     error(spaceAccessError, 0)
   end
   async.await(
-    upsertResourceAccess,
+    groupAccess.upsertResourceAccess,
     client,
-    toAccessRecord(params.myGroup, params.frontmatter.nodeInstanceId, spaceId)
+    groupAccess.toAccessRecord(
+      params.myGroup,
+      params.frontmatter.nodeInstanceId,
+      spaceId
+    )
   )
   if nodeTypeId then
     async.call(publishSchema, {
@@ -736,15 +133,13 @@ end
 
 local addPublishedGroup = function(file, myGroup)
   local result = frontmatterUtils.processFrontMatter(file, function(fm)
-    local current = M.getPublishedToGroups(fm)
+    local current = groupAccess.getPublishedToGroups(fm)
     if not vim.list_contains(current, myGroup) then
       table.insert(current, myGroup)
       fm.publishedToGroups = current
     end
   end)
-  if result.error then
-    error(result.error, 0)
-  end
+  errors.raiseIf(result.error)
 end
 
 ---@param params PublishNodeToGroupParams
@@ -758,8 +153,9 @@ function M.publishNodeToGroup(params, callback)
   end
 
   async.run(function()
-    local spaceId = async.await(getContext, plugin).spaceId
-    local client = async.await(getClient, plugin)
+    local spaceId =
+      supabaseContext.needContext(plugin, "Cannot get context").spaceId
+    local client = supabaseContext.needClient(plugin, "Cannot get client")
     local content = async.await(http.maybeSingle, client, "my_contents", {
       select = "last_modified",
       source_local_id = "eq." .. nodeId,
@@ -767,20 +163,21 @@ function M.publishNodeToGroup(params, callback)
       variant = "eq.full",
     })
     if not content then
-      error(errors.new("network", "no data while fetching node"), 0)
+      errors.raise("network", "no data while fetching node")
     end
 
-    local sync = needSync()
-    local attachments = sync.findEmbeddedAttachments(plugin, file)
-    local isListed =
-      vim.list_contains(M.getPublishedToGroups(params.frontmatter), myGroup)
+    local attachments = nodeAssets.findEmbeddedAttachments(plugin, file)
+    local isListed = vim.list_contains(
+      groupAccess.getPublishedToGroups(params.frontmatter),
+      myGroup
+    )
     local isUpToDate = findLastModified(file, attachments)
       <= date.toEpochMs(content.last_modified)
     if not (isListed and isUpToDate) then
       grantNodeAccess(client, spaceId, params)
     end
 
-    local relationsError = async.call(M.publishNodeRelations, {
+    local relationsError = async.call(publishRelations.publishNodeRelations, {
       plugin = plugin,
       client = client,
       nodeId = nodeId,
@@ -790,7 +187,7 @@ function M.publishNodeToGroup(params, callback)
     if relationsError then
       console.error("Could not publish relations", relationsError)
     end
-    async.await(sync.syncPublishedNodeAssets, {
+    async.await(nodeAssets.syncPublishedNodeAssets, {
       plugin = plugin,
       client = client,
       nodeId = nodeId,

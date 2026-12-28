@@ -4,15 +4,16 @@ local dbToCrossAppConverters =
   require("discourse-graphs.sync.dbToCrossAppConverters")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local http = require("discourse-graphs.lib.http")
+local importedNodeContent =
+  require("discourse-graphs.import.importedNodeContent")
 local importFolderMetadata =
   require("discourse-graphs.import.importFolderMetadata")
-local ImportNodesModal = require("discourse-graphs.import.ImportNodesModal")
 local importNodes = require("discourse-graphs.import.importNodes")
+local ImportNodesModal = require("discourse-graphs.import.ImportNodesModal")
 local importPreview = require("discourse-graphs.import.importPreview")
 local importRelations = require("discourse-graphs.import.importRelations")
 local importSelection = require("discourse-graphs.import.importSelection")
-local importedNodeContent =
-  require("discourse-graphs.import.importedNodeContent")
+local relationsFile = require("discourse-graphs.relations.relationsFile")
 local rid = require("discourse-graphs.sync.rid")
 local sourceTriple = require("discourse-graphs.import.sourceTriple")
 local spaceAuthorDisplay = require("discourse-graphs.import.spaceAuthorDisplay")
@@ -406,9 +407,8 @@ T["import: a relation between two imported nodes comes along"] = function()
     { success = 2, failed = 0 }
   )
 
-  local relationsStore = require("discourse-graphs.relations.relationsStore")
   local relations =
-    vim.tbl_values(relationsStore.loadRelations(target).relations)
+    vim.tbl_values(relationsFile.loadRelations(target).relations)
   eq(#relations, 1)
   local spaceUri = assert(supabaseContext.getLocalSpaceUri(source))
   local relation = relations[1]

@@ -1,5 +1,6 @@
-local jsString = require("discourse-graphs.lib.jsString")
+local errors = require("discourse-graphs.lib.errors")
 local json = require("discourse-graphs.lib.json")
+local jsString = require("discourse-graphs.lib.jsString")
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
@@ -24,6 +25,21 @@ end
 function M.sanitizeFolderName(name)
   local visibleName = M.sanitizeFileName(name):gsub("^[.%s]+", "")
   return visibleName
+end
+
+---@param path string
+---@return string
+function M.sanitizePathForImport(path)
+  local segments = {}
+  for _, rawSegment in ipairs(vim.split(path, "/", { plain = true })) do
+    local segment = M.sanitizeFolderName(rawSegment)
+    if M.sanitizeFileName(rawSegment) == ".." then
+      table.remove(segments)
+    elseif segment ~= "" then
+      table.insert(segments, segment)
+    end
+  end
+  return table.concat(segments, "/")
 end
 
 local generateShortId = function()
@@ -72,9 +88,7 @@ end
 local writeImportFolderMetadata = function(params)
   local metadataPath = toMetadataPath(params.plugin, params.folderPath)
   local _, err = workspace.modify(metadataPath, json.encode(params.metadata, 2))
-  if err then
-    error(err, 0)
-  end
+  errors.raiseIf(err)
 end
 
 local resolveMetadataDuplicate = function(params)
@@ -162,9 +176,7 @@ function M.resolveFolderForSpaceUri(params)
     newPath = string.format("%s-%s", newPath, generateShortId())
   end
   local _, err = workspace.createFolder(plugin, newPath)
-  if err then
-    error(err, 0)
-  end
+  errors.raiseIf(err)
   writeImportFolderMetadata({
     plugin = plugin,
     folderPath = newPath,

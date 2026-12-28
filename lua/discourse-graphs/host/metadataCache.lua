@@ -1,3 +1,5 @@
+local fileChangeListener = require("discourse-graphs.host.fileChangeListener")
+local fileContent = require("discourse-graphs.host.fileContent")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local jsString = require("discourse-graphs.lib.jsString")
 local maskNonProse = require("discourse-graphs.lib.maskNonProse").maskNonProse
@@ -47,7 +49,6 @@ local dropPath = function(plugin, metadata, path)
 end
 
 local subscribe = function(plugin, metadata)
-  local fileChangeListener = require("discourse-graphs.host.fileChangeListener")
   metadata.isSubscribed = true
   fileChangeListener.onChange(plugin, function(change)
     dropPath(plugin, metadata, change.filePath)
@@ -68,7 +69,7 @@ local getMetadata = function(plugin)
 end
 
 local isSettled = function(token, stats, readAtSeconds)
-  return token == workspace.makeToken(stats)
+  return token == fileContent.makeToken(stats)
     and stats.mtime.sec + RACY_WINDOW_SECONDS <= readAtSeconds
 end
 
@@ -191,7 +192,7 @@ local readEntry = function(plugin, file)
     return nil
   end
   local entry = {
-    token = workspace.makeToken(stats),
+    token = fileContent.makeToken(stats),
     readAtSeconds = os.time(),
     frontmatter = parseFrontmatterBlock(head),
   }

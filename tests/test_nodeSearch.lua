@@ -1,5 +1,4 @@
 local helpers = dofile("tests/helpers.lua")
-local QueryEngine = require("discourse-graphs.search.QueryEngine")
 local discourseNodeAuthor =
   require("discourse-graphs.search.discourseNodeAuthor")
 local discourseNodeSort = require("discourse-graphs.search.discourseNodeSort")

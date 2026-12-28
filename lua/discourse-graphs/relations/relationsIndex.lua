@@ -1,7 +1,7 @@
 local fileChangeListener = require("discourse-graphs.host.fileChangeListener")
 local relationsEndpointIndex =
   require("discourse-graphs.relations.relationsEndpointIndex")
-local relationsStore = require("discourse-graphs.relations.relationsStore")
+local relationsFile = require("discourse-graphs.relations.relationsFile")
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
@@ -46,7 +46,7 @@ function M.ensureLoaded(plugin)
   end
 
   local generation = state.generation
-  local relationsFile = relationsStore.loadRelations(plugin)
+  local relationsFile = relationsFile.loadRelations(plugin)
   if generation ~= state.generation then
     return
   end

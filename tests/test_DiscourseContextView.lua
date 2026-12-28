@@ -5,18 +5,13 @@ local errors = require("discourse-graphs.lib.errors")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local json = require("discourse-graphs.lib.json")
 local registerCommands = require("discourse-graphs.commands.registerCommands")
-local relationsStore = require("discourse-graphs.relations.relationsStore")
+local storeNewRelation = require("discourse-graphs.relations.storeNewRelation")
 
 local eq = MiniTest.expect.equality
 
 local VIEW_FILETYPE = "discourse-context-view"
-local IMPORT_MODULE = "discourse-graphs.import.importNodes"
-local PUBLISH_MODULE = "discourse-graphs.sync.PublishGroupDropdown"
-local STAND_IN_MODULES = { IMPORT_MODULE, PUBLISH_MODULE }
-local originalModules = {}
-for _, name in ipairs(STAND_IN_MODULES) do
-  originalModules[name] = package.loaded[name] or false
-end
+local IMPORT_MODULE = "import.importNodes"
+local PUBLISH_MODULE = "sync.PublishGroupDropdown"
 
 local findViewWindow = function()
   for _, winid in ipairs(vim.api.nvim_list_wins()) do
@@ -34,9 +29,6 @@ local restore = function()
     vim.api.nvim_win_close(winid, true)
   end
   vim.cmd("silent! only")
-  for name, module in pairs(originalModules) do
-    package.loaded[name] = module or nil
-  end
   helpers.cleanup()
   vim.wait(20)
 end
@@ -330,7 +322,7 @@ end
 T["context view: a relation added elsewhere re-renders the view"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = openView(workspacePath, QUESTION_PATH)
-  relationsStore.addRelationNoCheck(plugin, {
+  storeNewRelation.addRelationNoCheck(plugin, {
     type = "relation_Bd3WnY8sJf1UxMv6PgT5c",
     source = "019d7372-cae0-7c15-8f3e-5b2d9a40c7e1",
     destination = "019d7372-cabd-7711-9949-64e7118e47ba",
@@ -344,12 +336,12 @@ end
 T["context view: r refreshes an imported node from its source"] = function()
   local workspacePath = helpers.makeWorkspace()
   local finish
-  package.loaded[IMPORT_MODULE] = {
+  helpers.standIn(IMPORT_MODULE, {
     refreshImportedFile = function(params, callback)
       eq(params.file.path, "import/Other Vault/CLM - Imported claim.md")
       finish = callback
     end,
-  }
+  })
   openView(workspacePath, IMPORTED_PATH)
   pressOnLine(1, "r")
   eq(readView()[5], "[Refreshing...]")
@@ -367,11 +359,11 @@ T["context view: a failed refresh shows upstream's notices"] = function()
     { nil, { success = false } },
     { errors.new("network", "offline"), nil },
   }
-  package.loaded[IMPORT_MODULE] = {
+  helpers.standIn(IMPORT_MODULE, {
     refreshImportedFile = function(_, callback)
       callback(unpack(table.remove(answers, 1), 1, 2))
     end,
-  }
+  })
   openView(workspacePath, IMPORTED_PATH)
   local notices = helpers.captureNotices(function()
     pressOnLine(1, "r")
@@ -388,11 +380,11 @@ end
 T["context view: r does nothing on a local node"] = function()
   local workspacePath = helpers.makeWorkspace()
   local calls = 0
-  package.loaded[IMPORT_MODULE] = {
+  helpers.standIn(IMPORT_MODULE, {
     refreshImportedFile = function()
       calls = calls + 1
     end,
-  }
+  })
   openView(workspacePath, CLAIM_PATH)
   pressOnLine(1, "r")
   eq(calls, 0)
@@ -401,11 +393,11 @@ end
 T["context view: with sync mode on a local node can be published"] = function()
   local workspacePath = helpers.makeWorkspace()
   local published
-  package.loaded[PUBLISH_MODULE] = {
+  helpers.standIn(PUBLISH_MODULE, {
     open = function(params)
       published = params.file.basename
     end,
-  }
+  })
   helpers.editFile(workspacePath .. CLAIM_PATH)
   local plugin = helpers.getPlugin(workspacePath)
   plugin.settings.syncModeEnabled = true
@@ -417,14 +409,14 @@ end
 
 T["context view: a published node shows its number of groups"] = function()
   local workspacePath = helpers.makeWorkspace()
-  package.loaded[PUBLISH_MODULE] = {
+  helpers.standIn(PUBLISH_MODULE, {
     open = function(params)
       frontmatterUtils.processFrontMatter(params.file, function(frontmatter)
         frontmatter.publishedToGroups = { "group-1", "group-2" }
       end)
       params.onPublish()
     end,
-  }
+  })
   helpers.editFile(workspacePath .. CLAIM_PATH)
   local plugin = helpers.getPlugin(workspacePath)
   plugin.settings.syncModeEnabled = true

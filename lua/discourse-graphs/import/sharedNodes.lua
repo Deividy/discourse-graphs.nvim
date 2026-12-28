@@ -29,9 +29,7 @@ local SPACE_COLUMNS = "id, name, platform, url"
 
 local selectOrRaise = function(client, tableName, query)
   local err, rows = async.call(http.select, client, tableName, query)
-  if err then
-    error(err, 0)
-  end
+  errors.raiseIf(err)
   return rows or {}
 end
 
@@ -98,9 +96,7 @@ local toSharedNodeListing = function(client, rows)
     fullContentSummaries = rows.fullContentSummaries,
     spaceMap = spaceMap,
   })
-  if err then
-    error(err, 0)
-  end
+  errors.raiseIf(err)
   jsString.sortStable(nodes, function(left, right)
     if left.modifiedAt ~= right.modifiedAt then
       return right.modifiedAt - left.modifiedAt
@@ -128,7 +124,7 @@ function M.getSharedNodeSpace(params)
   local spaceUri = rid.ridToSpaceUriAndLocalId(params.node.rid).spaceUri
   local space = params.spaces[spaceUri]
   if space == nil then
-    error(errors.new("unknown", "Missing the space of " .. params.node.rid), 0)
+    errors.raise("unknown", "Missing the space of " .. params.node.rid)
   end
   return space
 end

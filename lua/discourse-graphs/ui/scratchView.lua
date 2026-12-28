@@ -178,61 +178,37 @@ local closeWindows = function(bufnr)
   end
 end
 
----@param options ScratchViewOptions
----@return ScratchView
-function M.open(options)
+local openBuffer = function(options)
   local source = workspace.getViewSource(vim.api.nvim_get_current_buf())
   wipeBufferNamed(options.name)
   vim.cmd.tabnew()
   local bufnr = vim.api.nvim_get_current_buf()
   workspace.setViewSource(bufnr, source)
-  local winid = vim.api.nvim_get_current_win()
-  local view = { bufnr = bufnr, rows = {} }
-
   vim.api.nvim_buf_set_name(bufnr, options.name)
   vim.bo[bufnr].buftype = options.onWrite and "acwrite" or "nofile"
   vim.bo[bufnr].bufhidden = "wipe"
   vim.bo[bufnr].swapfile = false
   vim.bo[bufnr].filetype = options.filetype
   for name, value in pairs(WINDOW_OPTIONS) do
-    vim.wo[winid][0][name] = value
+    vim.wo[0][0][name] = value
   end
+  return bufnr
+end
 
-  view.render = function()
-    if not vim.api.nvim_buf_is_valid(bufnr) then
-      return
-    end
-    view.rows = options.render()
-    setRows(bufnr, view.rows)
-  end
-
-  view.getRow = function()
-    local line = vim.api.nvim_win_get_cursor(0)[1]
-    return view.rows[line]
-  end
-
-  view.close = function()
-    if not vim.api.nvim_buf_is_valid(bufnr) then
-      return
-    end
-    vim.bo[bufnr].modified = false
-    closeWindows(bufnr)
-    if vim.api.nvim_buf_is_valid(bufnr) then
-      vim.api.nvim_buf_delete(bufnr, { force = true })
-    end
-  end
-
-  for keys, mapping in pairs(options.mappings) do
+local setMappings = function(view, mappings)
+  for keys, mapping in pairs(mappings) do
     vim.keymap.set(
       "n",
       keys,
       errors.guard(mapping.desc, function()
         mapping.callback(view.getRow())
       end),
-      { buffer = bufnr, nowait = true, desc = mapping.desc }
+      { buffer = view.bufnr, nowait = true, desc = mapping.desc }
     )
   end
+end
 
+local watchBuffer = function(bufnr, options)
   local augroup = vim.api.nvim_create_augroup(
     string.format("%s%d", AUGROUP_PREFIX, bufnr),
     { clear = true }
@@ -254,7 +230,44 @@ function M.open(options)
       end
     end),
   })
+end
 
+local closeBuffer = function(bufnr)
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
+  vim.bo[bufnr].modified = false
+  closeWindows(bufnr)
+  if vim.api.nvim_buf_is_valid(bufnr) then
+    vim.api.nvim_buf_delete(bufnr, { force = true })
+  end
+end
+
+---@param options ScratchViewOptions
+---@return ScratchView
+function M.open(options)
+  local bufnr = openBuffer(options)
+  local view = { bufnr = bufnr, rows = {} }
+
+  view.render = function()
+    if not vim.api.nvim_buf_is_valid(bufnr) then
+      return
+    end
+    view.rows = options.render()
+    setRows(bufnr, view.rows)
+  end
+
+  view.getRow = function()
+    local line = vim.api.nvim_win_get_cursor(0)[1]
+    return view.rows[line]
+  end
+
+  view.close = function()
+    closeBuffer(bufnr)
+  end
+
+  setMappings(view, options.mappings)
+  watchBuffer(bufnr, options)
   view.render()
   return view
 end

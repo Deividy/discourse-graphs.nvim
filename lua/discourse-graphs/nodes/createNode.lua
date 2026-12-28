@@ -12,7 +12,7 @@ local getDiscourseNodeFormatInnerExpression = require(
 ).getDiscourseNodeFormatInnerExpression
 local jsString = require("discourse-graphs.lib.jsString")
 local metadataCache = require("discourse-graphs.host.metadataCache")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local templates = require("discourse-graphs.templates.templates")
 local checkInvalidChars =
   require("discourse-graphs.nodes.validateNodeType").checkInvalidChars

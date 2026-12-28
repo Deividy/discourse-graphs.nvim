@@ -1,6 +1,6 @@
+local createOrLinkNode = require("discourse-graphs.nodes.createOrLinkNode")
 local ModifyNodeModal = require("discourse-graphs.nodes.ModifyNodeModal")
 local picker = require("discourse-graphs.ui.picker")
-local registerCommands = require("discourse-graphs.commands.registerCommands")
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
@@ -19,10 +19,7 @@ local selectItem = function(options, item)
     initialTitle = options.selectedText,
     initialNodeType = item,
     currentFile = workspace.getActiveFile(plugin, editor.bufnr),
-    onSubmit = registerCommands.createModifyNodeModalSubmitHandler(
-      plugin,
-      editor
-    ),
+    onSubmit = createOrLinkNode.makeSubmitHandler(plugin, editor),
   })
 end
 

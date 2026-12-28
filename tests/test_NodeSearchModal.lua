@@ -1,6 +1,7 @@
 local helpers = dofile("tests/helpers.lua")
-local NodeSearchModal = require("discourse-graphs.search.NodeSearchModal")
 local editorUtils = require("discourse-graphs.host.editor")
+local NodeSearchModal = require("discourse-graphs.search.NodeSearchModal")
+local nodeSearchView = require("discourse-graphs.search.nodeSearchView")
 
 local eq = MiniTest.expect.equality
 
@@ -436,7 +437,7 @@ T["search: the preview shows the note, its dates and author"] = function()
 end
 
 T["search: the preview drops frontmatter and outer blank lines"] = function()
-  local toPreviewLines = NodeSearchModal.toPreviewLines
+  local toPreviewLines = nodeSearchView.toPreviewLines
   eq({ toPreviewLines("\n---\na: b\n---\n\nBody\n  more\n\n") }, {
     { "Body", "  more" },
     5,

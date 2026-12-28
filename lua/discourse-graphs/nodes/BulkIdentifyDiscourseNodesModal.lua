@@ -1,8 +1,9 @@
 local console = require("discourse-graphs.lib.console")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local jsString = require("discourse-graphs.lib.jsString")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local picker = require("discourse-graphs.ui.picker")
+local QueryEngine = require("discourse-graphs.search.QueryEngine")
 local scratchView = require("discourse-graphs.ui.scratchView")
 local typeUtils = require("discourse-graphs.schema.typeUtils")
 local workspace = require("discourse-graphs.host.workspace")
@@ -158,7 +159,6 @@ function M.handleScanWorkspace(plugin, patterns)
   end, patterns)
 
   local ok, foundCandidates = pcall(function()
-    local QueryEngine = require("discourse-graphs.search.QueryEngine")
     local queryEngine = QueryEngine.new(plugin)
     return queryEngine:scanForBulkImportCandidates(
       enabledPatterns,

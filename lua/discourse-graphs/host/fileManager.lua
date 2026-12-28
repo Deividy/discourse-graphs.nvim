@@ -6,7 +6,7 @@ local pluginModule = require("discourse-graphs.plugin")
 local jsString = require("discourse-graphs.lib.jsString")
 local maskNonProse = require("discourse-graphs.lib.maskNonProse").maskNonProse
 local metadataCache = require("discourse-graphs.host.metadataCache")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local normalizeNfc = require("discourse-graphs.lib.unicode").normalizeNfc
 local workspace = require("discourse-graphs.host.workspace")
 
@@ -443,9 +443,9 @@ local updateLinks = function(plugin, resolvedReferences, file, renamed)
   return firstError
 end
 
-local makeMarkdownLink = function(context, file, sourcePath, subpath, alias)
-  subpath = subpath or ""
-  alias = alias or ""
+local makeMarkdownLink = function(context, file, sourcePath, options)
+  local subpath = options and options.subpath or ""
+  local alias = options and options.alias or ""
   local isWikilink = not context.useMarkdownLinks
   local link = toLinktext(context, file, sourcePath, isWikilink) .. subpath
   if file.path == sourcePath and subpath ~= "" then
@@ -466,10 +466,14 @@ local makeMarkdownLink = function(context, file, sourcePath, subpath, alias)
   return string.format("[[%s|%s]]", link, alias)
 end
 
+---@class LinkOptions
+---@field subpath? string
+---@field alias? string
+
 ---@class LinkMaker
 ---@field useMarkdownLinks boolean
 ---@field fileToLinktext fun(file: TFile, sourcePath: string): string
----@field generateMarkdownLink fun(file: TFile, sourcePath: string, subpath?: string, alias?: string): string
+---@field generateMarkdownLink fun(file: TFile, sourcePath: string, options?: LinkOptions): string
 
 ---@param plugin DiscourseGraphPlugin
 ---@return LinkMaker
@@ -497,12 +501,11 @@ end
 ---@param plugin DiscourseGraphPlugin
 ---@param file TFile
 ---@param sourcePath string
----@param subpath? string
----@param alias? string
+---@param options? LinkOptions
 ---@return string
-function M.generateMarkdownLink(plugin, file, sourcePath, subpath, alias)
+function M.generateMarkdownLink(plugin, file, sourcePath, options)
   local linkMaker = M.makeLinkMaker(plugin)
-  return linkMaker.generateMarkdownLink(file, sourcePath, subpath, alias)
+  return linkMaker.generateMarkdownLink(file, sourcePath, options)
 end
 
 ---@param plugin DiscourseGraphPlugin

@@ -1,6 +1,8 @@
+local fileChangeListener = require("discourse-graphs.host.fileChangeListener")
 local json = require("discourse-graphs.lib.json")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local pluginRegistry = require("discourse-graphs.plugin")
+local templates = require("discourse-graphs.templates.templates")
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
@@ -29,7 +31,7 @@ function M.formatNodeTypeList(nodeTypeNames)
   return string.format("%s, and %s", table.concat(others, ", "), lastNodeType)
 end
 
-local syncTemplates = function(templates, plugin, settings, params)
+local syncTemplates = function(plugin, settings, params)
   return templates.syncNodeTypeTemplatesOnTemplateFileChange({
     plugin = { workspacePath = plugin.workspacePath, settings = settings },
     oldPath = params.oldPath,
@@ -41,16 +43,14 @@ end
 ---@return TemplateSettingsSyncResult?
 function M.applyTemplateSettingsSync(params)
   local plugin = params.plugin
-  local templates = require("discourse-graphs.templates.templates")
-  local preview =
-    syncTemplates(templates, plugin, json.copy(plugin.settings), params)
+  local preview = syncTemplates(plugin, json.copy(plugin.settings), params)
   if #preview.updatedNodeTypeNames == 0 or not preview.action then
     return preview
   end
 
   local result
   local writeResult = pluginRegistry.saveSettings(plugin, function(settings)
-    result = syncTemplates(templates, plugin, settings, params)
+    result = syncTemplates(plugin, settings, params)
   end)
   if writeResult.outcome == "unreadable" then
     error(writeResult.error, 0)
@@ -85,9 +85,8 @@ function M.initialize(plugin)
       })
     end
   end
-  unsubscribeByWorkspacePath[plugin.workspacePath] = require(
-    "discourse-graphs.host.fileChangeListener"
-  ).onChange(plugin, onChange)
+  unsubscribeByWorkspacePath[plugin.workspacePath] =
+    fileChangeListener.onChange(plugin, onChange)
 end
 
 ---@param plugin DiscourseGraphPlugin

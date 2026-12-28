@@ -3,6 +3,9 @@ local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
 
+local MS_PER_SECOND = 1000
+local HALF_MS = 0.5
+
 ---@param plugin DiscourseGraphPlugin
 ---@param folderpath string
 ---@return boolean?
@@ -56,6 +59,24 @@ function M.readBinary(filePath)
   local content = file:read("*a")
   file:close()
   return content, nil
+end
+
+---@param filePath string
+---@param times { ctime?: number, mtime?: number }
+function M.setFileTimes(filePath, times)
+  for _, time in ipairs({ times.ctime or 0, times.mtime or 0 }) do
+    if time > 0 then
+      local seconds = (time + HALF_MS) / MS_PER_SECOND
+      vim.uv.fs_utime(filePath, seconds, seconds)
+    end
+  end
+end
+
+---@param path string
+---@return boolean
+function M.isFolder(path)
+  local stats = vim.uv.fs_stat(path)
+  return stats ~= nil and stats.type == "directory"
 end
 
 return M

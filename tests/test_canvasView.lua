@@ -1,15 +1,19 @@
 local helpers = dofile("tests/helpers.lua")
-local RelationPanel = require("discourse-graphs.canvas.overlays.RelationPanel")
-local TldrawView = require("discourse-graphs.canvas.TldrawView")
-local assetStore = require("discourse-graphs.canvas.utils.assetStore")
-local canvasHtml = require("discourse-graphs.canvas.canvasHtml")
+local addToCanvas = require("discourse-graphs.canvas.actions.addToCanvas")
+local assetStore = require("discourse-graphs.canvas.document.assetStore")
+local canvasHtml = require("discourse-graphs.canvas.view.canvasHtml")
+local canvasItemActions =
+  require("discourse-graphs.canvas.actions.canvasItemActions")
 local canvasOperations =
-  require("discourse-graphs.canvas.utils.canvasOperations")
-local canvasRecords = require("discourse-graphs.canvas.utils.canvasRecords")
+  require("discourse-graphs.canvas.document.canvasOperations")
+local canvasRecords = require("discourse-graphs.canvas.document.canvasRecords")
 local constants = require("discourse-graphs.constants")
 local json = require("discourse-graphs.lib.json")
+local openCanvases = require("discourse-graphs.canvas.view.openCanvases")
+local RelationPanel = require("discourse-graphs.canvas.overlays.RelationPanel")
 local relationsStore = require("discourse-graphs.relations.relationsStore")
-local tldraw = require("discourse-graphs.canvas.utils.tldraw")
+local tldraw = require("discourse-graphs.canvas.document.tldraw")
+local TldrawView = require("discourse-graphs.canvas.view.TldrawView")
 local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
@@ -307,13 +311,16 @@ T["canvas view: the preview follows a change made on disk"] = function()
     return vim.tbl_contains(readLines(), "    note: Laden or not?")
   end)
   eq(hasChanged, true)
-  eq(TldrawView.getView(vim.api.nvim_get_current_buf()).lastKnown, fromOutside)
+  eq(
+    openCanvases.getView(vim.api.nvim_get_current_buf()).lastKnown,
+    fromOutside
+  )
 end
 
 T["canvas view: an edit on a stale preview keeps the disk change"] = function()
   local plugin = makeWorkspace()
   local file = openPreview(plugin, UPSTREAM_CANVAS_PATH)
-  local view = TldrawView.getView(vim.api.nvim_get_current_buf())
+  local view = openCanvases.getView(vim.api.nvim_get_current_buf())
   local content = helpers.readFile(file.absolutePath)
   local fromOutside = content:gsub("African or European%?", "Laden or not?")
   helpers.writeFile(file.absolutePath, fromOutside)
@@ -321,7 +328,7 @@ T["canvas view: an edit on a stale preview keeps the disk change"] = function()
 
   local result
   local notices = helpers.captureNotices(function()
-    result = TldrawView.addNodeToCanvas({
+    result = addToCanvas.addNodeToCanvas({
       plugin = plugin,
       canvasFile = file,
       nodeFile = getFile(plugin, EVIDENCE_PATH),
@@ -365,7 +372,7 @@ T["canvas view: switching to edit shows the Markdown again"] = function()
   eq(vim.api.nvim_buf_get_name(0), file.absolutePath)
   eq(readLines()[2], "tldr-dg: true")
   eq(vim.api.nvim_buf_is_valid(previewBufnr), false)
-  eq(TldrawView.getView(previewBufnr), nil)
+  eq(openCanvases.getView(previewBufnr), nil)
 end
 
 T["canvas view: a note that is not a canvas stays as it is"] = function()
@@ -508,7 +515,7 @@ T["canvas view: a relation is stored in relations.json and drawn"] = function()
   local file = openPreview(plugin, UPSTREAM_CANVAS_PATH)
   local evidence
   helpers.captureNotices(function()
-    evidence = TldrawView.addNodeToCanvas({
+    evidence = addToCanvas.addNodeToCanvas({
       plugin = plugin,
       canvasFile = file,
       nodeFile = getFile(plugin, EVIDENCE_PATH),
@@ -563,7 +570,7 @@ T["canvas view: removing a node removes its arrows"] = function()
   local plugin = makeWorkspace()
   local file = openPreview(plugin, UPSTREAM_CANVAS_PATH)
   local notices = helpers.captureNotices(function()
-    TldrawView.removeShapeFromCanvas({
+    canvasItemActions.removeShapeFromCanvas({
       plugin = plugin,
       canvasFile = file,
       shapeId = UPSTREAM_QUESTION_ID,
@@ -578,7 +585,7 @@ T["canvas view: the visual view is one well formed local page"] = function()
   local plugin = makeWorkspace()
   local file = getFile(plugin, UPSTREAM_CANVAS_PATH)
   local path =
-    assert(TldrawView.writeVisualView({ plugin = plugin, file = file }))
+    assert(openCanvases.writeVisualView({ plugin = plugin, file = file }))
   local html = helpers.readFile(path)
 
   eq(vim.startswith(html, '<!DOCTYPE html>\n<html lang="en">'), true)
@@ -601,7 +608,7 @@ T["canvas view: the visual view is one well formed local page"] = function()
     eq(html:find(title, 1, true) ~= nil, true)
   end
   eq(html:find('fill="#7da13e"', 1, true) ~= nil, true)
-  eq(TldrawView.writeVisualView({ plugin = plugin, file = file }), path)
+  eq(openCanvases.writeVisualView({ plugin = plugin, file = file }), path)
 end
 
 T["canvas view: workspace titles are escaped in the visual view"] = function()
@@ -646,7 +653,8 @@ local pressOn = function(text, keys)
 end
 
 local pressOnShape = function(shapeId, keys)
-  local rendering = TldrawView.getView(vim.api.nvim_get_current_buf()).rendering
+  local rendering =
+    openCanvases.getView(vim.api.nvim_get_current_buf()).rendering
   for line, item in pairs(rendering.itemsByLine) do
     if item.id == shapeId then
       vim.api.nvim_win_set_cursor(0, { line, 0 })
@@ -682,7 +690,7 @@ end
 local addUrl = function(plugin, file, url)
   local result
   local notices = helpers.captureNotices(function()
-    result = TldrawView.addUrlToCanvas({
+    result = addToCanvas.addUrlToCanvas({
       plugin = plugin,
       canvasFile = file,
       url = url,
@@ -705,7 +713,7 @@ T["canvas view: only a discourse node of this folder is dropped"] = function()
   eq(helpers.readFile(file.absolutePath), before)
   helpers.captureNotices(function()
     eq(
-      TldrawView.addNodeToCanvas({
+      addToCanvas.addNodeToCanvas({
         plugin = plugin,
         canvasFile = file,
         nodeFile = getFile(plugin, "Notes/Plain note.md"),
@@ -982,7 +990,7 @@ T["canvas view: a relation drawn backwards is stored forwards"] = function()
     relationsStore.removeRelationById(plugin, id)
   end
   helpers.captureNotices(function()
-    TldrawView.addRelationToCanvas({
+    addToCanvas.addRelationToCanvas({
       plugin = plugin,
       canvasFile = file,
       source = toItem("shape:Question0000000000002"),
@@ -1001,7 +1009,7 @@ T["canvas view: a relation that cannot be drawn is not stored"] = function()
   local model = readModel(file)
   local before = readRelations(plugin)
   local notices = helpers.captureNotices(function()
-    TldrawView.addRelationToCanvas({
+    addToCanvas.addRelationToCanvas({
       plugin = plugin,
       canvasFile = file,
       source = {

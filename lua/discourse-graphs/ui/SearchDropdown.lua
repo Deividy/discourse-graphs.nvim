@@ -1,4 +1,5 @@
 local errors = require("discourse-graphs.lib.errors")
+local highlights = require("discourse-graphs.ui.highlights")
 local setLines = require("discourse-graphs.ui.setLines").setLines
 
 local M = {}
@@ -47,9 +48,7 @@ local HIGHLIGHTS = {
 ---@field isClosed boolean
 
 function M.defineHighlights()
-  for name, link in pairs(HIGHLIGHTS) do
-    vim.api.nvim_set_hl(0, name, { link = link, default = true })
-  end
+  highlights.setDefaults(HIGHLIGHTS)
 end
 
 ---@param items SearchDropdownItem[]

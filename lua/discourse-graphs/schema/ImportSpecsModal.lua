@@ -1,5 +1,5 @@
 local errors = require("discourse-graphs.lib.errors")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local SchemaConflictResolutionStep =
   require("discourse-graphs.schema.SchemaConflictResolutionStep")
 local SchemaSelectionPanel =
@@ -208,9 +208,145 @@ local openIntroduction = function(plugin)
   })
 end
 
+local openSelectionView
+
+local getSelectedConflicts = function(flow)
+  return M.filterConflictsToSelection({
+    conflicts = flow.preview.conflicts,
+    selection = flow.selection,
+  })
+end
+
+local closeViews = function(flow)
+  for _, view in pairs({ flow.conflictView, flow.selectionView }) do
+    view.close()
+  end
+end
+
+local applyImport = function(flow)
+  local warnings = {}
+  local result, applyError = specImport.applySchemaImportSelection({
+    plugin = flow.plugin,
+    loadedSchemaFile = flow.preview.loadedSchemaFile,
+    selection = flow.selection.asSelectionPayload(),
+    mergePlan = flow.mergePlan.asMergePlan(),
+    onWarning = function(message)
+      table.insert(warnings, message)
+    end,
+  })
+  if not result then
+    local reason = errors.message(applyError)
+    notice(
+      string.format("Failed to import schema: %s", reason),
+      LOAD_ERROR_NOTICE_MS,
+      vim.log.levels.ERROR
+    )
+    return
+  end
+
+  notice(M.buildImportCompleteMessage(result), IMPORT_COMPLETE_NOTICE_MS)
+  if #warnings > 0 then
+    notice(
+      string.format("Import warnings:\n%s", table.concat(warnings, "\n")),
+      IMPORT_WARNING_NOTICE_MS,
+      vim.log.levels.WARN
+    )
+  end
+  closeViews(flow)
+end
+
+local openConflictStep = function(flow, conflicts)
+  local loadedSchemaFile = flow.preview.loadedSchemaFile
+  flow.mergePlan.reset()
+  flow.conflictView = SchemaConflictResolutionStep.open({
+    conflicts = conflicts,
+    mergePlan = flow.mergePlan,
+    sourceWorkspaceName = loadedSchemaFile.schemaFile.vaultName,
+    sourcePath = loadedSchemaFile.sourcePath,
+    onPrimary = function()
+      applyImport(flow)
+    end,
+    onBack = function()
+      flow.mergePlan.reset()
+      openSelectionView(flow)
+      flow.conflictView.close()
+      flow.conflictView = nil
+    end,
+  })
+  flow.selectionView.close()
+  flow.selectionView = nil
+end
+
+local advanceFromSelection = function(flow)
+  if not flow.selection.hasAnySelection() then
+    notice("Select at least one item to import.")
+    return
+  end
+  local conflicts = getSelectedConflicts(flow)
+  if #conflicts > 0 then
+    openConflictStep(flow, conflicts)
+    return
+  end
+  applyImport(flow)
+end
+
+local getPrimaryLabel = function(flow)
+  local conflictCount = #getSelectedConflicts(flow)
+  if conflictCount == 0 then
+    return "Import selected"
+  end
+  return string.format("Choose what to keep (%d)", conflictCount)
+end
+
+local buildNotes = function(flow, category, existingSchemaIds)
+  return M.buildExistingItemNotes({
+    existingSchemaIds = existingSchemaIds,
+    conflicts = flow.preview.conflicts,
+    category = category,
+  })
+end
+
+openSelectionView = function(flow)
+  local matchPlan = flow.preview.loadedSchemaFile.matchPlan
+  flow.selectionView = SchemaSelectionPanel.open({
+    name = BUFFER_NAME,
+    source = flow.source,
+    selection = flow.selection,
+    secondaryLabel = "Close",
+    nodeTypeNotes = buildNotes(flow, "nodeType", matchPlan.existingNodeTypeIds),
+    relationTypeNotes = buildNotes(
+      flow,
+      "relationType",
+      matchPlan.existingRelationTypeIds
+    ),
+    getHeaderRows = function()
+      return getHeaderRows(flow.preview)
+    end,
+    getPrimaryLabel = function()
+      return getPrimaryLabel(flow)
+    end,
+    onPrimary = function()
+      advanceFromSelection(flow)
+    end,
+    onSecondary = function()
+      flow.selectionView.close()
+    end,
+    hint = "f Choose another file",
+    mappings = {
+      f = {
+        desc = "Choose another file",
+        callback = function()
+          local previewView = flow.selectionView
+          openIntroduction(flow.plugin)
+          previewView.close()
+        end,
+      },
+    },
+  })
+end
+
 openPreviewSelection = function(plugin, preview)
-  local loadedSchemaFile = preview.loadedSchemaFile
-  local schemaFile = loadedSchemaFile.schemaFile
+  local schemaFile = preview.loadedSchemaFile.schemaFile
   local source = {
     nodeTypes = schemaFile.nodeTypes,
     relationTypes = schemaFile.relationTypes,
@@ -219,134 +355,13 @@ openPreviewSelection = function(plugin, preview)
       return template.name
     end, schemaFile.templates),
   }
-  local selection = useSchemaSelection.useSchemaSelection({ source = source })
-  local mergePlan = useSchemaMergePlan.useSchemaMergePlan()
-  local selectionView, conflictView, openSelectionView
-
-  local getSelectedConflicts = function()
-    return M.filterConflictsToSelection({
-      conflicts = preview.conflicts,
-      selection = selection,
-    })
-  end
-
-  local closeViews = function()
-    if conflictView then
-      conflictView.close()
-    end
-    if selectionView then
-      selectionView.close()
-    end
-  end
-
-  local handleApplyImport = function()
-    local warnings = {}
-    local result, applyError = specImport.applySchemaImportSelection({
-      plugin = plugin,
-      loadedSchemaFile = loadedSchemaFile,
-      selection = selection.asSelectionPayload(),
-      mergePlan = mergePlan.asMergePlan(),
-      onWarning = function(message)
-        table.insert(warnings, message)
-      end,
-    })
-    if not result then
-      local reason = errors.message(applyError)
-      notice(
-        string.format("Failed to import schema: %s", reason),
-        LOAD_ERROR_NOTICE_MS,
-        vim.log.levels.ERROR
-      )
-      return
-    end
-
-    notice(M.buildImportCompleteMessage(result), IMPORT_COMPLETE_NOTICE_MS)
-    if #warnings > 0 then
-      notice(
-        string.format("Import warnings:\n%s", table.concat(warnings, "\n")),
-        IMPORT_WARNING_NOTICE_MS,
-        vim.log.levels.WARN
-      )
-    end
-    closeViews()
-  end
-
-  local openConflictStep = function(conflicts)
-    mergePlan.reset()
-    conflictView = SchemaConflictResolutionStep.open({
-      conflicts = conflicts,
-      mergePlan = mergePlan,
-      sourceWorkspaceName = schemaFile.vaultName,
-      sourcePath = loadedSchemaFile.sourcePath,
-      onPrimary = handleApplyImport,
-      onBack = function()
-        mergePlan.reset()
-        openSelectionView()
-        conflictView.close()
-        conflictView = nil
-      end,
-    })
-    selectionView.close()
-    selectionView = nil
-  end
-
-  local handleAdvanceFromSelection = function()
-    if not selection.hasAnySelection() then
-      notice("Select at least one item to import.")
-      return
-    end
-    local selectedConflicts = getSelectedConflicts()
-    if #selectedConflicts > 0 then
-      openConflictStep(selectedConflicts)
-      return
-    end
-    handleApplyImport()
-  end
-
-  openSelectionView = function()
-    selectionView = SchemaSelectionPanel.open({
-      name = BUFFER_NAME,
-      source = source,
-      selection = selection,
-      secondaryLabel = "Close",
-      nodeTypeNotes = M.buildExistingItemNotes({
-        existingSchemaIds = loadedSchemaFile.matchPlan.existingNodeTypeIds,
-        conflicts = preview.conflicts,
-        category = "nodeType",
-      }),
-      relationTypeNotes = M.buildExistingItemNotes({
-        existingSchemaIds = loadedSchemaFile.matchPlan.existingRelationTypeIds,
-        conflicts = preview.conflicts,
-        category = "relationType",
-      }),
-      getHeaderRows = function()
-        return getHeaderRows(preview)
-      end,
-      getPrimaryLabel = function()
-        local conflictCount = #getSelectedConflicts()
-        if conflictCount == 0 then
-          return "Import selected"
-        end
-        return string.format("Choose what to keep (%d)", conflictCount)
-      end,
-      onPrimary = handleAdvanceFromSelection,
-      onSecondary = function()
-        selectionView.close()
-      end,
-      hint = "f Choose another file",
-      mappings = {
-        f = {
-          desc = "Choose another file",
-          callback = function()
-            local previewView = selectionView
-            openIntroduction(plugin)
-            previewView.close()
-          end,
-        },
-      },
-    })
-  end
-  openSelectionView()
+  openSelectionView({
+    plugin = plugin,
+    preview = preview,
+    source = source,
+    selection = useSchemaSelection.useSchemaSelection({ source = source }),
+    mergePlan = useSchemaMergePlan.useSchemaMergePlan(),
+  })
 end
 
 ---@param plugin DiscourseGraphPlugin

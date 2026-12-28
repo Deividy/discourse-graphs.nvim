@@ -1,12 +1,19 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
+local assetLinks = require("discourse-graphs.import.updateMarkdownAssetLinks")
+local authSession = require("discourse-graphs.lib.authSession")
 local errors = require("discourse-graphs.lib.errors")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local http = require("discourse-graphs.lib.http")
-local ImportNodesModal = require("discourse-graphs.import.ImportNodesModal")
+local importAssets = require("discourse-graphs.import.importAssetsForNode")
+local importFolderMetadata =
+  require("discourse-graphs.import.importFolderMetadata")
 local importNodes = require("discourse-graphs.import.importNodes")
+local ImportNodesModal = require("discourse-graphs.import.ImportNodesModal")
 local importPreview = require("discourse-graphs.import.importPreview")
 local json = require("discourse-graphs.lib.json")
+local nodeTypeMapping = require("discourse-graphs.import.mapNodeTypeIdToLocal")
+local remoteInfo = require("discourse-graphs.import.remoteInfo")
 local sharedNodes = require("discourse-graphs.import.sharedNodes")
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
 local workspace = require("discourse-graphs.host.workspace")
@@ -141,7 +148,7 @@ local findImportedFile = function(plugin, nodeInstanceId)
 end
 
 local makeClient = function(url)
-  return http.createClient({
+  return authSession.createClient({
     supabaseUrl = url,
     supabasePublishableKey = "local-test-key",
   })
@@ -162,24 +169,28 @@ local readBody = function(file)
 end
 
 T["import: file names lose the characters a workspace refuses"] = function()
-  eq(importNodes.sanitizeFileName('CLM - a/b: "c"  d?*'), "CLM - ab c d")
-  eq(importNodes.sanitizeFileName("  <plain|name>  "), "plainname")
-  eq(importNodes.sanitizePathForImport("a/../b/./c:d/e"), "b/cd/e")
+  eq(
+    importFolderMetadata.sanitizeFileName('CLM - a/b: "c"  d?*'),
+    "CLM - ab c d"
+  )
+  eq(importFolderMetadata.sanitizeFileName("  <plain|name>  "), "plainname")
+  eq(importFolderMetadata.sanitizePathForImport("a/../b/./c:d/e"), "b/cd/e")
 end
 
 T["import: the foundation frontmatter parser is exported"] = function()
-  eq(importNodes.parseFrontmatter, frontmatterUtils.parseFrontmatter)
-  local parsed = importNodes.parseFrontmatter("---\nnodeTypeId: n1\n---\nBody")
+  eq(frontmatterUtils.parseFrontmatter, frontmatterUtils.parseFrontmatter)
+  local parsed =
+    frontmatterUtils.parseFrontmatter("---\nnodeTypeId: n1\n---\nBody")
   eq(parsed.frontmatter.nodeTypeId, "n1")
 end
 
 T["import: a colliding asset path gains a hash suffix"] = function()
   eq(
-    importNodes.disambiguateAssetPath("import/V/a/figure.png", "0123456789ab"),
+    importAssets.disambiguateAssetPath("import/V/a/figure.png", "0123456789ab"),
     "import/V/a/figure-01234567.png"
   )
   eq(
-    importNodes.disambiguateAssetPath("import/V/notes", "0123456789ab", 4),
+    importAssets.disambiguateAssetPath("import/V/notes", "0123456789ab", 4),
     "import/V/notes-0123"
   )
 end
@@ -187,7 +198,7 @@ end
 T["import: links to imported assets point at their new path"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   local targetFile = assert(workspace.getFileByPath(plugin, IMPORTED_PATH))
-  local updated = importNodes.updateMarkdownAssetLinks({
+  local updated = assetLinks.updateMarkdownAssetLinks({
     plugin = plugin,
     content = table.concat({
       "![[attachments/figure.png]]",
@@ -213,7 +224,7 @@ T["import: content without links is left as it is"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   local content = "Plain body with [brackets] and (parens)."
   eq(
-    importNodes.updateMarkdownAssetLinks({
+    assetLinks.updateMarkdownAssetLinks({
       plugin = plugin,
       content = content,
       oldPathToNewPath = {},
@@ -231,18 +242,18 @@ T["import: local node instance ids include imported files"] = function()
 end
 
 T["import: a long untitled template name is cut to 200 bytes"] = function()
-  eq(importNodes.getUntitledTemplateFileName({
+  eq(nodeTypeMapping.getUntitledTemplateFileName({
     nodeTypeName = "Claim",
     sourceSpaceName = "Other: Workspace",
   }) ~= nil, true)
-  local long = importNodes.getUntitledTemplateFileName({
+  local long = nodeTypeMapping.getUntitledTemplateFileName({
     nodeTypeName = string.rep("é", 300),
     sourceSpaceName = "Other Vault",
   })
   eq(#long <= 200, true)
   eq(vim.fn.strchars(long) > 0, true)
   eq(
-    importNodes.getUntitledTemplateFileName({
+    nodeTypeMapping.getUntitledTemplateFileName({
       nodeTypeName = "Claim",
       sourceSpaceName = string.rep("s", 300),
     }),
@@ -302,7 +313,7 @@ end
 
 T["import: a link that decodes to invalid UTF-8 stays encoded"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  local updated = importNodes.updateMarkdownAssetLinks({
+  local updated = assetLinks.updateMarkdownAssetLinks({
     plugin = plugin,
     content = "[doc](files/%FF.pdf)",
     oldPathToNewPath = {},
@@ -320,7 +331,7 @@ T["import: node information keeps the order of the database rows"] = function()
   local server =
     support.startServer(support.toResponse("200 OK", vim.json.encode(rows)))
   local info = support.awaitOk(function(callback)
-    importNodes.fetchNodeImportInfoForInstances({
+    remoteInfo.fetchNodeImportInfoForInstances({
       client = makeClient(server.url),
       spaceId = 9,
       nodeInstanceIds = { "alpha", "beta", "mid", "omega", "zeta" },

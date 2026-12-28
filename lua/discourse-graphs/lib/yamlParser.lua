@@ -71,7 +71,7 @@ local HEX_LENGTHS = { x = 2, u = 4, U = 8 }
 ---@field anchors table<string, { value: unknown }>
 
 local fail = function(message)
-  error(errors.new("malformedFrontmatter", message), 0)
+  errors.raise("malformedFrontmatter", message)
 end
 
 ---@param text string
@@ -667,6 +667,49 @@ local checkFlowIndent = function(state, hasNewline, minimumIndent, closer)
   end
 end
 
+local checkImplicitKey = function(state, first, last)
+  if state.text:sub(first, last):find("\n", 1, true) then
+    fail("Implicit keys of flow sequence pairs need to be on a single line")
+  end
+end
+
+local readFlowItem = function(state, minimumIndent, collection)
+  local isExplicit = peek(state) == "?"
+    and isSpaceOrEnd(charAt(state, state.position + 1))
+  if isExplicit then
+    state.position = state.position + 1
+    skipSeparation(state)
+  end
+  local wasJsonLike = isOneOf(peek(state), "\"'[{")
+  local start = state.position
+  local key = readFlowNode(state, minimumIndent)
+  skipSeparation(state)
+  local isPair = isFlowValueIndicator(state, wasJsonLike)
+  if isPair and not collection.isMapping and not isExplicit then
+    checkImplicitKey(state, start, state.position)
+  end
+  if not isPair and state.position == start then
+    fail("Unexpected character " .. peek(state))
+  end
+  local value = vim.NIL
+  if isPair then
+    state.position = state.position + 1
+    skipSeparation(state)
+    value = readFlowNode(state, minimumIndent)
+  end
+
+  if collection.isMapping then
+    setPair(collection.items, collection.seenKeys, key, value)
+    return
+  end
+  if isPair or isExplicit then
+    local pair = json.object({})
+    setPair(pair, {}, key, value)
+    key = pair
+  end
+  table.insert(collection.items, key)
+end
+
 readFlowCollection = function(state, minimumIndent)
   state.depth = state.depth + 1
   if state.depth > MAX_DEPTH then
@@ -674,71 +717,35 @@ readFlowCollection = function(state, minimumIndent)
   end
   local isMapping = peek(state) == "{"
   local closer = isMapping and "}" or "]"
-  local collection = isMapping and json.object({}) or {}
-  local seenKeys = {}
+  local collection = {
+    isMapping = isMapping,
+    items = isMapping and json.object({}) or {},
+    seenKeys = {},
+  }
   state.position = state.position + 1
   local expectsItem = true
   while true do
     checkFlowIndent(state, skipSeparation(state), minimumIndent, closer)
     local char = peek(state)
     if char == closer then
-      state.position = state.position + 1
       break
     end
+    if char == "," and expectsItem then
+      fail("Unexpected , in flow collection")
+    end
+    if char ~= "," and not expectsItem then
+      fail("Missing , between flow collection items")
+    end
     if char == "," then
-      if expectsItem then
-        fail("Unexpected , in flow collection")
-      end
-      expectsItem = true
       state.position = state.position + 1
     else
-      if not expectsItem then
-        fail("Missing , between flow collection items")
-      end
-      expectsItem = false
-      local isExplicit = char == "?"
-        and isSpaceOrEnd(charAt(state, state.position + 1))
-      if isExplicit then
-        state.position = state.position + 1
-        skipSeparation(state)
-      end
-      local wasJsonLike = isOneOf(peek(state), "\"'[{")
-      local start = state.position
-      local key = readFlowNode(state, minimumIndent)
-      local keyEnd = state.position
-      local hasNewline = skipSeparation(state)
-      local isPair = isFlowValueIndicator(state, wasJsonLike)
-      if isPair and not isMapping and not isExplicit then
-        local spansLines = hasNewline
-          or state.text:sub(start, keyEnd):find("\n", 1, true)
-        if spansLines then
-          fail(
-            "Implicit keys of flow sequence pairs need to be on a single line"
-          )
-        end
-      end
-      local value = vim.NIL
-      if isPair then
-        state.position = state.position + 1
-        skipSeparation(state)
-        value = readFlowNode(state, minimumIndent)
-      end
-      if not isPair and state.position == start then
-        fail("Unexpected character " .. peek(state))
-      end
-      if isMapping then
-        setPair(collection, seenKeys, key, value)
-      elseif isPair or isExplicit then
-        local pair = json.object({})
-        setPair(pair, {}, key, value)
-        table.insert(collection, pair)
-      else
-        table.insert(collection, key)
-      end
+      readFlowItem(state, minimumIndent, collection)
     end
+    expectsItem = char == ","
   end
+  state.position = state.position + 1
   state.depth = state.depth - 1
-  return collection
+  return collection.items
 end
 
 local isIndicatorHere = function(state, indicator)

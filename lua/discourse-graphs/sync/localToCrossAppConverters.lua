@@ -1,6 +1,9 @@
-local SOURCE_SLOT = require("discourse-graphs.constants").SOURCE_SLOT
+local extractNodeContent =
+  require("discourse-graphs.nodes.createNode").extractNodeContent
 local json = require("discourse-graphs.lib.json")
 local referenceIdOf = require("discourse-graphs.sync.sourceSlot").referenceIdOf
+local SOURCE_SLOT = require("discourse-graphs.constants").SOURCE_SLOT
+local values = require("discourse-graphs.lib.values")
 
 local M = {}
 
@@ -59,13 +62,6 @@ local ID_FRONTMATTER_KEYS = { "nodeInstanceId", "nodeTypeId" }
 ---@field source string
 ---@field destination string
 
-local toOptionalString = function(value)
-  if type(value) == "string" and value ~= "" then
-    return value
-  end
-  return nil
-end
-
 local toSourceData = function(frontmatter)
   local otherFrontmatter = json.copy(json.object(frontmatter))
   for _, key in ipairs(ID_FRONTMATTER_KEYS) do
@@ -83,9 +79,9 @@ function M.nodeTypeToCrossApp(params)
     label = nodeType.name,
     format = nodeType.format,
     color = nodeType.color,
-    templateTitle = toOptionalString(nodeType.template),
-    template = toOptionalString(params.templateContent),
-    importedFromRid = toOptionalString(nodeType.importedFromRid),
+    templateTitle = values.toNonEmptyString(nodeType.template),
+    template = values.toNonEmptyString(params.templateContent),
+    importedFromRid = values.toNonEmptyString(nodeType.importedFromRid),
     authorId = params.accountLocalId,
     createdAt = nodeType.created,
     modifiedAt = nodeType.modified,
@@ -101,7 +97,7 @@ function M.relationTypeToCrossApp(params)
     label = relationType.label,
     complement = relationType.complement,
     color = relationType.color,
-    importedFromRid = toOptionalString(relationType.importedFromRid),
+    importedFromRid = values.toNonEmptyString(relationType.importedFromRid),
     authorId = params.accountLocalId,
     createdAt = relationType.created,
     modifiedAt = relationType.modified,
@@ -117,7 +113,7 @@ function M.relationTripleToCrossApp(params)
     relation = relation.relationshipTypeId,
     sourceType = relation.sourceId,
     destinationType = relation.destinationId,
-    importedFromRid = toOptionalString(relation.importedFromRid),
+    importedFromRid = values.toNonEmptyString(relation.importedFromRid),
     authorId = params.accountLocalId,
     createdAt = relation.created,
     modifiedAt = relation.modified,
@@ -130,8 +126,6 @@ function M.nodeInstanceToCrossApp(params)
   local nodeData = params.nodeData
   local changedContent = params.changedContent or {}
   local title = nodeData.file.basename
-  local extractNodeContent =
-    require("discourse-graphs.nodes.createNode").extractNodeContent
   local direct = { localId = nodeData.nodeInstanceId, value = title }
   if changedContent.titleEmbedding then
     direct.embedding = { value = changedContent.titleEmbedding }
@@ -144,7 +138,7 @@ function M.nodeInstanceToCrossApp(params)
       contentType = FULL_CONTENT_TYPE,
     }
   end
-  local sourceDocument = toOptionalString(nodeData.sourceDocument)
+  local sourceDocument = values.toNonEmptyString(nodeData.sourceDocument)
   return {
     localId = nodeData.nodeInstanceId,
     nodeType = nodeData.nodeTypeId,

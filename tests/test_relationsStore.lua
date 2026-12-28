@@ -1,26 +1,14 @@
 local helpers = dofile("tests/helpers.lua")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local json = require("discourse-graphs.lib.json")
+local relationsFile = require("discourse-graphs.relations.relationsFile")
 local relationsStore = require("discourse-graphs.relations.relationsStore")
+local storeNewRelation = require("discourse-graphs.relations.storeNewRelation")
 local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
 
-local PUBLISH_MODULE = "discourse-graphs.sync.publishNode"
-local SPACE_MODULE = "discourse-graphs.sync.spaceFromRid"
-local originalModules = {
-  [PUBLISH_MODULE] = package.loaded[PUBLISH_MODULE],
-  [SPACE_MODULE] = package.loaded[SPACE_MODULE],
-}
-
-local restore = function()
-  for name, module in pairs(originalModules) do
-    package.loaded[name] = module
-  end
-  helpers.cleanup()
-end
-
-local T = MiniTest.new_set({ hooks = { post_case = restore } })
+local T = MiniTest.new_set({ hooks = { post_case = helpers.cleanup } })
 
 local CLAIM_ID = "019d7372-cace-7db2-ae9a-112f98f64454"
 local QUESTION_ID = "019d7372-cabd-7711-9949-64e7118e47ba"
@@ -65,7 +53,7 @@ end
 
 T["relationsStore: loading keeps relations and unknown fields"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  local data = relationsStore.loadRelations(plugin)
+  local data = relationsFile.loadRelations(plugin)
   eq(data.version, 1)
   eq(data.lastModified, 1782377302638)
   eq(#json.keys(data.relations), 5)
@@ -78,14 +66,14 @@ end
 
 T["relationsStore: a missing file loads as the default file"] = function()
   local plugin = helpers.getPlugin(helpers.makeEmptyWorkspace())
-  local data = relationsStore.loadRelations(plugin)
+  local data = relationsFile.loadRelations(plugin)
   eq(json.encode(data), '{"version":1,"lastModified":0,"relations":{}}')
 end
 
 T["relationsStore: an unparseable file loads as the default"] = function()
   local workspacePath = helpers.makeWorkspace()
   helpers.writeFile(relationsPath(workspacePath), '{ "version": 1, ')
-  local data = relationsStore.loadRelations(helpers.getPlugin(workspacePath))
+  local data = relationsFile.loadRelations(helpers.getPlugin(workspacePath))
   eq(json.encode(data), '{"version":1,"lastModified":0,"relations":{}}')
 end
 
@@ -102,7 +90,7 @@ T["relationsStore: a wrongly shaped file loads as the default"] = function()
   }
   for _, content in ipairs(wrongShapes) do
     helpers.writeFile(relationsPath(workspacePath), content)
-    local data, loadError = relationsStore.loadRelations(plugin)
+    local data, loadError = relationsFile.loadRelations(plugin)
     eq(loadError.code, "malformedJson")
     eq(json.encode(data), '{"version":1,"lastModified":0,"relations":{}}')
   end
@@ -114,7 +102,7 @@ T["relationsStore: loading accepts any version number"] = function()
     relationsPath(workspacePath),
     '{"version":7,"lastModified":5,"relations":{}}'
   )
-  eq(relationsStore.loadRelations(helpers.getPlugin(workspacePath)).version, 7)
+  eq(relationsFile.loadRelations(helpers.getPlugin(workspacePath)).version, 7)
 end
 
 T["relationsStore: loading drops unknown top level keys"] = function()
@@ -123,7 +111,7 @@ T["relationsStore: loading drops unknown top level keys"] = function()
     relationsPath(workspacePath),
     '{"extra":true,"version":1,"lastModified":5,"relations":{}}'
   )
-  local data = relationsStore.loadRelations(helpers.getPlugin(workspacePath))
+  local data = relationsFile.loadRelations(helpers.getPlugin(workspacePath))
   eq(json.keys(data), { "version", "lastModified", "relations" })
 end
 
@@ -131,7 +119,7 @@ T["relationsStore: saving writes JSON with a new lastModified"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
   local before = readRelationsFile(workspacePath)
-  local data = relationsStore.loadRelations(plugin)
+  local data = relationsFile.loadRelations(plugin)
   eq(relationsStore.saveRelations(plugin, data), true)
 
   local after = readRelationsFile(workspacePath)
@@ -152,7 +140,7 @@ end
 T["relationsStore: saving creates the file when it is missing"] = function()
   local workspacePath = helpers.makeEmptyWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
-  relationsStore.saveRelations(plugin, relationsStore.loadRelations(plugin))
+  relationsStore.saveRelations(plugin, relationsFile.loadRelations(plugin))
   local written = decodeRelationsFile(workspacePath)
   eq(
     readRelationsFile(workspacePath),
@@ -167,7 +155,7 @@ T["relationsStore: a new relation is appended byte for byte"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
   local before = readRelationsFile(workspacePath)
-  local id = relationsStore.addRelationNoCheck(plugin, {
+  local id = storeNewRelation.addRelationNoCheck(plugin, {
     type = OPPOSES,
     source = QUESTION_ID,
     destination = SOURCE_ID,
@@ -202,7 +190,7 @@ end
 T["relationsStore: optional fields keep upstream's order"] = function()
   local workspacePath = helpers.makeEmptyWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
-  local id = relationsStore.addRelationNoCheck(plugin, {
+  local id = storeNewRelation.addRelationNoCheck(plugin, {
     type = SUPPORTS,
     source = IMPORTED_RID,
     destination = CLAIM_ID,
@@ -231,7 +219,7 @@ T["relationsStore: a malformed file is never written over"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
   helpers.writeFile(relationsPath(workspacePath), "{ not json")
-  local id, err = relationsStore.addRelationNoCheck(plugin, {
+  local id, err = storeNewRelation.addRelationNoCheck(plugin, {
     type = SUPPORTS,
     source = SOURCE_ID,
     destination = CLAIM_ID,
@@ -248,7 +236,7 @@ T["relationsStore: the next write drops unknown top level keys"] = function()
     relationsPath(workspacePath),
     '{"extra":true,"version":1,"lastModified":5,"relations":{}}'
   )
-  relationsStore.addRelationNoCheck(plugin, {
+  storeNewRelation.addRelationNoCheck(plugin, {
     type = SUPPORTS,
     source = SOURCE_ID,
     destination = CLAIM_ID,
@@ -262,7 +250,7 @@ end
 T["relationsStore: a change between load and save is lost"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
-  local data = relationsStore.loadRelations(plugin)
+  local data = relationsFile.loadRelations(plugin)
   helpers.writeFile(
     relationsPath(workspacePath),
     '{"version":1,"lastModified":9,"relations":{"other":{"id":"other"}}}'
@@ -277,13 +265,13 @@ T["relationsStore: publishing a new relation saves a second time"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
   plugin.settings.syncModeEnabled = true
-  package.loaded[PUBLISH_MODULE] = {
+  helpers.stub("sync.publishNewRelation", {
     publishNewRelation = function(_, relation, callback)
       relation.publishedToGroupId = { "group-1" }
       callback(nil, true)
     end,
-  }
-  local id = relationsStore.addRelationNoCheck(plugin, {
+  })
+  local id = storeNewRelation.addRelationNoCheck(plugin, {
     type = OPPOSES,
     source = QUESTION_ID,
     destination = SOURCE_ID,
@@ -298,13 +286,13 @@ T["relationsStore: a failed publication keeps the relation"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
   plugin.settings.syncModeEnabled = true
-  package.loaded[PUBLISH_MODULE] = {
+  helpers.stub("sync.publishNewRelation", {
     publishNewRelation = function(_, _, callback)
       callback({ code = "network", message = "Cannot get client" }, nil)
     end,
-  }
+  })
   local notices = helpers.captureNotices(function()
-    local id = relationsStore.addRelationNoCheck(plugin, {
+    local id = storeNewRelation.addRelationNoCheck(plugin, {
       type = OPPOSES,
       source = QUESTION_ID,
       destination = SOURCE_ID,
@@ -318,13 +306,13 @@ T["relationsStore: a new relation stays local with sync mode off"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
   local published = {}
-  package.loaded[PUBLISH_MODULE] = {
+  helpers.stub("sync.publishNewRelation", {
     publishNewRelation = function(_, relation, callback)
       table.insert(published, relation.id)
       callback(nil, false)
     end,
-  }
-  local id = relationsStore.addRelationNoCheck(plugin, {
+  })
+  local id = storeNewRelation.addRelationNoCheck(plugin, {
     type = OPPOSES,
     source = QUESTION_ID,
     destination = SOURCE_ID,
@@ -337,13 +325,13 @@ T["relationsStore: the callback waits for the publication"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   plugin.settings.syncModeEnabled = true
   local finishPublishing
-  package.loaded[PUBLISH_MODULE] = {
+  helpers.stub("sync.publishNewRelation", {
     publishNewRelation = function(_, _, callback)
       finishPublishing = callback
     end,
-  }
+  })
   local received = {}
-  local result = relationsStore.addRelation(plugin, {
+  local result = storeNewRelation.addRelation(plugin, {
     type = OPPOSES,
     source = QUESTION_ID,
     destination = SOURCE_ID,
@@ -358,13 +346,13 @@ end
 T["relationsStore: a publication that throws keeps the relation"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
-  package.loaded[PUBLISH_MODULE] = {
+  helpers.stub("sync.publishNewRelation", {
     publishNewRelation = function()
       error("no client", 0)
     end,
-  }
+  })
   local received
-  relationsStore.addRelationNoCheck(plugin, {
+  storeNewRelation.addRelationNoCheck(plugin, {
     type = OPPOSES,
     source = QUESTION_ID,
     destination = SOURCE_ID,
@@ -379,12 +367,12 @@ T["relationsStore: addRelation refuses a duplicate either way"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
   local before = readRelationsFile(workspacePath)
-  local forward = relationsStore.addRelation(plugin, {
+  local forward = storeNewRelation.addRelation(plugin, {
     type = INFORMS,
     source = CLAIM_ID,
     destination = QUESTION_ID,
   })
-  local reverse = relationsStore.addRelation(plugin, {
+  local reverse = storeNewRelation.addRelation(plugin, {
     type = INFORMS,
     source = QUESTION_ID,
     destination = CLAIM_ID,
@@ -397,7 +385,7 @@ end
 T["relationsStore: addRelation adds when the type differs"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
-  local result = relationsStore.addRelation(plugin, {
+  local result = storeNewRelation.addRelation(plugin, {
     type = OPPOSES,
     source = CLAIM_ID,
     destination = QUESTION_ID,
@@ -616,12 +604,12 @@ end
 T["relationsStore: imported nodes resolve to keys by space id"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   local askedFor
-  package.loaded[SPACE_MODULE] = {
+  helpers.stub("sync.spaceFromRid", {
     getSpaceIdsBySpaceUris = function(_, spaceUris, callback)
       askedFor = spaceUris
       callback(nil, { ["obsidian:a1b2c3d4e5f60718"] = 7 })
     end,
-  }
+  })
   local info
   relationsStore.getImportedNodesInfo(
     { plugin = plugin, client = {} },
@@ -636,11 +624,11 @@ end
 
 T["relationsStore: imported nodes of unknown spaces are left out"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  package.loaded[SPACE_MODULE] = {
+  helpers.stub("sync.spaceFromRid", {
     getSpaceIdsBySpaceUris = function(_, _, callback)
       callback(nil, {})
     end,
-  }
+  })
   local info
   relationsStore.getImportedNodesInfo(
     { plugin = plugin, client = {} },
@@ -653,11 +641,16 @@ end
 
 T["relationsStore: finding by source and type is directional"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  local data = relationsStore.loadRelations(plugin)
-  local find = relationsStore.findRelationBySourceDestinationType
-  eq(find(data, CLAIM_ID, QUESTION_ID, INFORMS).id, INFORMS_RELATION_ID)
-  eq(find(data, QUESTION_ID, CLAIM_ID, INFORMS), nil)
-  eq(find(data, CLAIM_ID, QUESTION_ID, SUPPORTS), nil)
+  local data = relationsFile.loadRelations(plugin)
+  local find = function(source, destination, type)
+    return relationsStore.findRelationBySourceDestinationType(
+      data,
+      { source = source, destination = destination, type = type }
+    )
+  end
+  eq(find(CLAIM_ID, QUESTION_ID, INFORMS).id, INFORMS_RELATION_ID)
+  eq(find(QUESTION_ID, CLAIM_ID, INFORMS), nil)
+  eq(find(CLAIM_ID, QUESTION_ID, SUPPORTS), nil)
 end
 
 T["relationsStore: a relation exists between nodes either way"] = function()
@@ -680,9 +673,7 @@ T["relationsStore: removing by source and destination counts"] = function()
   local plugin = helpers.getPlugin(workspacePath)
   local removed = relationsStore.removeRelationBySourceDestinationType(
     plugin,
-    CLAIM_ID,
-    SOURCE_ID,
-    CONSISTENT_WITH
+    { source = CLAIM_ID, destination = SOURCE_ID, type = CONSISTENT_WITH }
   )
   eq(removed, 1)
   eq(#json.keys(decodeRelationsFile(workspacePath).relations), 4)
@@ -694,9 +685,7 @@ T["relationsStore: removing the reverse direction writes nothing"] = function()
   local before = readRelationsFile(workspacePath)
   local removed = relationsStore.removeRelationBySourceDestinationType(
     plugin,
-    SOURCE_ID,
-    CLAIM_ID,
-    CONSISTENT_WITH
+    { source = SOURCE_ID, destination = CLAIM_ID, type = CONSISTENT_WITH }
   )
   eq(removed, 0)
   eq(readRelationsFile(workspacePath), before)
@@ -706,15 +695,15 @@ T["relationsStore: publishing keeps what changed meanwhile"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   plugin.settings.syncModeEnabled = true
   local finishPublishing
-  package.loaded[PUBLISH_MODULE] = {
+  helpers.stub("sync.publishNewRelation", {
     publishNewRelation = function(_, relation, callback)
       finishPublishing = function()
         relation.publishedToGroupId = { "group-1" }
         callback(nil, true)
       end
     end,
-  }
-  local id = relationsStore.addRelationNoCheck(plugin, {
+  })
+  local id = storeNewRelation.addRelationNoCheck(plugin, {
     type = OPPOSES,
     source = QUESTION_ID,
     destination = SOURCE_ID,
@@ -727,7 +716,7 @@ T["relationsStore: publishing keeps what changed meanwhile"] = function()
   relationsStore.removeRelationById(plugin, INFORMS_RELATION_ID)
   finishPublishing()
 
-  local relations = relationsStore.loadRelations(plugin).relations
+  local relations = relationsFile.loadRelations(plugin).relations
   eq(relations[id].publishedToGroupId, { "group-1" })
   eq(relations[TENTATIVE_RELATION_ID].tentative, true)
   eq(relations[INFORMS_RELATION_ID], nil)

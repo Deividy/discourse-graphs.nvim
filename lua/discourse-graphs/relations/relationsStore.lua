@@ -1,49 +1,26 @@
-local async = require("discourse-graphs.lib.async")
-local console = require("discourse-graphs.lib.console")
 local date = require("discourse-graphs.lib.date")
 local discourseLinkFrontmatter =
   require("discourse-graphs.relations.discourseLinkFrontmatter")
-local errors = require("discourse-graphs.lib.errors")
 local json = require("discourse-graphs.lib.json")
-local lists = require("discourse-graphs.lib.lists")
-local nodeInstanceIdUtils = require("discourse-graphs.nodes.nodeInstanceId")
 local listRelations =
   require("discourse-graphs.relations.relationsEndpointIndex").listRelations
+local lists = require("discourse-graphs.lib.lists")
+local nodeInstanceIdUtils = require("discourse-graphs.nodes.nodeInstanceId")
+local QueryEngine = require("discourse-graphs.search.QueryEngine")
+local relationsFile = require("discourse-graphs.relations.relationsFile")
+local relationsIndex = require("discourse-graphs.relations.relationsIndex")
 local rid = require("discourse-graphs.sync.rid")
+local spaceFromRid = require("discourse-graphs.sync.spaceFromRid")
+local supabaseContext = require("discourse-graphs.sync.supabaseContext")
 local types = require("discourse-graphs.types")
-local uuidv7 = require("discourse-graphs.lib.generateUid").uuidv7
 local values = require("discourse-graphs.lib.values")
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
 
-local MALFORMED_RELATIONS_MESSAGE = ".discourse-graphs/relations.json is not a "
-  .. "valid relations file. Fix it, for example a merge conflict, and try again"
-
-local RELATIONS_FILE_VERSION = 1
 local JSON_INDENT = 2
 local NODE_RID_SUBTYPE = "note"
 local NODE_INSTANCE_ID_CHARACTERS = "^[-.+%w_]+$"
-
-local getFileFrontmatter = discourseLinkFrontmatter.getFileFrontmatter
-
----@class RelationsFile
----@field version integer
----@field lastModified integer
----@field relations table<string, RelationInstance>
-
----@class AddRelationParams
----@field type string
----@field source string
----@field destination string
----@field authorId? integer
----@field importedFromRid? string
----@field publishedToGroupId? string[]
----@field tentative? boolean
-
----@class AddRelationResult
----@field id string
----@field alreadyExisted boolean
 
 ---@class RelationsQueryEngine
 ---@field getImportedNodePages fun(self: RelationsQueryEngine): TFile[]
@@ -52,41 +29,7 @@ local getFileFrontmatter = discourseLinkFrontmatter.getFileFrontmatter
 ---@field getFileByImportedFromRid fun(self: RelationsQueryEngine, importedFromRid: string): TFile?
 ---@field getFileByEndpoint fun(self: RelationsQueryEngine, endpointId: string): TFile?
 
-local defaultRelationsFile = function()
-  return json.object({
-    version = RELATIONS_FILE_VERSION,
-    lastModified = 0,
-    relations = json.object({}),
-  }, types.RELATIONS_FILE_KEYS)
-end
-
-local isTable = function(value)
-  return type(value) == "table"
-end
-
----@param plugin DiscourseGraphPlugin
----@return RelationsFile
----@return DgError?
-function M.loadRelations(plugin)
-  local path = workspace.getRelationsFilePath(plugin.workspacePath)
-  if not workspace.exists(path) then
-    return defaultRelationsFile(), nil
-  end
-  local data = workspace.readJson(path)
-  local isValid = type(data) == "table"
-    and type(data.version) == "number"
-    and type(data.lastModified) == "number"
-    and isTable(data.relations)
-  if not isValid then
-    return defaultRelationsFile(),
-      errors.new("malformedJson", MALFORMED_RELATIONS_MESSAGE)
-  end
-  return json.object({
-    version = data.version,
-    lastModified = data.lastModified,
-    relations = data.relations,
-  }, types.RELATIONS_FILE_KEYS)
-end
+local getFileFrontmatter = discourseLinkFrontmatter.getFileFrontmatter
 
 local copyKeys = function(target, source)
   for _, key in ipairs(json.keys(source)) do
@@ -95,16 +38,12 @@ local copyKeys = function(target, source)
   return target
 end
 
-local invalidateRelationsIndex = function(plugin)
-  require("discourse-graphs.relations.relationsIndex").invalidate(plugin)
-end
-
 ---@param plugin DiscourseGraphPlugin
 ---@param data RelationsFile
 ---@return boolean?
 ---@return DgError?
 function M.saveRelations(plugin, data)
-  local _, loadError = M.loadRelations(plugin)
+  local _, loadError = relationsFile.loadRelations(plugin)
   if loadError then
     return nil, loadError
   end
@@ -117,119 +56,8 @@ function M.saveRelations(plugin, data)
   if not isWritten then
     return nil, writeError
   end
-  invalidateRelationsIndex(plugin)
+  relationsIndex.invalidate(plugin)
   return true, nil
-end
-
-local startPublish = function(plugin, instance, callback)
-  local isDone = false
-  local finish = function(err, published)
-    if not isDone then
-      isDone = true
-      callback(err, published)
-    end
-  end
-  local publishNode = require("discourse-graphs.sync.publishNode")
-  local ok, err =
-    pcall(publishNode.publishNewRelation, plugin, instance, finish)
-  if ok then
-    return
-  end
-  if isDone then
-    error(err, 0)
-  end
-  finish(err, nil)
-end
-
-local publishAndSave = function(plugin, instance)
-  local publishError, published = async.call(startPublish, plugin, instance)
-  if publishError then
-    error(publishError, 0)
-  end
-  if not published then
-    return
-  end
-  local isSaved, saveError = M.updateRelation(
-    plugin,
-    instance.id,
-    { publishedToGroupId = instance.publishedToGroupId }
-  )
-  if not isSaved then
-    error(saveError, 0)
-  end
-end
-
-local ignoreResult = function() end
-
----@param plugin DiscourseGraphPlugin
----@param params AddRelationParams
----@param callback? fun(err?: DgError, id?: string)
----@return string?
----@return DgError?
-function M.addRelationNoCheck(plugin, params, callback)
-  local finish = callback or ignoreResult
-  local now = date.now()
-  local id = uuidv7()
-  local instance = json.object({
-    id = id,
-    type = params.type,
-    source = params.source,
-    destination = params.destination,
-    created = now,
-    authorId = params.authorId,
-    importedFromRid = params.importedFromRid,
-    publishedToGroupId = params.publishedToGroupId,
-    tentative = params.tentative,
-  }, types.RELATION_INSTANCE_KEYS)
-  local data = M.loadRelations(plugin)
-  data.relations[id] = instance
-  local isSaved, saveError = M.saveRelations(plugin, data)
-  if not isSaved then
-    finish(saveError, nil)
-    return nil, saveError
-  end
-
-  if plugin.settings.syncModeEnabled ~= true then
-    finish(nil, id)
-    return id, nil
-  end
-
-  async.run(function()
-    publishAndSave(plugin, instance)
-  end, function(publishError)
-    if publishError then
-      console.error("Could not publish the relation:", publishError)
-    end
-    finish(nil, id)
-  end)
-  return id, nil
-end
-
----@param plugin DiscourseGraphPlugin
----@param params AddRelationParams
----@param callback? fun(err?: DgError, result?: AddRelationResult)
----@return AddRelationResult?
----@return DgError?
-function M.addRelation(plugin, params, callback)
-  local finish = callback or ignoreResult
-  local existingId = M.relationExistsBetweenNodes({
-    plugin = plugin,
-    sourceNodeInstanceId = params.source,
-    destNodeInstanceId = params.destination,
-    relationTypeId = params.type,
-  })
-  if existingId then
-    local existing = { id = existingId, alreadyExisted = true }
-    finish(nil, existing)
-    return existing, nil
-  end
-  local id, addError = M.addRelationNoCheck(plugin, params, function(err, newId)
-    finish(err, newId and { id = newId, alreadyExisted = false })
-  end)
-  if not id then
-    return nil, addError
-  end
-  return { id = id, alreadyExisted = false }, nil
 end
 
 ---@param plugin DiscourseGraphPlugin
@@ -237,7 +65,7 @@ end
 ---@return boolean?
 ---@return DgError?
 function M.removeRelationById(plugin, relationInstanceId)
-  local data, loadError = M.loadRelations(plugin)
+  local data, loadError = relationsFile.loadRelations(plugin)
   if loadError then
     return nil, loadError
   end
@@ -254,7 +82,7 @@ end
 ---@return boolean?
 ---@return DgError?
 function M.updateRelation(plugin, id, patch)
-  local data, loadError = M.loadRelations(plugin)
+  local data, loadError = relationsFile.loadRelations(plugin)
   if loadError then
     return nil, loadError
   end
@@ -270,11 +98,11 @@ end
 ---@param data? RelationsFile
 ---@return RelationInstance[]
 function M.getRelationsForNodeInstanceId(plugin, nodeInstanceId, data)
-  local relationsFile = data or M.loadRelations(plugin)
+  local relations = (data or relationsFile.loadRelations(plugin)).relations
   return vim.tbl_filter(function(relation)
     return relation.source == nodeInstanceId
       or relation.destination == nodeInstanceId
-  end, listRelations(relationsFile.relations))
+  end, listRelations(relations))
 end
 
 ---@param plugin DiscourseGraphPlugin
@@ -289,7 +117,7 @@ function M.getRelationsForFile(plugin, file)
     return endpointIds[relation.source]
       or endpointIds[relation.destination]
       or false
-  end, listRelations(M.loadRelations(plugin).relations))
+  end, listRelations(relationsFile.loadRelations(plugin).relations))
 end
 
 ---@param plugin DiscourseGraphPlugin
@@ -316,14 +144,13 @@ end
 ---@param plugin DiscourseGraphPlugin
 ---@return RelationsQueryEngine
 function M.getQueryEngine(plugin)
-  return require("discourse-graphs.search.QueryEngine").new(plugin)
+  return QueryEngine.new(plugin)
 end
 
 local getLocalSpaceUri = function(plugin)
   if not values.isTruthy(plugin.settings.spaceLocalId) then
     return nil
   end
-  local supabaseContext = require("discourse-graphs.sync.supabaseContext")
   return (supabaseContext.getLocalSpaceUri(plugin))
 end
 
@@ -425,7 +252,6 @@ end
 ---@param params { queryEngine?: RelationsQueryEngine, plugin: DiscourseGraphPlugin, client: unknown }
 ---@param callback fun(err?: DgError, result?: { nodeKeys: table<string, boolean>, keyToRid: table<string, string> })
 function M.getImportedNodesInfo(params, callback)
-  local QueryEngine = require("discourse-graphs.search.QueryEngine")
   local raw = QueryEngine.getImportedNodesRaw({
     queryEngine = params.queryEngine,
     plugin = params.plugin,
@@ -445,7 +271,6 @@ function M.getImportedNodesInfo(params, callback)
     end
   end
 
-  local spaceFromRid = require("discourse-graphs.sync.spaceFromRid")
   spaceFromRid.getSpaceIdsBySpaceUris(
     params.client,
     spaceUris,
@@ -471,69 +296,51 @@ function M.getImportedNodesInfo(params, callback)
   )
 end
 
+local isSameRelation = function(relation, wanted)
+  return type(relation) == "table"
+    and relation.source == wanted.source
+    and relation.destination == wanted.destination
+    and relation.type == wanted.type
+end
+
 ---@param data RelationsFile
----@param source string
----@param destination string
----@param type string
+---@param wanted { source: string, destination: string, type: string }
 ---@return RelationInstance?
-function M.findRelationBySourceDestinationType(data, source, destination, type)
-  for _, relation in ipairs(listRelations(data.relations)) do
-    local isMatch = relation.source == source
-      and relation.destination == destination
-      and relation.type == type
-    if isMatch then
-      return relation
-    end
-  end
-  return nil
+function M.findRelationBySourceDestinationType(data, wanted)
+  return lists.find(listRelations(data.relations), function(relation)
+    return isSameRelation(relation, wanted)
+  end)
 end
 
 ---@param params { plugin: DiscourseGraphPlugin, sourceNodeInstanceId: string, destNodeInstanceId: string, relationTypeId: string }
 ---@return string?
 function M.relationExistsBetweenNodes(params)
-  local data = M.loadRelations(params.plugin)
-  local forward = M.findRelationBySourceDestinationType(
+  local data = relationsFile.loadRelations(params.plugin)
+  local source, destination =
+    params.sourceNodeInstanceId, params.destNodeInstanceId
+  local type = params.relationTypeId
+  local relation = M.findRelationBySourceDestinationType(
     data,
-    params.sourceNodeInstanceId,
-    params.destNodeInstanceId,
-    params.relationTypeId
-  )
-  if forward then
-    return forward.id
-  end
-  local reverse = M.findRelationBySourceDestinationType(
+    { source = source, destination = destination, type = type }
+  ) or M.findRelationBySourceDestinationType(
     data,
-    params.destNodeInstanceId,
-    params.sourceNodeInstanceId,
-    params.relationTypeId
+    { source = destination, destination = source, type = type }
   )
-  return reverse and reverse.id or nil
+  return relation and relation.id or nil
 end
 
 ---@param plugin DiscourseGraphPlugin
----@param source string
----@param destination string
----@param type string
+---@param wanted { source: string, destination: string, type: string }
 ---@return integer?
 ---@return DgError?
-function M.removeRelationBySourceDestinationType(
-  plugin,
-  source,
-  destination,
-  type
-)
-  local data, loadError = M.loadRelations(plugin)
+function M.removeRelationBySourceDestinationType(plugin, wanted)
+  local data, loadError = relationsFile.loadRelations(plugin)
   if loadError then
     return nil, loadError
   end
   local removed = 0
   for _, id in ipairs(json.keys(data.relations)) do
-    local relation = data.relations[id]
-    local isMatch = isTable(relation)
-      and relation.source == source
-      and relation.destination == destination
-      and relation.type == type
-    if isMatch then
+    if isSameRelation(data.relations[id], wanted) then
       data.relations[id] = nil
       removed = removed + 1
     end

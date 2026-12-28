@@ -1,16 +1,17 @@
 local console = require("discourse-graphs.lib.console")
 local date = require("discourse-graphs.lib.date")
 local errors = require("discourse-graphs.lib.errors")
-local generateUid = require("discourse-graphs.lib.generateUid").generateUid
 local GeneralSettings = require("discourse-graphs.settings.GeneralSettings")
+local generateUid = require("discourse-graphs.lib.generateUid").generateUid
 local ImportedSchemaMeta = require("discourse-graphs.schema.ImportedSchemaMeta")
-local jsString = require("discourse-graphs.lib.jsString")
 local json = require("discourse-graphs.lib.json")
+local jsString = require("discourse-graphs.lib.jsString")
 local lists = require("discourse-graphs.lib.lists")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local picker = require("discourse-graphs.ui.picker")
 local schemaList = require("discourse-graphs.schema.schemaList")
 local scratchView = require("discourse-graphs.ui.scratchView")
+local templateImport = require("discourse-graphs.templates.templateImport")
 local TemplateImportPanel =
   require("discourse-graphs.templates.TemplateImportPanel")
 local templates = require("discourse-graphs.templates.templates")
@@ -366,7 +367,6 @@ local openTemplateImportPanel = function(context, nodeType, templatesFolder)
     return
   end
 
-  local templateImport = require("discourse-graphs.templates.templateImport")
   local panel
   panel = TemplateImportPanel.open({
     nodeTypeName = nodeType.name,

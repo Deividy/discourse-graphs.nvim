@@ -5,13 +5,25 @@ local errors = require("discourse-graphs.lib.errors")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local jsString = require("discourse-graphs.lib.jsString")
 local lists = require("discourse-graphs.lib.lists")
-local notice = require("discourse-graphs.host.notice").notice
 local nodeTypeHighlights = require("discourse-graphs.nodes.nodeTypeHighlights")
+local notice = require("discourse-graphs.lib.notice").notice
+local QueryEngine = require("discourse-graphs.search.QueryEngine")
 local typeUtils = require("discourse-graphs.schema.typeUtils")
 local values = require("discourse-graphs.lib.values")
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
+
+---@class ModifyNodeModalParams
+---@field nodeTypes DiscourseNode[]
+---@field plugin DiscourseGraphPlugin
+---@field onSubmit fun(params: ModifyNodeSubmitParams)
+---@field initialTitle? string
+---@field initialNodeType? DiscourseNode
+---@field initialFile? TFile
+---@field currentFile? TFile
+---@field disableExistingNodeSearch? boolean
+---@field codeContext? CodeContext
 
 M.FILETYPE = "discourse-node-form"
 
@@ -411,7 +423,6 @@ end
 local searchNodes = function(state)
   local selectedNodeType = state.selectedNodeType
   local ok, results = pcall(function()
-    local QueryEngine = require("discourse-graphs.search.QueryEngine")
     return QueryEngine.new(state.params.plugin):searchDiscourseNodesByTitle(
       jsString.trim(state.title),
       selectedNodeType and selectedNodeType.id or nil

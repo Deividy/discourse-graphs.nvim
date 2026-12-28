@@ -5,7 +5,6 @@ local editorUtils = require("discourse-graphs.host.editor")
 local extractContentFromTitle = require(
   "discourse-graphs.nodes.extractContentFromTitle"
 ).extractContentFromTitle
-local fileManager = require("discourse-graphs.host.fileManager")
 local formatExpression =
   require("discourse-graphs.nodes.getDiscourseNodeFormatExpression")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")

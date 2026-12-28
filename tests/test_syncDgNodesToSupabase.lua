@@ -1,13 +1,17 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
-local fileChangeSync = require("discourse-graphs.sync.fileChangeSync")
 local contentBuilder =
   require("discourse-graphs.sync.upsertNodesAsContentWithEmbeddings")
-local http = require("discourse-graphs.lib.http")
 local fileChangeListener = require("discourse-graphs.host.fileChangeListener")
+local fileChangeSync = require("discourse-graphs.sync.fileChangeSync")
+local http = require("discourse-graphs.lib.http")
+local nodeAssets = require("discourse-graphs.sync.syncPublishedNodeAssets")
+local orphanedNodes = require("discourse-graphs.sync.orphanedNodes")
 local pluginModule = require("discourse-graphs.plugin")
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
 local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
+local syncConcepts = require("discourse-graphs.sync.syncConcepts")
+local syncMode = require("discourse-graphs.sync.syncMode")
 
 local eq = MiniTest.expect.equality
 
@@ -258,13 +262,13 @@ T["sync: without a backend enabling it says what is missing"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
   plugin.settings.syncModeEnabled = true
   local notices = helpers.captureNotices(function()
-    sync.initialize(plugin)
+    syncMode.initialize(plugin)
   end)
   eq(notices, {
     "Initial sync failed: "
       .. "Set supabaseUrl, supabasePublishableKey, nextApiRoot in the discourse-graphs config to use sync features",
   })
-  sync.unload(plugin)
+  syncMode.unload(plugin)
 end
 
 T["sync: a type with no modified time does not stop the sync"] = function()
@@ -326,12 +330,12 @@ T["sync: cleanup deletes the rows of a node deleted locally"] = function()
   }), 2)
   eq(
     support.awaitOk(function(callback)
-      sync.findOrphans(plugin, callback)
+      orphanedNodes.findOrphans(plugin, callback)
     end),
     { CLAIM_ID }
   )
   local deletedCount = support.awaitOk(function(callback)
-    sync.cleanupOrphanedNodes(plugin, callback)
+    orphanedNodes.cleanupOrphanedNodes(plugin, callback)
   end)
   eq(deletedCount, 1)
   eq(
@@ -350,7 +354,7 @@ end
 T["sync: negative upsert_concepts ids are row failures"] = function()
   local workspaceState = makeSyncedWorkspace()
   local err = support.await(function(callback)
-    sync.upsertConceptBatches({
+    syncConcepts.upsertConceptBatches({
       concepts = {
         {
           source_local_id = "orphan-instance",
@@ -376,7 +380,7 @@ end
 T["sync: a refused batch carries the server's error as JSON"] = function()
   local workspaceState = makeSyncedWorkspace()
   local err = support.await(function(callback)
-    sync.upsertConceptBatches({
+    syncConcepts.upsertConceptBatches({
       concepts = { { name = "Claim" } },
       supabaseClient = workspaceState.client,
       spaceId = "none",
@@ -414,7 +418,7 @@ T["sync: an embed that is only mentioned is not an attachment"] = function()
     require("discourse-graphs.host.workspace").getFileByPath(plugin, "Note.md")
   local links = vim.tbl_map(function(attachment)
     return attachment.link
-  end, sync.findEmbeddedAttachments(plugin, file))
+  end, nodeAssets.findEmbeddedAttachments(plugin, file))
   eq(links, { "shown.png" })
 end
 

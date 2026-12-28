@@ -1,19 +1,20 @@
-local assetStore = require("discourse-graphs.canvas.utils.assetStore")
+local assetStore = require("discourse-graphs.canvas.document.assetStore")
 local canvasOperations =
-  require("discourse-graphs.canvas.utils.canvasOperations")
-local canvasRecords = require("discourse-graphs.canvas.utils.canvasRecords")
+  require("discourse-graphs.canvas.document.canvasOperations")
+local canvasRecords = require("discourse-graphs.canvas.document.canvasRecords")
 local console = require("discourse-graphs.lib.console")
 local discourseNodeShapeUtils =
   require("discourse-graphs.canvas.shapes.discourseNodeShapeUtils")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local picker = require("discourse-graphs.ui.picker")
 local relationShape =
   require("discourse-graphs.canvas.shapes.DiscourseRelationShape")
 local relationTypeUtils =
-  require("discourse-graphs.canvas.utils.relationTypeUtils")
-local relationUtils = require("discourse-graphs.canvas.utils.relationUtils")
+  require("discourse-graphs.canvas.actions.relationTypeUtils")
+local relationUtils = require("discourse-graphs.canvas.shapes.relationUtils")
 local relationsStore = require("discourse-graphs.relations.relationsStore")
-local showToast = require("discourse-graphs.canvas.utils.toastUtils").showToast
+local showToast =
+  require("discourse-graphs.canvas.overlays.toastUtils").showToast
 local typeUtils = require("discourse-graphs.schema.typeUtils")
 
 local M = {}

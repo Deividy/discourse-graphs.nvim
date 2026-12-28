@@ -1,3 +1,4 @@
+local authSession = require("discourse-graphs.lib.authSession")
 local config = require("discourse-graphs.config")
 local console = require("discourse-graphs.lib.console")
 local errors = require("discourse-graphs.lib.errors")
@@ -44,7 +45,7 @@ local createSingletonClient = function(uniqueKey)
     return nil, configError
   end
   if not clientsByStorageKey[uniqueKey] then
-    clientsByStorageKey[uniqueKey] = http.createClient({
+    clientsByStorageKey[uniqueKey] = authSession.createClient({
       supabaseUrl = options.supabaseUrl,
       supabasePublishableKey = options.supabasePublishableKey,
       storageKey = string.format("sb-%s-auth-token", uniqueKey),
@@ -156,7 +157,7 @@ function M.fetchOrCreateSpaceDirect(data, callback)
     end)
   end
 
-  http.getSession(supabase, function(_, session)
+  authSession.getSession(supabase, function(_, session)
     if not session then
       createSpace()
       return
@@ -180,7 +181,7 @@ function M.fetchOrCreateSpaceDirect(data, callback)
             session.email
           )
         )
-        http.refreshSession(supabase, createSpace)
+        authSession.refreshSession(supabase, createSpace)
       end
     )
   end)
@@ -192,7 +193,7 @@ function M.createLoggedInClient(params, callback)
   local client = params.client
   local email = M.spaceAnonUserEmail(params.platform, params.spaceId)
   local signIn = function()
-    http.signInWithPassword(
+    authSession.signInWithPassword(
       client,
       { email = email, password = params.password },
       function(err)
@@ -212,7 +213,7 @@ function M.createLoggedInClient(params, callback)
     )
   end
 
-  http.getSession(client, function(_, session)
+  authSession.getSession(client, function(_, session)
     if not session then
       signIn()
       return
@@ -222,7 +223,7 @@ function M.createLoggedInClient(params, callback)
       return
     end
     console.warn("Email crosstalk")
-    http.signOut(client, signIn)
+    authSession.signOut(client, signIn)
   end)
 end
 

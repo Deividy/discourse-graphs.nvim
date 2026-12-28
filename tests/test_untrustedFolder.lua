@@ -1,6 +1,4 @@
 local helpers = dofile("tests/helpers.lua")
-local sha256 = require("discourse-graphs.lib.sha256").sha256
-local TextLinkDialog = require("discourse-graphs.canvas.TextLinkDialog")
 local codeContext = require("discourse-graphs.code.codeContext")
 local editorUtils = require("discourse-graphs.host.editor")
 local http = require("discourse-graphs.lib.http")
@@ -8,11 +6,14 @@ local importFolderMetadata =
   require("discourse-graphs.import.importFolderMetadata")
 local importNodes = require("discourse-graphs.import.importNodes")
 local json = require("discourse-graphs.lib.json")
-local localStorage = require("discourse-graphs.host.localStorage")
+local localStorage = require("discourse-graphs.lib.localStorage")
+local nodeAssets = require("discourse-graphs.sync.syncPublishedNodeAssets")
 local pluginRegistry = require("discourse-graphs.plugin")
+local sha256 = require("discourse-graphs.lib.sha256").sha256
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
-local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
 local tagNodeHandler = require("discourse-graphs.nodes.tagNodeHandler")
+local TextLinkDialog =
+  require("discourse-graphs.canvas.overlays.TextLinkDialog")
 local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
@@ -192,8 +193,8 @@ T["git: a repository inside the folder runs none of its commands"] = function()
 end
 
 T["import: no folder of an import is hidden"] = function()
-  eq(importNodes.sanitizePathForImport(".git/config"), "git/config")
-  eq(importNodes.sanitizePathForImport("a/. .git/..."), "a/git")
+  eq(importFolderMetadata.sanitizePathForImport(".git/config"), "git/config")
+  eq(importFolderMetadata.sanitizePathForImport("a/. .git/..."), "a/git")
   eq(
     importFolderMetadata.sanitizeFolderName(".discourse-graphs"),
     "discourse-graphs"
@@ -276,7 +277,7 @@ T["publish: a link to a file outside is not an attachment"] = function()
   helpers.writeFile(workspacePath .. "/own.png", ASSET)
   assert(vim.uv.fs_symlink(target, workspacePath .. "/linked.png"))
   helpers.writeFile(workspacePath .. "/n.md", "![[linked.png]] ![[own.png]]\n")
-  local attachments = sync.findEmbeddedAttachments(
+  local attachments = nodeAssets.findEmbeddedAttachments(
     plugin,
     assert(workspace.makeFile(plugin, "n.md"))
   )

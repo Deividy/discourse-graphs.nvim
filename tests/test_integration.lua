@@ -1,13 +1,11 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
+local addToCanvas = require("discourse-graphs.canvas.actions.addToCanvas")
+local canvasRecords = require("discourse-graphs.canvas.document.canvasRecords")
+local constants = require("discourse-graphs.constants")
+local createOrLinkNode = require("discourse-graphs.nodes.createOrLinkNode")
 local DiscourseContextView =
   require("discourse-graphs.context.DiscourseContextView")
-local NodeSearchModal = require("discourse-graphs.search.NodeSearchModal")
-local QueryEngine = require("discourse-graphs.search.QueryEngine")
-local Settings = require("discourse-graphs.settings.Settings")
-local TldrawView = require("discourse-graphs.canvas.TldrawView")
-local canvasRecords = require("discourse-graphs.canvas.utils.canvasRecords")
-local constants = require("discourse-graphs.constants")
 local discourseNodeAuthor =
   require("discourse-graphs.search.discourseNodeAuthor")
 local editorUtils = require("discourse-graphs.host.editor")
@@ -16,11 +14,14 @@ local fileChangeSync = require("discourse-graphs.sync.fileChangeSync")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local json = require("discourse-graphs.lib.json")
 local metadataCache = require("discourse-graphs.host.metadataCache")
+local NodeSearchModal = require("discourse-graphs.search.NodeSearchModal")
 local pluginRegistry = require("discourse-graphs.plugin")
-local registerCommands = require("discourse-graphs.commands.registerCommands")
+local QueryEngine = require("discourse-graphs.search.QueryEngine")
 local relationsIndex = require("discourse-graphs.relations.relationsIndex")
+local Settings = require("discourse-graphs.settings.Settings")
 local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
-local tldraw = require("discourse-graphs.canvas.utils.tldraw")
+local tldraw = require("discourse-graphs.canvas.document.tldraw")
+local TldrawView = require("discourse-graphs.canvas.view.TldrawView")
 local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
@@ -170,7 +171,7 @@ T["seam: a relation added on a canvas is one in relations.json"] = function()
   })
   helpers.captureNotices(function()
     for _, path in ipairs({ EVIDENCE_PATH, CLAIM_PATH }) do
-      TldrawView.addNodeToCanvas({
+      addToCanvas.addNodeToCanvas({
         plugin = plugin,
         canvasFile = canvasFile,
         nodeFile = getFile(plugin, path),
@@ -246,10 +247,8 @@ T["seam: a created node is in the index and the search at once"] = function()
   local engine = QueryEngine.new(plugin)
   eq(#engine:searchDiscourseNodesByTitle("gripped by the husk"), 0)
 
-  local submit = registerCommands.createModifyNodeModalSubmitHandler(
-    plugin,
-    editorUtils.getActiveEditor()
-  )
+  local submit =
+    createOrLinkNode.makeSubmitHandler(plugin, editorUtils.getActiveEditor())
   helpers.captureNotices(function()
     submit({
       nodeType = plugin.settings.nodeTypes[3],

@@ -2,10 +2,10 @@ local async = require("discourse-graphs.lib.async")
 local console = require("discourse-graphs.lib.console")
 local date = require("discourse-graphs.lib.date")
 local errors = require("discourse-graphs.lib.errors")
-local titleContent = require("discourse-graphs.nodes.extractContentFromTitle")
 local http = require("discourse-graphs.lib.http")
 local lists = require("discourse-graphs.lib.lists")
 local rid = require("discourse-graphs.sync.rid")
+local titleContent = require("discourse-graphs.nodes.extractContentFromTitle")
 
 local M = {}
 
@@ -56,14 +56,12 @@ local SUBTYPE_NOTE = "note"
 ---@field sourceData? unknown
 
 local fail = function(message)
-  error(errors.new("invalidArgument", message), 0)
+  errors.raise("invalidArgument", message)
 end
 
 local selectOrRaise = function(client, query)
   local err, rows = async.call(http.select, client, "my_concepts", query)
-  if err then
-    error(err, 0)
-  end
+  errors.raiseIf(err)
   return rows or {}
 end
 
@@ -140,9 +138,7 @@ local getAccountMap = function(client, accountIds)
     select = "id,account_local_id",
     id = http.inList(accountIds),
   })
-  if err then
-    error(err, 0)
-  end
+  errors.raiseIf(err)
   local accountMap = {}
   for _, row in ipairs(rows or {}) do
     accountMap[row.id] = row.account_local_id

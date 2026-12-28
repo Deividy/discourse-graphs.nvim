@@ -4,7 +4,7 @@ local json = require("discourse-graphs.lib.json")
 local relationsEndpointIndex =
   require("discourse-graphs.relations.relationsEndpointIndex")
 local relationsIndex = require("discourse-graphs.relations.relationsIndex")
-local relationsStore = require("discourse-graphs.relations.relationsStore")
+local storeNewRelation = require("discourse-graphs.relations.storeNewRelation")
 
 local eq = MiniTest.expect.equality
 
@@ -101,7 +101,7 @@ T["relations index: a write by the store notifies subscribers"] = function()
   relationsIndex.onChange(plugin, function()
     calls = calls + 1
   end)
-  relationsStore.addRelationNoCheck(plugin, {
+  storeNewRelation.addRelationNoCheck(plugin, {
     type = OPPOSES,
     source = QUESTION_ID,
     destination = SOURCE_ID,

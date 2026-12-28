@@ -1,15 +1,16 @@
 local helpers = dofile("tests/helpers.lua")
-local assetStore = require("discourse-graphs.canvas.utils.assetStore")
+local assetStore = require("discourse-graphs.canvas.document.assetStore")
 local canvasOperations =
-  require("discourse-graphs.canvas.utils.canvasOperations")
-local canvasRecords = require("discourse-graphs.canvas.utils.canvasRecords")
+  require("discourse-graphs.canvas.document.canvasOperations")
+local canvasRecords = require("discourse-graphs.canvas.document.canvasRecords")
+local createCanvas = require("discourse-graphs.canvas.document.createCanvas")
 local discourseNodeShapeUtils =
   require("discourse-graphs.canvas.shapes.discourseNodeShapeUtils")
-local indexKey = require("discourse-graphs.canvas.utils.indexKey")
+local indexKey = require("discourse-graphs.canvas.document.indexKey")
 local json = require("discourse-graphs.lib.json")
 local relationTypeUtils =
-  require("discourse-graphs.canvas.utils.relationTypeUtils")
-local tldraw = require("discourse-graphs.canvas.utils.tldraw")
+  require("discourse-graphs.canvas.actions.relationTypeUtils")
+local tldraw = require("discourse-graphs.canvas.document.tldraw")
 local typeUtils = require("discourse-graphs.schema.typeUtils")
 local workspace = require("discourse-graphs.host.workspace")
 
@@ -115,7 +116,7 @@ end
 
 T["canvas: a new canvas has upstream's fence and store"] = function()
   local plugin = makeWorkspace()
-  local file = assert(tldraw.createCanvas(plugin))
+  local file = assert(createCanvas.createCanvas(plugin))
   local content = helpers.readFile(file.absolutePath)
   local state = assert(tldraw.parseCanvasFileState(content))
 
@@ -145,8 +146,8 @@ end
 
 T["canvas: a second canvas in the same minute is numbered"] = function()
   local plugin = makeWorkspace()
-  local first = assert(tldraw.createCanvas(plugin))
-  local second = assert(tldraw.createCanvas(plugin))
+  local first = assert(createCanvas.createCanvas(plugin))
+  local second = assert(createCanvas.createCanvas(plugin))
   eq(second.path, (first.path:gsub("%.md$", " 1.md")))
 end
 

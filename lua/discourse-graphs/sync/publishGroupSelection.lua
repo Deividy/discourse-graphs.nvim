@@ -1,16 +1,19 @@
 local async = require("discourse-graphs.lib.async")
 local config = require("discourse-graphs.config")
 local console = require("discourse-graphs.lib.console")
-local errors = require("discourse-graphs.lib.errors")
-local frontmatterUtils = require("discourse-graphs.host.frontmatter")
-local groups = require("discourse-graphs.sync.groups")
 local encodeURIComponent =
   require("discourse-graphs.lib.internalLinkParsing").encodeURIComponent
+local errors = require("discourse-graphs.lib.errors")
+local frontmatterUtils = require("discourse-graphs.host.frontmatter")
+local groupAccess = require("discourse-graphs.sync.groupAccess")
+local groups = require("discourse-graphs.sync.groups")
 local http = require("discourse-graphs.lib.http")
+local httpRequest = require("discourse-graphs.lib.httpRequest")
 local lists = require("discourse-graphs.lib.lists")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local publishNode = require("discourse-graphs.sync.publishNode")
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
+local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
 local values = require("discourse-graphs.lib.values")
 
 local M = {}
@@ -21,7 +24,7 @@ local SECRET_TOKEN_EXPIRY_INTERVAL = "45s"
 local CONNECTION_FAILURE = "Failed to connect to the database"
 
 M.PUBLISH_TO_ALL_ITEM_ID = "__publish_to_all_groups__"
-M.getPublishedToGroups = publishNode.getPublishedToGroups
+M.getPublishedToGroups = groupAccess.getPublishedToGroups
 
 ---@class PublishGroupOption
 ---@field id string
@@ -30,10 +33,6 @@ M.getPublishedToGroups = publishNode.getPublishedToGroups
 
 ---@class PublishGroupSuggestItem: PublishGroupOption
 ---@field isPublishToAll? boolean
-
-local needSync = function()
-  return require("discourse-graphs.sync.syncDgNodesToSupabase")
-end
 
 local toPlural = function(count)
   return count == 1 and "" or "s"
@@ -132,7 +131,7 @@ end
 ---@param params { plugin: DiscourseGraphPlugin, file: TFile, frontmatter: table, groupId: string }
 ---@param callback fun(err?: DgError)
 function M.publishNodeToSelectedGroup(params, callback)
-  local publishedToGroups = publishNode.getPublishedToGroups(params.frontmatter)
+  local publishedToGroups = groupAccess.getPublishedToGroups(params.frontmatter)
   if vim.list_contains(publishedToGroups, params.groupId) then
     callback(errors.new("invalidArgument", "Already shared with this group"))
     return
@@ -153,12 +152,10 @@ end
 local addPublishedGroups = function(file, groupIds)
   local result = frontmatterUtils.processFrontMatter(file, function(fm)
     fm.publishedToGroups = lists.toUniqueList(
-      vim.list_extend(publishNode.getPublishedToGroups(fm), groupIds)
+      vim.list_extend(groupAccess.getPublishedToGroups(fm), groupIds)
     )
   end)
-  if result.error then
-    error(result.error, 0)
-  end
+  errors.raiseIf(result.error)
 end
 
 ---@param params { plugin: DiscourseGraphPlugin, file: TFile }
@@ -173,7 +170,7 @@ function M.publishNodeToAllGroups(params, callback)
 
   async.run(function()
     local client = async.await(getClient, plugin)
-    local existingPublish = publishNode.getPublishedToGroups(frontmatter)
+    local existingPublish = groupAccess.getPublishedToGroups(frontmatter)
     local toPublish = vim.tbl_filter(function(groupId)
       return not vim.list_contains(existingPublish, groupId)
     end, async.await(groups.getAvailableGroupIds, client))
@@ -181,10 +178,10 @@ function M.publishNodeToAllGroups(params, callback)
       return 0
     end
     if not values.toNonEmptyString(frontmatter.nodeInstanceId) then
-      error(errors.new("invalidArgument", "Please sync the node first"), 0)
+      errors.raise("invalidArgument", "Please sync the node first")
     end
 
-    async.await(needSync().syncAllNodesAndRelations, plugin, {})
+    async.await(sync.syncAllNodesAndRelations, plugin, {})
     for _, groupId in ipairs(toPublish) do
       async.await(publishNode.publishNodeToGroup, {
         plugin = plugin,
@@ -279,7 +276,7 @@ function M.openPublishGroupPicker(params)
     local frontmatter = frontmatterUtils.getFrontmatter(file) or {}
     local groupOptions = M.withPublishedState(
       myGroups,
-      publishNode.getPublishedToGroups(frontmatter)
+      groupAccess.getPublishedToGroups(frontmatter)
     )
     if #groupOptions == 0 then
       notice("You are not a member of any groups", ERROR_NOTICE_MS)
@@ -309,7 +306,7 @@ function M.openGroupManagement(plugin, callback)
       return
     end
     http.rpc(client, "create_secret_token", {
-      v_payload = http.encodeBody({
+      v_payload = httpRequest.encodeBody({
         access_token = client.session.accessToken,
         refresh_token = client.session.refreshToken,
       }),

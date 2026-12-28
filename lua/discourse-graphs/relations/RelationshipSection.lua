@@ -3,9 +3,10 @@ local discourseLinkFrontmatter =
   require("discourse-graphs.relations.discourseLinkFrontmatter")
 local errors = require("discourse-graphs.lib.errors")
 local jsString = require("discourse-graphs.lib.jsString")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local picker = require("discourse-graphs.ui.picker")
 local relationsStore = require("discourse-graphs.relations.relationsStore")
+local storeNewRelation = require("discourse-graphs.relations.storeNewRelation")
 local typeUtils = require("discourse-graphs.schema.typeUtils")
 local values = require("discourse-graphs.lib.values")
 
@@ -249,7 +250,7 @@ function M.addRelationship(params)
   end
 
   local isSource = selectedRelationType.isSource
-  relationsStore.addRelation(plugin, {
+  storeNewRelation.addRelation(plugin, {
     type = selectedRelationType.id,
     source = isSource and activeNodeId or selectedNodeId,
     destination = isSource and selectedNodeId or activeNodeId,
@@ -359,12 +360,11 @@ function M.deleteRelationship(plugin, entry, relationTypeId)
   end
 
   local removed, removeError =
-    relationsStore.removeRelationBySourceDestinationType(
-      plugin,
-      entry.relation.source,
-      entry.relation.destination,
-      relationTypeId
-    )
+    relationsStore.removeRelationBySourceDestinationType(plugin, {
+      source = entry.relation.source,
+      destination = entry.relation.destination,
+      type = relationTypeId,
+    })
   if not removed then
     noticeFailure("delete", removeError)
     return

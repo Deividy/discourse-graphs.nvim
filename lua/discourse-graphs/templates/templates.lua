@@ -1,9 +1,10 @@
 local config = require("discourse-graphs.config")
 local console = require("discourse-graphs.lib.console")
 local date = require("discourse-graphs.lib.date")
+local errors = require("discourse-graphs.lib.errors")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
-local jsString = require("discourse-graphs.lib.jsString")
 local json = require("discourse-graphs.lib.json")
+local jsString = require("discourse-graphs.lib.jsString")
 local splitFrontmatter =
   require("discourse-graphs.host.frontmatter").splitFrontmatter
 local workspace = require("discourse-graphs.host.workspace")
@@ -187,9 +188,7 @@ local getTemplateFolderPath = function(plugin)
   end
 
   local _, err = workspace.createFolder(plugin, templatesFolder)
-  if err then
-    error(err, 0)
-  end
+  errors.raiseIf(err)
   return workspace.normalizePath(templatesFolder), nil
 end
 
@@ -224,9 +223,7 @@ local createInTemplateFolder = function(params, templateName, existsReason)
   end
 
   local _, err = workspace.create(params.plugin, path, params.content)
-  if err then
-    error(err, 0)
-  end
+  errors.raiseIf(err)
   return { created = true, templateName = templateName, path = path }
 end
 

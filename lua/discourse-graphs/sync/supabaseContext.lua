@@ -1,13 +1,14 @@
 local async = require("discourse-graphs.lib.async")
-local constants = require("discourse-graphs.constants")
+local authSession = require("discourse-graphs.lib.authSession")
 local console = require("discourse-graphs.lib.console")
+local constants = require("discourse-graphs.constants")
 local contextFunctions = require("discourse-graphs.sync.contextFunctions")
 local errors = require("discourse-graphs.lib.errors")
 local http = require("discourse-graphs.lib.http")
-local localStorage = require("discourse-graphs.host.localStorage")
+local localStorage = require("discourse-graphs.lib.localStorage")
 local pluginModule = require("discourse-graphs.plugin")
-local values = require("discourse-graphs.lib.values")
 local uuidv4 = require("discourse-graphs.lib.generateUid").uuidv4
+local values = require("discourse-graphs.lib.values")
 
 local M = {}
 
@@ -73,15 +74,13 @@ local createSpace = function(plugin)
     settings.spaceLocalId = spaceLocalId
     settings.accountLocalId = M.generateAccountLocalId(getWorkspaceName(plugin))
   end)
-  if result.error then
-    error(result.error, 0)
-  end
+  errors.raiseIf(result.error)
 end
 
 local needSpacePassword = function(spaceLocalId)
   local password = localStorage.getItem(getPasswordKey(spaceLocalId))
   if not password then
-    error(errors.new("notConfigured", MISSING_PASSWORD_MESSAGE), 0)
+    errors.raise("notConfigured", MISSING_PASSWORD_MESSAGE)
   end
   return password
 end
@@ -242,7 +241,7 @@ local renewSession = function(plugin, callback)
     callback(nil)
     return
   end
-  http.getSession(loggedInClient, function(err)
+  authSession.getSession(loggedInClient, function(err)
     if not err then
       callback(loggedInClient)
       return
@@ -291,17 +290,19 @@ function M.getLoggedInClient(plugin, callback)
 end
 
 ---@param plugin DiscourseGraphPlugin
+---@param message? string
 ---@return DGSupabaseClient
-function M.needClient(plugin)
+function M.needClient(plugin, message)
   return async.await(M.getLoggedInClient, plugin)
-    or error(errors.new("network", "Cannot get Supabase client"), 0)
+    or errors.raise("network", message or "Cannot get Supabase client")
 end
 
 ---@param plugin DiscourseGraphPlugin
+---@param message? string
 ---@return SupabaseContext
-function M.needContext(plugin)
+function M.needContext(plugin, message)
   return async.await(M.getSupabaseContext, plugin)
-    or error(errors.new("network", "Cannot get Supabase context"), 0)
+    or errors.raise("network", message or "Cannot get Supabase context")
 end
 
 ---@param workspacePath? string

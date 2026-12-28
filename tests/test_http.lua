@@ -1,8 +1,10 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
 local async = require("discourse-graphs.lib.async")
+local authSession = require("discourse-graphs.lib.authSession")
 local http = require("discourse-graphs.lib.http")
-local localStorage = require("discourse-graphs.host.localStorage")
+local httpRequest = require("discourse-graphs.lib.httpRequest")
+local localStorage = require("discourse-graphs.lib.localStorage")
 
 local eq = MiniTest.expect.equality
 
@@ -15,7 +17,7 @@ local SECRET_TOKEN = "secret-access-token"
 local TRICKY_BODY = '{"text":"line one\\nquote \\" backslash \\\\ é","n":1}'
 
 local makeClient = function(capture)
-  local client = http.createClient({
+  local client = authSession.createClient({
     supabaseUrl = capture.url .. "/",
     supabasePublishableKey = "publishable",
   })
@@ -29,7 +31,7 @@ end
 T["http: the body reaches the server byte for byte"] = function()
   local capture = startServer(toResponse("200 OK", '{"ok":true}'))
   local err, response = support.await(function(callback)
-    http.request({
+    httpRequest.request({
       method = "POST",
       url = capture.url .. "/echo?select=a,b",
       headers = { ["Content-Type"] = "application/json" },
@@ -83,7 +85,7 @@ T["http: an unreachable server is a network error"] = function()
   local port = server:getsockname().port
   server:close()
   local err = support.await(function(callback)
-    http.request({
+    httpRequest.request({
       method = "GET",
       url = "http://127.0.0.1:" .. port .. "/",
       timeoutSeconds = 5,
@@ -98,7 +100,7 @@ T["http: a server that never answers times out"] = function()
   server:listen(1, function() end)
   support.closeAfterCase(server)
   local err = support.await(function(callback)
-    http.request({
+    httpRequest.request({
       method = "GET",
       url = "http://127.0.0.1:" .. server:getsockname().port .. "/",
       timeoutSeconds = 1,
@@ -204,7 +206,7 @@ local makeStoredClient = function(capture, expiresIn)
       user = { id = "1", email = "a@b.c" },
     })
   )
-  return http.createClient({
+  return authSession.createClient({
     supabaseUrl = capture.url,
     supabasePublishableKey = "publishable",
     storageKey = STORAGE_KEY,
@@ -213,7 +215,7 @@ end
 
 local getSession = function(client)
   return support.await(function(callback)
-    http.getSession(client, callback)
+    authSession.getSession(client, callback)
   end)
 end
 
@@ -277,7 +279,7 @@ end
 T["http: request bodies keep empty objects, nulls and integers"] = function()
   local json = require("discourse-graphs.lib.json")
   eq(
-    http.encodeBody({
+    httpRequest.encodeBody({
       empty = json.object({}),
       list = {},
       missing = vim.NIL,

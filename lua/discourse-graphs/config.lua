@@ -73,7 +73,7 @@ local KNOWN_OPTIONS = {
 local setupOptions = {}
 
 local fail = function(message)
-  error(errors.new("invalidConfig", "discourse-graphs: " .. message), 0)
+  errors.raise("invalidConfig", "discourse-graphs: " .. message)
 end
 
 local checkKnownKeys = function(options, knownKeys, prefix)

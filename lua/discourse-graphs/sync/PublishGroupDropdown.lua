@@ -1,6 +1,6 @@
 local errors = require("discourse-graphs.lib.errors")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local publishGroupSelection =
   require("discourse-graphs.sync.publishGroupSelection")
 local PublishGroupSuggestModal =

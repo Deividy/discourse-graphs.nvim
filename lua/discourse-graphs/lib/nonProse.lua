@@ -333,12 +333,12 @@ local openFence = function(scanner, line, fence)
   markFrom(scanner, line, 1)
 end
 
-local scanListItem = function(scanner, line, indent, position, marker)
+local scanListItem = function(scanner, line, item)
   scanner.isInList = true
   scanner.isInQuote = false
   scanner.codeTicks = 0
-  table.insert(scanner.listIndents, indent + #marker)
-  local textStart = position + #marker
+  table.insert(scanner.listIndents, item.indent + #item.marker)
+  local textStart = item.position + #item.marker
   local taskBox = line:match(TASK_BOX, textStart)
   textStart = textStart + (taskBox and #taskBox or 0)
   local fence = findFence(line:sub(textStart))
@@ -385,7 +385,11 @@ local scanBlock = function(scanner, line)
     and not isRule(text)
     and matchAny(LIST_MARKERS, text)
   if marker then
-    scanListItem(scanner, line, indent, position, marker)
+    scanListItem(
+      scanner,
+      line,
+      { indent = indent, position = position, marker = marker }
+    )
     return
   end
   local fence = canStartBlock and findFence(text)

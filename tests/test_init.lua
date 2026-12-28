@@ -67,7 +67,7 @@ T["init: a markdown file in a workspace loads the workspace once"] = function()
 end
 
 T["init: an error while a note opens is shown, not thrown"] = function()
-  local notice = require("discourse-graphs.host.notice").notice
+  local notice = require("discourse-graphs.lib.notice").notice
   local autocmd = vim.api.nvim_create_autocmd("BufReadPost", {
     callback = function()
       notice("Refused", nil, vim.log.levels.ERROR)

@@ -4,6 +4,9 @@ local http = require("discourse-graphs.lib.http")
 local importRelations = require("discourse-graphs.import.importRelations")
 local json = require("discourse-graphs.lib.json")
 local lists = require("discourse-graphs.lib.lists")
+local QueryEngine = require("discourse-graphs.search.QueryEngine")
+local relationsStore = require("discourse-graphs.relations.relationsStore")
+local remoteInfo = require("discourse-graphs.import.remoteInfo")
 local rid = require("discourse-graphs.sync.rid")
 local schemaMatching = require("discourse-graphs.schema.schemaMatching")
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
@@ -64,7 +67,6 @@ end
 
 local collectNodeTypes = function(state, client)
   local plugin = state.plugin
-  local importNodes = require("discourse-graphs.import.importNodes")
   local seenNodeTypeIds = {}
   for _, nodeType in ipairs(plugin.settings.nodeTypes) do
     state.nodeTypeIdToName[nodeType.id] = nodeType.name
@@ -75,7 +77,7 @@ local collectNodeTypes = function(state, client)
       return node.nodeInstanceId
     end, state.nodesBySpace[spaceId])
     local _, infoByInstance =
-      async.call(importNodes.fetchNodeImportInfoForInstances, {
+      async.call(remoteInfo.fetchNodeImportInfoForInstances, {
         client = client,
         spaceId = spaceId,
         nodeInstanceIds = nodeInstanceIds,
@@ -250,13 +252,59 @@ local toTriplet = function(state, match, lookups)
     }
 end
 
+local getRelationEndpoints = function(state, client, localSpaceId)
+  local plugin = state.plugin
+  local _, spaceInfoById =
+    async.call(remoteInfo.getSpaceInfoFromIds, client, state.spaceIds)
+  local importedInfo = async.await(relationsStore.getImportedNodesInfo, {
+    queryEngine = QueryEngine.new(plugin),
+    plugin = plugin,
+    client = client,
+  })
+  local nodeKeys, keyToRid = importedInfo.nodeKeys, importedInfo.keyToRid
+  for _, spaceId in ipairs(state.spaceIds) do
+    local spaceUri = (spaceInfoById[spaceId] or {}).url
+    for _, node in ipairs(spaceUri and state.nodesBySpace[spaceId] or {}) do
+      local key = string.format("%s:%s", spaceId, node.nodeInstanceId)
+      nodeKeys[key] = true
+      keyToRid[key] = keyToRid[key]
+        or rid.spaceUriAndLocalIdToRid(spaceUri, node.nodeInstanceId, "note")
+    end
+  end
+  return {
+    nodeKeys = nodeKeys,
+    keyToRid = keyToRid,
+    keyToRelationEndpointId = vim.tbl_extend(
+      "force",
+      {},
+      keyToRid,
+      relationsStore.getLocalNodeKeyToEndpointId(plugin, localSpaceId)
+    ),
+  }
+end
+
+local listTriplets = function(state, client, matchingRelations)
+  local conceptIdToSchemaId, nodeSchemaIdToInfo =
+    fetchNodeSchemas(state, client, matchingRelations)
+  local isListed = {}
+  local triplets = {}
+  for _, match in ipairs(matchingRelations) do
+    local key, triplet = toTriplet(state, match, {
+      conceptIdToSchemaId = conceptIdToSchemaId,
+      nodeSchemaIdToInfo = nodeSchemaIdToInfo,
+    })
+    if key and not isListed[key] then
+      isListed[key] = true
+      table.insert(triplets, triplet)
+    end
+  end
+  return triplets
+end
+
 local computeImportPreview = function(params)
   local plugin, selectedNodes = params.plugin, params.selectedNodes
-  local relationsStore = require("discourse-graphs.relations.relationsStore")
   local client = supabaseContext.needClient(plugin)
-  local context = supabaseContext.needContext(plugin)
-  local importNodes = require("discourse-graphs.import.importNodes")
-
+  local localSpaceId = supabaseContext.needContext(plugin).spaceId
   local spaceIds, nodesBySpace = lists.groupBy(selectedNodes, "spaceId")
   local state = {
     plugin = plugin,
@@ -269,72 +317,28 @@ local computeImportPreview = function(params)
     relSchemaIdToLocalId = {},
     newRelationTypeSchemas = {},
   }
-  local _, spaceInfoById =
-    async.call(importNodes.getSpaceInfoFromIds, client, spaceIds)
   collectNodeTypes(state, client)
-
-  local queryEngine = require("discourse-graphs.search.QueryEngine").new(plugin)
-  local infoError, importedInfo =
-    async.call(relationsStore.getImportedNodesInfo, {
-      queryEngine = queryEngine,
-      plugin = plugin,
-      client = client,
-    })
-  if infoError then
-    error(infoError, 0)
-  end
-  local nodeKeys, keyToRid = importedInfo.nodeKeys, importedInfo.keyToRid
-  for _, spaceId in ipairs(spaceIds) do
-    local spaceUri = (spaceInfoById[spaceId] or {}).url
-    for _, node in ipairs(spaceUri and nodesBySpace[spaceId] or {}) do
-      local key = string.format("%s:%s", spaceId, node.nodeInstanceId)
-      nodeKeys[key] = true
-      keyToRid[key] = keyToRid[key]
-        or rid.spaceUriAndLocalIdToRid(spaceUri, node.nodeInstanceId, "note")
-    end
-  end
-
-  local keyToRelationEndpointId = vim.tbl_extend(
-    "force",
-    {},
-    keyToRid,
-    relationsStore.getLocalNodeKeyToEndpointId(plugin, context.spaceId)
-  )
+  local endpoints = getRelationEndpoints(state, client, localSpaceId)
   local _, relationInstances =
     async.call(importRelations.fetchRelationInstancesForImport, {
       client = client,
-      localSpaceId = context.spaceId,
+      localSpaceId = localSpaceId,
       spaceIds = spaceIds,
       nodeConceptIds = state.selectedNodeConceptIds,
     })
   local matchingRelations =
-    findMatchingRelations(relationInstances, keyToRelationEndpointId)
+    findMatchingRelations(relationInstances, endpoints.keyToRelationEndpointId)
   collectRelationTypes(state, client, matchingRelations)
-  local conceptIdToSchemaId, nodeSchemaIdToInfo =
-    fetchNodeSchemas(state, client, matchingRelations)
-
-  local seenTriplets = {}
-  local relationTriplets = {}
-  for _, match in ipairs(matchingRelations) do
-    local tripletKey, triplet = toTriplet(state, match, {
-      conceptIdToSchemaId = conceptIdToSchemaId,
-      nodeSchemaIdToInfo = nodeSchemaIdToInfo,
-    })
-    if tripletKey and not seenTriplets[tripletKey] then
-      seenTriplets[tripletKey] = true
-      table.insert(relationTriplets, triplet)
-    end
-  end
 
   return {
     selectedNodeCount = #selectedNodes,
     newNodeTypeSchemas = state.newNodeTypeSchemas,
     relationInstanceCount = #matchingRelations,
     newRelationTypeSchemas = state.newRelationTypeSchemas,
-    relationTriplets = relationTriplets,
-    nodeKeys = nodeKeys,
-    keyToRid = keyToRid,
-    keyToRelationEndpointId = keyToRelationEndpointId,
+    relationTriplets = listTriplets(state, client, matchingRelations),
+    nodeKeys = endpoints.nodeKeys,
+    keyToRid = endpoints.keyToRid,
+    keyToRelationEndpointId = endpoints.keyToRelationEndpointId,
     relationInstances = relationInstances,
   }
 end

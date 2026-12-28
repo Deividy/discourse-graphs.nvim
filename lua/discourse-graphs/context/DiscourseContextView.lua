@@ -1,5 +1,3 @@
-local RelationshipSection =
-  require("discourse-graphs.relations.RelationshipSection")
 local codeReferences = require("discourse-graphs.code.codeReferences")
 local colorUtils = require("discourse-graphs.lib.colorUtils")
 local config = require("discourse-graphs.config")
@@ -9,13 +7,16 @@ local discourseLinkFrontmatter =
 local errors = require("discourse-graphs.lib.errors")
 local getSourceDates =
   require("discourse-graphs.context.sourceDates").getSourceDates
-local notice = require("discourse-graphs.host.notice").notice
+local groupAccess = require("discourse-graphs.sync.groupAccess")
+local importNodes = require("discourse-graphs.import.importNodes")
+local notice = require("discourse-graphs.lib.notice").notice
 local pluginRegistry = require("discourse-graphs.plugin")
-local publishNode = require("discourse-graphs.sync.publishNode")
+local RelationshipSection =
+  require("discourse-graphs.relations.RelationshipSection")
 local relationsIndex = require("discourse-graphs.relations.relationsIndex")
 local setLines = require("discourse-graphs.ui.setLines").setLines
-local typeUtils = require("discourse-graphs.schema.typeUtils")
 local types = require("discourse-graphs.types")
+local typeUtils = require("discourse-graphs.schema.typeUtils")
 local values = require("discourse-graphs.lib.values")
 local workspace = require("discourse-graphs.host.workspace")
 
@@ -144,7 +145,7 @@ local addHeader = function(content, state, frontmatter)
 
   if not isTruthy(frontmatter.importedFromRid) then
     if plugin.settings.syncModeEnabled then
-      local groupCount = #publishNode.getPublishedToGroups(frontmatter)
+      local groupCount = #groupAccess.getPublishedToGroups(frontmatter)
       local label = groupCount > 0
           and string.format("Published (%d)", groupCount)
         or PUBLISH_LABEL
@@ -348,7 +349,6 @@ local handleRefresh = function()
   if not activeFile or state.isRefreshing then
     return
   end
-  local importNodes = require("discourse-graphs.import.importNodes")
 
   state.isRefreshing = true
   updateView()

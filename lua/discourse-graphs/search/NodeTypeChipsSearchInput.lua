@@ -1,3 +1,4 @@
+local highlights = require("discourse-graphs.ui.highlights")
 local lists = require("discourse-graphs.lib.lists")
 local nodeTypeChipCompletion =
   require("discourse-graphs.search.nodeTypeChipCompletion")
@@ -278,9 +279,7 @@ end
 ---@param params { bufnr: integer, winid: integer, nodeTypes: DiscourseNode[], getSelectedNodeTypeIds: fun(): string[], onSelectedNodeTypeIdsChange: fun(ids: string[]), onQueryChange: fun(query: string), onFocusChange: fun() }
 ---@return NodeTypeChipsSearchInput
 function M.new(params)
-  for name, link in pairs(HIGHLIGHTS) do
-    vim.api.nvim_set_hl(0, name, { link = link, default = true })
-  end
+  highlights.setDefaults(HIGHLIGHTS)
   return vim.tbl_extend("force", params, { replacesQuery = false })
 end
 

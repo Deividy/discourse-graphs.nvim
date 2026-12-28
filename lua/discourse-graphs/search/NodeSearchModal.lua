@@ -1,50 +1,30 @@
-local QueryEngine = require("discourse-graphs.search.QueryEngine")
-local NodeDisplayOptionsMenu =
-  require("discourse-graphs.search.NodeDisplayOptionsMenu")
-local NodeSortMenu = require("discourse-graphs.search.NodeSortMenu")
-local NodeTypeChipsSearchInput =
-  require("discourse-graphs.search.NodeTypeChipsSearchInput")
-local NodeTypeFilterMenu = require("discourse-graphs.search.NodeTypeFilterMenu")
-local SearchDropdown = require("discourse-graphs.ui.SearchDropdown")
 local discourseNodeAuthor =
   require("discourse-graphs.search.discourseNodeAuthor")
 local discourseNodeSort = require("discourse-graphs.search.discourseNodeSort")
 local editorInsertTarget = require("discourse-graphs.search.editorInsertTarget")
 local errors = require("discourse-graphs.lib.errors")
-local formatFooter =
-  require("discourse-graphs.search.NodeSearchFooter").formatFooter
-local formatTimestamp =
-  require("discourse-graphs.lib.localeDate").formatTimestamp
 local getNodeTypeBadge =
   require("discourse-graphs.nodes.nodeTypeBadge").getNodeTypeBadge
-local jsString = require("discourse-graphs.lib.jsString")
+local highlights = require("discourse-graphs.ui.highlights")
+local NodeDisplayOptionsMenu =
+  require("discourse-graphs.search.NodeDisplayOptionsMenu")
+local nodeSearchView = require("discourse-graphs.search.nodeSearchView")
+local NodeSortMenu = require("discourse-graphs.search.NodeSortMenu")
+local NodeTypeChipsSearchInput =
+  require("discourse-graphs.search.NodeTypeChipsSearchInput")
+local NodeTypeFilterMenu = require("discourse-graphs.search.NodeTypeFilterMenu")
 local nodeTypeHighlights = require("discourse-graphs.nodes.nodeTypeHighlights")
-local notice = require("discourse-graphs.host.notice").notice
-local scratchView = require("discourse-graphs.ui.scratchView")
-local setLines = require("discourse-graphs.ui.setLines").setLines
-local splitFrontmatter =
-  require("discourse-graphs.host.frontmatter").splitFrontmatter
-local workspace = require("discourse-graphs.host.workspace")
+local notice = require("discourse-graphs.lib.notice").notice
+local QueryEngine = require("discourse-graphs.search.QueryEngine")
+local SearchDropdown = require("discourse-graphs.ui.SearchDropdown")
 
 local M = {}
 
 local MAX_VISIBLE_RESULTS = 50
 local SEARCH_DEBOUNCE_MS = 250
 local CONTEXT = "Open node search"
-local LOADING = "Loading discourse nodes…"
-local NO_RESULTS = "No results"
-local EMPTY_NOTE = "This note is empty."
-local NO_SELECTION = "Select a result to preview it."
-local BADGE_COLUMN_WIDTH = 5
-local MAX_WIDTH_COLUMNS = 110
-local MAX_HEIGHT_LINES = 24
-local SCREEN_MARGIN_COLUMNS = 4
-local SCREEN_MARGIN_LINES = 8
-local PROMPT_HEIGHT_LINES = 1
 local BORDER_LINES = 2
-local LIST_WIDTH_RATIO_WITH_PREVIEW = 0.4
 local AUGROUP = "discourse-graphs-node-search"
-local NAMESPACE = vim.api.nvim_create_namespace("discourse-graphs-node-search")
 
 local OPEN_COMMANDS = {
   edit = { cmd = "edit" },
@@ -109,9 +89,7 @@ local indexNodeTypesById = function(plugin)
 end
 
 local defineHighlights = function(plugin)
-  for name, link in pairs(HIGHLIGHTS) do
-    vim.api.nvim_set_hl(0, name, { link = link, default = true })
-  end
+  highlights.setDefaults(HIGHLIGHTS)
   nodeTypeHighlights.define(plugin.settings.nodeTypes)
 end
 
@@ -158,295 +136,10 @@ function M.getResults(modal)
   return rows
 end
 
-local getActiveResult = function(modal)
-  return modal.results[modal.activeIndex] or modal.results[1]
-end
-
-local isActiveResultLinkable = function(modal)
-  local activeResult = getActiveResult(modal)
-  return activeResult ~= nil and activeResult.tagLine == nil
-end
-
-local isMounted = function(modal)
-  return modal.promptWinid ~= nil
-    and vim.api.nvim_win_is_valid(modal.promptWinid)
-end
-
-local formatModalFooter = function(modal)
-  local isReady = modal.nodesState.status == "ready"
-  return formatFooter({
-    canAct = isReady and getActiveResult(modal) ~= nil,
-    canInsertLink = modal.insertTarget ~= nil,
-    isActiveResultLinkable = isActiveResultLinkable(modal),
-    isPreviewOpen = modal.isPreviewOpen,
-    isPreviewToggleVisible = NodeTypeChipsSearchInput.isCaretAtEnd(modal.input),
-  })
-end
-
-local formatListTitle = function(modal)
-  local parts = {
-    NodeSortMenu.formatTitle({
-      sortKey = modal.sortKey,
-      direction = modal.sortDirection,
-    }),
-  }
-  if modal.showCandidates then
-    table.insert(parts, NodeDisplayOptionsMenu.SHOW_CANDIDATES_LABEL)
-  end
-  return " " .. table.concat(parts, " · ") .. " "
-end
-
-local formatFilterTrigger = function(modal)
-  local nodeTypes = modal.plugin.settings.nodeTypes
-  if #nodeTypes == 0 then
-    return NodeTypeFilterMenu.NO_NODE_TYPES
-  end
-  local label = string.format(
-    "%s %s",
-    NodeTypeFilterMenu.TOGGLE_KEY,
-    NodeTypeFilterMenu.TITLE
-  )
-  local isFilterActive = NodeTypeFilterMenu.isFilterActive({
-    nodeTypes = nodeTypes,
-    selectedNodeTypeIds = modal.selectedNodeTypeIds,
-  })
-  if not isFilterActive then
-    return label
-  end
-  return string.format("%s, %d selected", label, #modal.selectedNodeTypeIds)
-end
-
-local formatPromptTitle = function(modal)
-  return string.format(
-    " %s  %s %s  %s %s ",
-    formatFilterTrigger(modal),
-    NodeSortMenu.TOGGLE_KEY,
-    NodeSortMenu.TITLE,
-    NodeDisplayOptionsMenu.TOGGLE_KEY,
-    NodeDisplayOptionsMenu.TITLE
-  )
-end
-
-local computeLayout = function(modal)
-  local width =
-    math.min(MAX_WIDTH_COLUMNS, vim.o.columns - SCREEN_MARGIN_COLUMNS)
-  local height = math.min(MAX_HEIGHT_LINES, vim.o.lines - SCREEN_MARGIN_LINES)
-  local row = math.floor((vim.o.lines - height) / 2) - BORDER_LINES
-  local col = math.floor((vim.o.columns - width) / 2)
-  local listRow = row + PROMPT_HEIGHT_LINES + BORDER_LINES
-  local listWidth = modal.isPreviewOpen
-      and math.floor(width * LIST_WIDTH_RATIO_WITH_PREVIEW)
-    or width
-  return {
-    prompt = { row = row, col = col, width = width, height = 1 },
-    list = { row = listRow, col = col, width = listWidth, height = height },
-    preview = {
-      row = listRow,
-      col = col + listWidth + BORDER_LINES,
-      width = math.max(width - listWidth - BORDER_LINES, 1),
-      height = height,
-    },
-  }
-end
-
-local toWindowConfig = function(box, extra)
-  return vim.tbl_extend("force", {
-    relative = "editor",
-    style = "minimal",
-    border = "rounded",
-    row = math.max(box.row, 0),
-    col = box.col,
-    width = math.max(box.width, 1),
-    height = math.max(box.height, 1),
-  }, extra or {})
-end
-
-local makeScratchBuffer = function()
-  local source = workspace.getViewSource(vim.api.nvim_get_current_buf())
-  local bufnr = vim.api.nvim_create_buf(false, true)
-  workspace.setViewSource(bufnr, source)
-  vim.bo[bufnr].bufhidden = "wipe"
-  return bufnr
-end
-
-local closeWindow = function(winid)
-  if winid and vim.api.nvim_win_is_valid(winid) then
-    vim.api.nvim_win_close(winid, true)
-  end
-end
-
-local countLines = function(text)
-  return select(2, text:gsub("\n", ""))
-end
-
----@param content string
----@return string[]
----@return integer
-function M.toPreviewLines(content)
-  local text = content:gsub("\r\n", "\n")
-  local trimmed = jsString.trim(text)
-  if trimmed == "" then
-    return { EMPTY_NOTE }, 0
-  end
-  local body = splitFrontmatter(trimmed).body
-  local shown = body:gsub("^%s*\n", "")
-  local shownWithTail = shown .. text:sub(#jsString.trimEnd(text) + 1)
-  local hiddenLineCount = countLines(text) - countLines(shownWithTail)
-  return vim.split(shown, "\n", { plain = true }), hiddenLineCount
-end
-
-local formatPreviewFooter = function(modal, result)
-  local stats = workspace.stat(result.file) or { ctime = 0, mtime = 0 }
-  local authorName = discourseNodeAuthor.resolveAuthorName({
-    plugin = modal.plugin,
-    file = result.file,
-    userNames = modal.userNames,
-  })
-  return string.format(
-    " Created %s · Modified %s · %s ",
-    formatTimestamp({ epochMs = stats.ctime }),
-    formatTimestamp({ epochMs = stats.mtime }),
-    authorName
-  )
-end
-
-local renderPreview = function(modal)
-  if not modal.isPreviewOpen or not isMounted(modal) then
-    closeWindow(modal.previewWinid)
-    modal.previewWinid = nil
-    return
-  end
-
-  local result = getActiveResult(modal)
-  local layout = computeLayout(modal)
-  local config = toWindowConfig(layout.preview, {
-    title = result and (" " .. result.title .. " ") or "",
-    footer = result and formatPreviewFooter(modal, result) or "",
-    focusable = false,
-  })
-  local isOpen = modal.previewWinid
-    and vim.api.nvim_win_is_valid(modal.previewWinid)
-  if isOpen then
-    vim.api.nvim_win_set_config(modal.previewWinid, config)
-  else
-    modal.previewBufnr = makeScratchBuffer()
-    vim.bo[modal.previewBufnr].syntax = "markdown"
-    modal.previewWinid =
-      vim.api.nvim_open_win(modal.previewBufnr, false, config)
-    vim.wo[modal.previewWinid].wrap = true
-  end
-
-  local lines, hiddenLineCount = { NO_SELECTION }, 0
-  if result then
-    lines, hiddenLineCount = M.toPreviewLines(workspace.read(result.file) or "")
-  end
-  setLines(modal.previewBufnr, lines)
-  vim.api.nvim_buf_clear_namespace(modal.previewBufnr, NAMESPACE, 0, -1)
-  local taggedLine = result
-    and result.tagLine
-    and result.tagLine.line - hiddenLineCount
-  if not taggedLine or taggedLine < 0 or taggedLine >= #lines then
-    vim.api.nvim_win_set_cursor(modal.previewWinid, { 1, 0 })
-    return
-  end
-  vim.api.nvim_win_set_cursor(modal.previewWinid, { taggedLine + 1, 0 })
-  vim.api.nvim_buf_set_extmark(modal.previewBufnr, NAMESPACE, taggedLine, 0, {
-    line_hl_group = "DgSearchPreviewFlash",
-  })
-end
-
-local formatBadgeColumn = function(row)
-  return scratchView.pad(row.nodeType.badge, BADGE_COLUMN_WIDTH)
-end
-
-local formatRow = function(row)
-  return formatBadgeColumn(row) .. row.title
-end
-
-local formatCandidateDetail = function(row)
-  return string.format(
-    "#%s · %s · L%d",
-    row.tagLine.tag,
-    row.file.basename,
-    row.tagLine.line + 1
-  )
-end
-
-local decorateRow = function(modal, row, line)
-  local mark = function(col, options)
-    vim.api.nvim_buf_set_extmark(modal.listBufnr, NAMESPACE, line, col, options)
-  end
-  local getGroup = row.tagLine and nodeTypeHighlights.getColorGroup
-    or nodeTypeHighlights.getBadgeGroup
-  local titleStart = #formatBadgeColumn(row)
-  mark(0, {
-    end_col = #row.nodeType.badge,
-    hl_group = getGroup(row.nodeType.index),
-  })
-  for _, match in ipairs(row.match.matches) do
-    mark(titleStart + match[1], {
-      end_col = titleStart + match[2],
-      hl_group = "DgSearchMatch",
-    })
-  end
-  if row.tagLine then
-    mark(0, {
-      virt_text = { { formatCandidateDetail(row), "DgSearchMuted" } },
-      virt_text_pos = "eol",
-    })
-  end
-  if line + 1 == modal.activeIndex then
-    mark(0, { line_hl_group = "DgSearchActive" })
-  end
-end
-
-local formatEmptyState = function(modal)
-  if modal.nodesState.status == "loading" then
-    return LOADING
-  end
-  if modal.nodesState.status == "error" then
-    return "Could not load discourse nodes. " .. modal.nodesState.message
-  end
-  return NO_RESULTS
-end
-
-local render = function(modal)
-  if not isMounted(modal) then
-    return
-  end
-  local layout = computeLayout(modal)
-  vim.api.nvim_win_set_config(
-    modal.promptWinid,
-    toWindowConfig(layout.prompt, { title = formatPromptTitle(modal) })
-  )
-  vim.api.nvim_win_set_config(
-    modal.listWinid,
-    toWindowConfig(layout.list, {
-      title = formatListTitle(modal),
-      footer = formatModalFooter(modal),
-      focusable = false,
-    })
-  )
-  NodeTypeChipsSearchInput.render(modal.input)
-
-  vim.api.nvim_buf_clear_namespace(modal.listBufnr, NAMESPACE, 0, -1)
-  if #modal.results == 0 then
-    setLines(modal.listBufnr, { formatEmptyState(modal) })
-    renderPreview(modal)
-    return
-  end
-  setLines(modal.listBufnr, vim.tbl_map(formatRow, modal.results))
-  for index, row in ipairs(modal.results) do
-    decorateRow(modal, row, index - 1)
-  end
-  vim.api.nvim_win_set_cursor(modal.listWinid, { modal.activeIndex, 0 })
-  renderPreview(modal)
-end
-
 local refresh = function(modal)
   modal.results = M.getResults(modal)
   modal.activeIndex = 1
-  render(modal)
+  nodeSearchView.render(modal)
 end
 
 local stopTimer = function(modal)
@@ -468,9 +161,9 @@ function M.close(modal)
   if modal.dropdown then
     SearchDropdown.close(modal.dropdown)
   end
-  closeWindow(modal.promptWinid)
-  closeWindow(modal.listWinid)
-  closeWindow(modal.previewWinid)
+  nodeSearchView.closeWindow(modal.promptWinid)
+  nodeSearchView.closeWindow(modal.listWinid)
+  nodeSearchView.closeWindow(modal.previewWinid)
   modal.promptWinid = nil
   modal.listWinid = nil
   modal.previewWinid = nil
@@ -516,13 +209,13 @@ function M.moveActiveIndex(modal, delta)
   end
   local nextIndex = modal.activeIndex + delta
   modal.activeIndex = math.min(math.max(nextIndex, 1), #modal.results)
-  render(modal)
+  nodeSearchView.render(modal)
 end
 
 ---@param modal NodeSearchModal
 ---@param openKind "edit"|"tab"|"split"
 function M.openActiveResult(modal, openKind)
-  local activeResult = getActiveResult(modal)
+  local activeResult = nodeSearchView.getActiveResult(modal)
   if not activeResult then
     return
   end
@@ -553,10 +246,10 @@ end
 
 ---@param modal NodeSearchModal
 function M.insertLinkToActiveResult(modal)
-  local activeResult = getActiveResult(modal)
+  local activeResult = nodeSearchView.getActiveResult(modal)
   local canInsert = activeResult
     and modal.insertTarget
-    and isActiveResultLinkable(modal)
+    and nodeSearchView.isActiveResultLinkable(modal)
   if not canInsert then
     return
   end
@@ -585,7 +278,7 @@ end
 ---@param isPreviewOpen boolean
 function M.setPreviewOpen(modal, isPreviewOpen)
   modal.isPreviewOpen = isPreviewOpen
-  render(modal)
+  nodeSearchView.render(modal)
 end
 
 ---@param modal NodeSearchModal
@@ -629,19 +322,19 @@ end
 
 local returnToPrompt = function(modal, caret)
   modal.dropdown = nil
-  if not isMounted(modal) then
+  if not nodeSearchView.isMounted(modal) then
     return
   end
   vim.api.nvim_set_current_win(modal.promptWinid)
   local isAtEnd = caret >= #NodeTypeChipsSearchInput.getQuery(modal.input)
   vim.api.nvim_win_set_cursor(modal.promptWinid, { 1, caret })
   vim.cmd.startinsert({ bang = isAtEnd })
-  render(modal)
+  nodeSearchView.render(modal)
 end
 
 local openDropdown = function(modal, menu, params)
   local caret = vim.api.nvim_win_get_cursor(modal.promptWinid)[2]
-  local layout = computeLayout(modal)
+  local layout = nodeSearchView.computeLayout(modal)
   modal.dropdown = menu.open(vim.tbl_extend("force", params, {
     row = layout.list.row,
     right = layout.prompt.col + layout.prompt.width + BORDER_LINES,
@@ -649,7 +342,7 @@ local openDropdown = function(modal, menu, params)
       returnToPrompt(modal, caret)
     end,
   }))
-  render(modal)
+  nodeSearchView.render(modal)
 end
 
 local openTypeFilter = function(modal)
@@ -699,7 +392,7 @@ local pressRight = function(modal)
     return
   end
   local canOpenPreview = not modal.isPreviewOpen
-    and getActiveResult(modal) ~= nil
+    and nodeSearchView.getActiveResult(modal) ~= nil
     and NodeTypeChipsSearchInput.isCaretAtEnd(modal.input)
   if canOpenPreview then
     M.setPreviewOpen(modal, true)
@@ -791,12 +484,12 @@ local setKeymaps = function(modal)
 end
 
 local renderInput = function(modal)
-  if not isMounted(modal) then
+  if not nodeSearchView.isMounted(modal) then
     return
   end
   NodeTypeChipsSearchInput.render(modal.input)
   vim.api.nvim_win_set_config(modal.listWinid, {
-    footer = formatModalFooter(modal),
+    footer = nodeSearchView.formatModalFooter(modal),
   })
 end
 
@@ -842,21 +535,21 @@ local watch = function(modal)
 end
 
 local mount = function(modal)
-  local layout = computeLayout(modal)
-  modal.listBufnr = makeScratchBuffer()
+  local layout = nodeSearchView.computeLayout(modal)
+  modal.listBufnr = nodeSearchView.makeScratchBuffer()
   modal.listWinid = vim.api.nvim_open_win(
     modal.listBufnr,
     false,
-    toWindowConfig(layout.list, { focusable = false })
+    nodeSearchView.toWindowConfig(layout.list, { focusable = false })
   )
   vim.wo[modal.listWinid].wrap = false
   vim.wo[modal.listWinid].cursorline = false
 
-  modal.promptBufnr = makeScratchBuffer()
+  modal.promptBufnr = nodeSearchView.makeScratchBuffer()
   modal.promptWinid = vim.api.nvim_open_win(
     modal.promptBufnr,
     true,
-    toWindowConfig(layout.prompt)
+    nodeSearchView.toWindowConfig(layout.prompt)
   )
   modal.input = NodeTypeChipsSearchInput.new({
     bufnr = modal.promptBufnr,
@@ -933,7 +626,7 @@ function M.open(params)
   }
   activeModal = modal
   mount(modal)
-  render(modal)
+  nodeSearchView.render(modal)
   vim.cmd.redraw()
 
   modal.nodesState = loadNodes(plugin)

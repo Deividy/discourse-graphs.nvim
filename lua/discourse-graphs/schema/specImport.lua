@@ -3,7 +3,7 @@ local errors = require("discourse-graphs.lib.errors")
 local json = require("discourse-graphs.lib.json")
 local lists = require("discourse-graphs.lib.lists")
 local nativeJsonFileDialogs =
-  require("discourse-graphs.host.nativeJsonFileDialogs")
+  require("discourse-graphs.ui.nativeJsonFileDialogs")
 local pluginRegistry = require("discourse-graphs.plugin")
 local schemaFieldDiff = require("discourse-graphs.schema.schemaFieldDiff")
 local schemaMatching = require("discourse-graphs.schema.schemaMatching")
@@ -603,9 +603,7 @@ local applySelection = function(params)
       result = applyToSettings(settings, params, context)
     end
   )
-  if writeResult.error then
-    error(writeResult.error, 0)
-  end
+  errors.raiseIf(writeResult.error)
 
   vim.iter(context.warnings):each(onWarning)
   result.created.templates = templates.created

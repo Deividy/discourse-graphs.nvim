@@ -6,9 +6,9 @@ local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local jsString = require("discourse-graphs.lib.jsString")
 local lists = require("discourse-graphs.lib.lists")
 local NodeTypeModal = require("discourse-graphs.nodes.NodeTypeModal")
-local notice = require("discourse-graphs.host.notice").notice
-local pluginRegistry = require("discourse-graphs.plugin")
+local notice = require("discourse-graphs.lib.notice").notice
 local picker = require("discourse-graphs.ui.picker")
+local pluginRegistry = require("discourse-graphs.plugin")
 local typeUtils = require("discourse-graphs.schema.typeUtils")
 local values = require("discourse-graphs.lib.values")
 local workspace = require("discourse-graphs.host.workspace")
@@ -22,33 +22,10 @@ local MANIFEST_NAME = "Discourse Graph"
 local MARKDOWN_EXTENSION = "md"
 local CONVERT_INTO_ID = "convert-into"
 
----@class ModifyNodeSubmitParams
----@field nodeType DiscourseNode
----@field title string
----@field initialFile? TFile
----@field selectedExistingNode? TFile
----@field relationshipId? string
----@field relationshipTargetFile? TFile
-
----@class ModifyNodeModalParams
----@field nodeTypes DiscourseNode[]
----@field plugin DiscourseGraphPlugin
----@field onSubmit fun(params: ModifyNodeSubmitParams)
----@field initialTitle? string
----@field initialNodeType? DiscourseNode
----@field initialFile? TFile
----@field currentFile? TFile
----@field disableExistingNodeSearch? boolean
----@field codeContext? CodeContext
-
 ---@class DiscourseGraphsCommand
 ---@field id string
 ---@field name string
 ---@field callback fun(plugin: DiscourseGraphPlugin, editor: Editor, argument: string)
-
-local readFrontmatter = function(file)
-  return frontmatterUtils.getFrontmatter(file) or {}
-end
 
 local needActiveFile = function(plugin, editor)
   local file = workspace.getActiveFile(plugin, editor.bufnr)
@@ -66,43 +43,11 @@ local isSyncModeEnabled = function(plugin)
   return false
 end
 
----@param plugin DiscourseGraphPlugin
----@param editor? Editor
----@return fun(params: ModifyNodeSubmitParams): boolean
-function M.createModifyNodeModalSubmitHandler(plugin, editor)
-  return function(params)
-    local addRelationIfRequested =
-      require("discourse-graphs.relations.addRelation").addRelationIfRequested
-    local relationParams = {
-      relationshipId = params.relationshipId,
-      relationshipTargetFile = params.relationshipTargetFile,
-    }
-
-    local selectedExistingNode = params.selectedExistingNode
-    if selectedExistingNode then
-      if editor and editorUtils.canReplaceSelection(editor) then
-        editorUtils.replaceSelection(
-          editor,
-          string.format("[[%s]]", selectedExistingNode.basename)
-        )
-      end
-      addRelationIfRequested(plugin, selectedExistingNode, relationParams)
-      return true
-    end
-
-    local createNode = require("discourse-graphs.nodes.createNode")
-    local newFile = createNode.createDiscourseNode({
-      plugin = plugin,
-      nodeType = params.nodeType,
-      text = params.title,
-      editor = editor,
-    })
-    if not newFile then
-      return false
-    end
-    addRelationIfRequested(plugin, newFile, relationParams)
-    return true
-  end
+local makeSubmitHandler = function(plugin, editor)
+  return require("discourse-graphs.nodes.createOrLinkNode").makeSubmitHandler(
+    plugin,
+    editor
+  )
 end
 
 local openModifyNodeModal = function(params)
@@ -151,13 +96,13 @@ local createDiscourseNode = function(plugin, editor)
     plugin = plugin,
     currentFile = workspace.getActiveFile(plugin, editor.bufnr),
     initialTitle = selectedText,
-    onSubmit = M.createModifyNodeModalSubmitHandler(plugin, editor),
+    onSubmit = makeSubmitHandler(plugin, editor),
   })
 end
 
 local isAlreadyDiscourseNode = function(plugin, file)
   local fileNodeTypeId =
-    values.toNonEmptyString(readFrontmatter(file).nodeTypeId)
+    values.toNonEmptyString(frontmatterUtils.getProperties(file).nodeTypeId)
   return fileNodeTypeId ~= nil
     and typeUtils.getNodeTypeById(plugin, fileNodeTypeId) ~= nil
 end
@@ -281,7 +226,7 @@ local turnIntoDiscourseNode = function(plugin, editor)
       initialTitle = jsString.trim(selection),
       initialNodeType = nodeType,
       currentFile = workspace.getActiveFile(plugin, editor.bufnr),
-      onSubmit = M.createModifyNodeModalSubmitHandler(plugin, editor),
+      onSubmit = makeSubmitHandler(plugin, editor),
     })
   end)
 end
@@ -291,7 +236,8 @@ local modifyDiscourseNode = function(plugin, editor)
   if not file then
     return
   end
-  local nodeTypeId = values.toNonEmptyString(readFrontmatter(file).nodeTypeId)
+  local nodeTypeId =
+    values.toNonEmptyString(frontmatterUtils.getProperties(file).nodeTypeId)
   if not nodeTypeId then
     notice("Not a discourse node (no nodeTypeId)", INFO_NOTICE_MS)
     return
@@ -377,8 +323,8 @@ local syncNodes = function(plugin, deletesOrphans)
 end
 
 local cleanupAndSyncNodes = function(plugin)
-  local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
-  sync.cleanupOrphanedNodes(plugin, function(err)
+  local orphanedNodes = require("discourse-graphs.sync.orphanedNodes")
+  orphanedNodes.cleanupOrphanedNodes(plugin, function(err)
     if err then
       notice(
         string.format("Sync failed: %s", errors.message(err)),
@@ -395,8 +341,8 @@ local syncDiscourseNodesToSupabase = function(plugin)
   if not isSyncModeEnabled(plugin) then
     return
   end
-  local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
-  sync.findOrphans(plugin, function(err, orphanedIds)
+  local orphanedNodes = require("discourse-graphs.sync.orphanedNodes")
+  orphanedNodes.findOrphans(plugin, function(err, orphanedIds)
     if err or #orphanedIds == 0 then
       syncNodes(plugin, false)
       return
@@ -427,7 +373,7 @@ local publishDiscourseNode = function(plugin, editor)
     return
   end
 
-  local frontmatter = readFrontmatter(file)
+  local frontmatter = frontmatterUtils.getProperties(file)
   if not values.isTruthy(frontmatter.nodeTypeId) then
     notice("Not a discourse node (no nodeTypeId)", INFO_NOTICE_MS)
     return
@@ -454,9 +400,10 @@ local setTldrawViewState = function(viewType)
     if not file then
       return
     end
-    local TldrawView = require("discourse-graphs.canvas.TldrawView")
-    if not TldrawView.isCanvasFile(file) then
-      local tldraw = require("discourse-graphs.canvas.utils.tldraw")
+    local TldrawView = require("discourse-graphs.canvas.view.TldrawView")
+    local openCanvases = require("discourse-graphs.canvas.view.openCanvases")
+    if not openCanvases.isCanvasFile(file) then
+      local tldraw = require("discourse-graphs.canvas.document.tldraw")
       notice(tldraw.NOT_A_CANVAS_MESSAGE, INFO_NOTICE_MS)
       return
     end
@@ -598,7 +545,7 @@ M.COMMANDS = {
   {
     id = "create-discourse-graph-canvas",
     name = "Create new Discourse Graph canvas",
-    callback = callWithPlugin("canvas.utils.tldraw", "createCanvas"),
+    callback = callWithPlugin("canvas.document.createCanvas", "createCanvas"),
   },
   {
     id = "sync-discourse-nodes-to-supabase",
@@ -674,17 +621,20 @@ M.COMMANDS = {
   {
     id = "add-discourse-node-to-canvas",
     name = "Add discourse node to canvas",
-    callback = callWithEditor("canvas.TldrawView", "addDiscourseNode"),
+    callback = callWithEditor("canvas.actions.addToCanvas", "addDiscourseNode"),
   },
   {
     id = "add-discourse-relation-to-canvas",
     name = "Add discourse relation to canvas",
-    callback = callWithEditor("canvas.TldrawView", "addDiscourseRelation"),
+    callback = callWithEditor(
+      "canvas.actions.addToCanvas",
+      "addDiscourseRelation"
+    ),
   },
   {
     id = "open-canvas-visual-view",
     name = "Open canvas visual view",
-    callback = callWithEditor("canvas.TldrawView", "openVisualView"),
+    callback = callWithEditor("canvas.view.TldrawView", "openVisualView"),
   },
   {
     id = "open-graph-view",

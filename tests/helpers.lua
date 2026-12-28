@@ -15,6 +15,7 @@ local GUARD_FLAG = "discourse_graphs_test_guard"
 
 local temporaryFolders = {}
 local replacedModules = {}
+local stubbedFunctions = {}
 local servers = {}
 local uiSelect = vim.ui.select
 local uiInput = vim.ui.input
@@ -217,14 +218,35 @@ function M.hasLine(text)
   return false
 end
 
----@param name string
----@param module table
-function M.standIn(name, module)
-  local fullName = MODULE_PREFIX .. name
-  if replacedModules[fullName] == nil then
-    replacedModules[fullName] = package.loaded[fullName] or false
+local fillModule = function(module, content)
+  for name in pairs(module) do
+    module[name] = nil
   end
-  package.loaded[fullName] = module
+  for name, value in pairs(content) do
+    module[name] = value
+  end
+end
+
+---@param name string
+---@param content table
+function M.standIn(name, content)
+  local module = require(MODULE_PREFIX .. name)
+  replacedModules[module] = replacedModules[module]
+    or vim.tbl_extend("force", {}, module)
+  fillModule(module, content)
+end
+
+---@param name string
+---@param functions table<string, function>
+function M.stub(name, functions)
+  local module = require(MODULE_PREFIX .. name)
+  for functionName, fn in pairs(functions) do
+    table.insert(
+      stubbedFunctions,
+      { module = module, name = functionName, fn = module[functionName] }
+    )
+    module[functionName] = fn
+  end
 end
 
 ---@param results TFile[]
@@ -291,8 +313,13 @@ local restoreUi = function()
   vim.ui.select = uiSelect
   vim.ui.input = uiInput
   rawset(vim.fn, "confirm", nil)
-  for fullName, module in pairs(replacedModules) do
-    package.loaded[fullName] = module or nil
+  for index = #stubbedFunctions, 1, -1 do
+    local stubbed = stubbedFunctions[index]
+    stubbed.module[stubbed.name] = stubbed.fn
+  end
+  stubbedFunctions = {}
+  for module, content in pairs(replacedModules) do
+    fillModule(module, content)
   end
   replacedModules = {}
   for _, server in ipairs(servers) do

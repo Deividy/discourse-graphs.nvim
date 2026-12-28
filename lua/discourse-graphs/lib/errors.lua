@@ -52,6 +52,20 @@ function M.new(code, message, cause)
   )
 end
 
+---@param code DgErrorCode
+---@param message string
+---@param cause? unknown
+function M.raise(code, message, cause)
+  error(M.new(code, message, cause), 0)
+end
+
+---@param err? unknown
+function M.raiseIf(err)
+  if err then
+    error(err, 0)
+  end
+end
+
 ---@param value unknown
 ---@return boolean
 function M.is(value)
@@ -95,7 +109,7 @@ function M.guard(context, fn)
     end
 
     local err = result[2]
-    local notice = require("discourse-graphs.host.notice").notice
+    local notice = require("discourse-graphs.lib.notice").notice
     notice(
       string.format("%s failed: %s", context, M.message(err)),
       ERROR_NOTICE_MS,

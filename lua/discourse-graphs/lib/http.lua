@@ -1,189 +1,26 @@
-local console = require("discourse-graphs.lib.console")
+local authSession = require("discourse-graphs.lib.authSession")
 local errors = require("discourse-graphs.lib.errors")
+local httpRequest = require("discourse-graphs.lib.httpRequest")
 local json = require("discourse-graphs.lib.json")
-local localStorage = require("discourse-graphs.host.localStorage")
 
 local M = {}
 
 M.RETRY_DELAY_MS = 1000
-
-local REQUEST_TIMEOUT_SECONDS = 60
-local CONNECT_TIMEOUT_SECONDS = 10
-local PROCESS_GRACE_MS = 5000
 local MS_PER_SECOND = 1000
-local SESSION_EXPIRY_MARGIN_SECONDS = 90
-local REFRESH_FAILURE_COOLDOWN_SECONDS = 60
 local MAX_RETRIES = 3
 local RETRYABLE_STATUS_CODES = { 520, 503 }
 local TIMEOUT_EXIT_CODE = 28
-local FIRST_SERVER_ERROR_STATUS = 500
-local SIGNED_OUT_STATUS_CODES = { 401, 403, 404 }
 local UPLOAD_CACHE_CONTROL = "max-age=3600"
-local FIRST_SUCCESS_STATUS = 200
-local LAST_SUCCESS_STATUS = 299
-local WRITE_OUT = "\n%{http_code} %{size_header}"
-local TRAILER_PATTERN = "\n(%d+) (%d+)$"
 local JSON_CONTENT_TYPE = "application/json"
-local CONFIG_ESCAPES = {
-  ["\\"] = "\\\\",
-  ['"'] = '\\"',
-  ["\n"] = "\\n",
-  ["\r"] = "\\r",
-  ["\t"] = "\\t",
-  ["\v"] = "\\v",
-}
-local MESSAGE_KEYS = { "message", "msg", "error_description", "error" }
 local RESOLUTION_BY_IGNORE_DUPLICATES = {
   [true] = "resolution=ignore-duplicates",
   [false] = "resolution=merge-duplicates",
 }
 
----@class HttpRequest
----@field method string
----@field url string
----@field headers? table<string, string>
----@field body? string
----@field bodyFile? string
----@field timeoutSeconds? integer
-
----@class HttpResponse
----@field status integer
----@field headers table<string, string>
----@field body string
----@field data? unknown
-
----@class SupabaseSession
----@field accessToken string
----@field refreshToken string
----@field expiresAt integer
----@field userId string
----@field email string
-
----@class DGSupabaseClient
----@field supabaseUrl string
----@field supabasePublishableKey string
----@field session? SupabaseSession
----@field storageKey? string
-
 ---@class UpsertOptions
 ---@field onConflict? string
 ---@field ignoreDuplicates? boolean
 ---@field select? string
-
-local quote = function(value)
-  return '"' .. (tostring(value):gsub('[\\"\n\r\t\v]', CONFIG_ESCAPES)) .. '"'
-end
-
-local toConfig = function(request)
-  local lines = {
-    "silent",
-    "show-error",
-    "globoff",
-    "dump-header = " .. quote("-"),
-    "write-out = " .. quote(WRITE_OUT),
-    "max-time = " .. (request.timeoutSeconds or REQUEST_TIMEOUT_SECONDS),
-    "connect-timeout = " .. CONNECT_TIMEOUT_SECONDS,
-    "request = " .. quote(request.method),
-    "url = " .. quote(request.url),
-    "header = " .. quote("Expect:"),
-  }
-  local names = vim.tbl_keys(request.headers or {})
-  table.sort(names)
-  for _, name in ipairs(names) do
-    table.insert(
-      lines,
-      "header = " .. quote(string.format("%s: %s", name, request.headers[name]))
-    )
-  end
-  if request.bodyFile then
-    table.insert(lines, "data-binary = " .. quote("@" .. request.bodyFile))
-  end
-  if request.body then
-    table.insert(lines, "data-raw = " .. quote(request.body))
-  end
-  return table.concat(lines, "\n") .. "\n"
-end
-
-local parseHeaders = function(headerText)
-  local headers = {}
-  for line in vim.gsplit(headerText, "\r\n", { plain = true }) do
-    local name, value = line:match("^([^:]+):%s*(.*)$")
-    if name then
-      headers[name:lower()] = value
-    end
-  end
-  return headers
-end
-
-local decodeBody = function(body)
-  if body == "" then
-    return nil
-  end
-  local ok, data = pcall(vim.json.decode, body, {
-    luanil = { object = true, array = true },
-  })
-  if not ok then
-    return nil
-  end
-  return data
-end
-
-local toFailureMessage = function(status, body, data)
-  if type(data) == "table" then
-    for _, key in ipairs(MESSAGE_KEYS) do
-      if type(data[key]) == "string" and data[key] ~= "" then
-        return data[key]
-      end
-    end
-  end
-  if body ~= "" then
-    return string.format("Server responded with %d: %s", status, body)
-  end
-  return string.format("Server responded with %d", status)
-end
-
-local toFailure = function(status, headers, body, data)
-  local details = type(data) == "table" and data or {}
-  return errors.new("network", toFailureMessage(status, body, data), {
-    status = status,
-    retryAfter = headers["retry-after"],
-    code = details.code,
-    statusCode = details.statusCode,
-    details = details.details,
-    hint = details.hint,
-    body = body,
-  })
-end
-
-local toResult = function(completed)
-  if completed.code ~= 0 then
-    local message = vim.trim(completed.stderr or "")
-    if message == "" then
-      message = string.format("curl exited with code %d", completed.code)
-    end
-    return errors.new("network", message, { exitCode = completed.code }), nil
-  end
-
-  local output = completed.stdout or ""
-  local trailerStart, _, statusText, headerSize = output:find(TRAILER_PATTERN)
-  if not trailerStart then
-    return errors.new("network", "Unreadable response from curl", {}), nil
-  end
-  local status = tonumber(statusText)
-  local body = output:sub(tonumber(headerSize) + 1, trailerStart - 1)
-  local headers = parseHeaders(output:sub(1, tonumber(headerSize)))
-  local data = decodeBody(body)
-  if status < FIRST_SUCCESS_STATUS or status > LAST_SUCCESS_STATUS then
-    return toFailure(status, headers, body, data), nil
-  end
-  return nil,
-    {
-      status = status,
-      headers = headers,
-      body = body,
-      data = data,
-    }
-end
 
 local encodePathSegment = function(value)
   return (
@@ -236,31 +73,6 @@ local toQueryString = function(query)
   return "?" .. table.concat(pairsList, "&")
 end
 
-local toJsonValue
-toJsonValue = function(value)
-  if type(value) ~= "table" or value == vim.NIL then
-    return value
-  end
-  if not json.isObject(value) then
-    return vim.tbl_map(toJsonValue, value)
-  end
-  local keys = json.keys(value)
-  local object = json.object({}, keys)
-  for _, key in ipairs(keys) do
-    object[key] = toJsonValue(value[key])
-  end
-  return object
-end
-
-local toAuthHeaders = function(client)
-  local token = client.session and client.session.accessToken
-    or client.supabasePublishableKey
-  return {
-    apikey = client.supabasePublishableKey,
-    Authorization = "Bearer " .. token,
-  }
-end
-
 local toDataCallback = function(callback)
   return function(err, response)
     if err then
@@ -278,7 +90,7 @@ local toColumnsParameter = function(values)
   local isKnown = {}
   local columns = {}
   for _, row in ipairs(values) do
-    for _, key in ipairs(json.keys(toJsonValue(row))) do
+    for _, key in ipairs(json.keys(httpRequest.toJsonValue(row))) do
       if not isKnown[key] then
         isKnown[key] = true
         table.insert(columns, string.format('"%s"', key))
@@ -305,11 +117,12 @@ local toRetryDelay = function(err, attemptCount)
 end
 
 local requestWithRetry
+
 requestWithRetry = function(request, attemptCount, callback)
   if attemptCount > 0 then
     request.headers["X-Retry-Count"] = tostring(attemptCount)
   end
-  M.request(request, function(err, response)
+  httpRequest.request(request, function(err, response)
     local canRetry = request.method == "GET" and attemptCount < MAX_RETRIES
     if not err or not canRetry or not isRetryable(err) then
       callback(err, response)
@@ -325,8 +138,8 @@ requestWithRetry = function(request, attemptCount, callback)
 end
 
 local requestRest = function(client, params, callback)
-  M.getSession(client, function()
-    local headers = toAuthHeaders(client)
+  authSession.getSession(client, function()
+    local headers = authSession.toAuthHeaders(client)
     if params.method ~= "GET" then
       headers["Content-Type"] = JSON_CONTENT_TYPE
     end
@@ -342,170 +155,9 @@ local requestRest = function(client, params, callback)
         toQueryString(params.query)
       ),
       headers = headers,
-      body = params.values ~= nil and M.encodeBody(params.values) or nil,
+      body = params.values ~= nil and httpRequest.encodeBody(params.values)
+        or nil,
     }, 0, callback)
-  end)
-end
-
-local toStoredSession = function(session)
-  return json.encode(json.object({
-    access_token = session.accessToken,
-    refresh_token = session.refreshToken,
-    expires_at = session.expiresAt,
-    user = json.object({ id = session.userId, email = session.email }),
-  }))
-end
-
-local fromAuthData = function(data)
-  local isSession = type(data) == "table"
-    and type(data.access_token) == "string"
-    and type(data.refresh_token) == "string"
-    and type(data.expires_at or data.expires_in) == "number"
-  if not isSession then
-    return nil
-  end
-  local user = data.user or {}
-  return {
-    accessToken = data.access_token,
-    refreshToken = data.refresh_token,
-    expiresAt = data.expires_at or os.time() + data.expires_in,
-    userId = user.id,
-    email = user.email,
-  }
-end
-
-local loadSession = function(client)
-  if not client.storageKey then
-    return client.session
-  end
-  local stored = localStorage.getItem(client.storageKey)
-  client.session = stored and fromAuthData(decodeBody(stored)) or nil
-  return client.session
-end
-
-local saveSession = function(client, session)
-  client.session = session
-  client.refreshFailure = nil
-  if not client.storageKey then
-    return
-  end
-  local ok, err =
-    pcall(localStorage.setItem, client.storageKey, toStoredSession(session))
-  if not ok then
-    console.error("Could not store the session:", err)
-  end
-end
-
-local removeSession = function(client)
-  client.session = nil
-  client.refreshFailure = nil
-  if client.storageKey then
-    localStorage.removeItem(client.storageKey)
-  end
-end
-
-local requestToken = function(client, grantType, body, callback)
-  M.request({
-    method = "POST",
-    url = string.format(
-      "%s/auth/v1/token?grant_type=%s",
-      client.supabaseUrl,
-      grantType
-    ),
-    headers = {
-      apikey = client.supabasePublishableKey,
-      Authorization = "Bearer " .. client.supabasePublishableKey,
-      ["Content-Type"] = JSON_CONTENT_TYPE,
-    },
-    body = M.encodeBody(body),
-  }, function(err, response)
-    if err then
-      callback(err, nil)
-      return
-    end
-    local session = fromAuthData(response.data)
-    if not session then
-      callback(errors.new("network", "Auth session missing!", {}), nil)
-      return
-    end
-    callback(nil, session)
-  end)
-end
-
-local isRetryableAuthFailure = function(err)
-  local status = err.cause.status
-  if status then
-    return status >= FIRST_SERVER_ERROR_STATUS
-  end
-  return err.cause.exitCode ~= nil
-end
-
-local keepRefreshFailure = function(client, refreshToken, err)
-  local stored = loadSession(client)
-  local isStillValid = stored and stored.expiresAt > os.time()
-  if not isStillValid and not isRetryableAuthFailure(err) then
-    removeSession(client)
-  end
-  client.refreshFailure = {
-    refreshToken = refreshToken,
-    error = err,
-    expiresAt = os.time() + REFRESH_FAILURE_COOLDOWN_SECONDS,
-  }
-end
-
-local callRefreshToken = function(client, refreshToken, callback)
-  local failure = client.refreshFailure
-  if
-    failure
-    and failure.refreshToken == refreshToken
-    and os.time() < failure.expiresAt
-  then
-    callback(failure.error, nil)
-    return
-  end
-  if client.refreshCallbacks then
-    table.insert(client.refreshCallbacks, callback)
-    return
-  end
-  client.refreshCallbacks = { callback }
-  requestToken(
-    client,
-    "refresh_token",
-    { refresh_token = refreshToken },
-    function(err, session)
-      if err then
-        keepRefreshFailure(client, refreshToken, err)
-      else
-        saveSession(client, session)
-      end
-      local callbacks = client.refreshCallbacks
-      client.refreshCallbacks = nil
-      for _, done in ipairs(callbacks) do
-        done(err, session)
-      end
-    end
-  )
-end
-
----@param value unknown
----@return string
-function M.encodeBody(value)
-  return json.encode(toJsonValue(value))
-end
-
----@param request HttpRequest
----@param callback fun(err?: DgError, response?: HttpResponse)
-function M.request(request, callback)
-  local timeoutSeconds = request.timeoutSeconds or REQUEST_TIMEOUT_SECONDS
-  vim.system({ "curl", "--no-verbose", "--config", "-" }, {
-    stdin = toConfig(request),
-    text = false,
-    timeout = timeoutSeconds * MS_PER_SECOND + PROCESS_GRACE_MS,
-  }, function(completed)
-    local err, response = toResult(completed)
-    vim.schedule(errors.guard("Network request", function()
-      callback(err, response)
-    end))
   end)
 end
 
@@ -528,101 +180,6 @@ end
 ---@return string
 function M.toArrayLiteral(values)
   return string.format("{%s}", table.concat(vim.tbl_map(tostring, values), ","))
-end
-
----@param supabaseConfig { supabaseUrl: string, supabasePublishableKey: string, storageKey?: string }
----@return DGSupabaseClient
-function M.createClient(supabaseConfig)
-  return {
-    supabaseUrl = (supabaseConfig.supabaseUrl:gsub("/+$", "")),
-    supabasePublishableKey = supabaseConfig.supabasePublishableKey,
-    storageKey = supabaseConfig.storageKey,
-    session = nil,
-  }
-end
-
----@param client DGSupabaseClient
----@param callback fun(err?: DgError, session?: SupabaseSession)
-function M.getSession(client, callback)
-  local session = loadSession(client)
-  if
-    not session
-    or session.expiresAt - os.time() >= SESSION_EXPIRY_MARGIN_SECONDS
-  then
-    callback(nil, session)
-    return
-  end
-  callRefreshToken(client, session.refreshToken, function(err, refreshed)
-    if not err then
-      callback(nil, refreshed)
-      return
-    end
-    local stored = loadSession(client)
-    if stored and stored.expiresAt > os.time() then
-      callback(nil, stored)
-      return
-    end
-    callback(err, nil)
-  end)
-end
-
----@param client DGSupabaseClient
----@param callback fun(err?: DgError, session?: SupabaseSession)
-function M.refreshSession(client, callback)
-  M.getSession(client, function(err, session)
-    if err then
-      callback(err, nil)
-      return
-    end
-    if not session then
-      callback(errors.new("network", "Auth session missing!", {}), nil)
-      return
-    end
-    callRefreshToken(client, session.refreshToken, callback)
-  end)
-end
-
----@param client DGSupabaseClient
----@param callback fun(err?: DgError)
-function M.signOut(client, callback)
-  M.getSession(client, function(sessionError, session)
-    if sessionError then
-      callback(sessionError)
-      return
-    end
-    if not session then
-      removeSession(client)
-      callback(nil)
-      return
-    end
-    M.request({
-      method = "POST",
-      url = client.supabaseUrl .. "/auth/v1/logout?scope=global",
-      headers = toAuthHeaders(client),
-    }, function(err)
-      removeSession(client)
-      local isSignedOut = not err
-        or vim.list_contains(SIGNED_OUT_STATUS_CODES, err.cause.status)
-      callback(not isSignedOut and err or nil)
-    end)
-  end)
-end
-
----@param client DGSupabaseClient
----@param credentials { email: string, password: string }
----@param callback fun(err?: DgError, session?: SupabaseSession)
-function M.signInWithPassword(client, credentials, callback)
-  requestToken(client, "password", {
-    email = credentials.email,
-    password = credentials.password,
-  }, function(err, session)
-    if err then
-      callback(err, nil)
-      return
-    end
-    saveSession(client, session)
-    callback(nil, session)
-  end)
 end
 
 ---@param client DGSupabaseClient
@@ -787,10 +344,10 @@ end
 ---@param body table
 ---@param callback fun(err?: DgError, data?: unknown)
 function M.invoke(client, functionName, body, callback)
-  M.getSession(client, function()
-    local headers = toAuthHeaders(client)
+  authSession.getSession(client, function()
+    local headers = authSession.toAuthHeaders(client)
     headers["Content-Type"] = JSON_CONTENT_TYPE
-    M.request({
+    httpRequest.request({
       method = "POST",
       url = string.format(
         "%s/functions/v1/%s",
@@ -798,7 +355,7 @@ function M.invoke(client, functionName, body, callback)
         functionName
       ),
       headers = headers,
-      body = M.encodeBody(body),
+      body = httpRequest.encodeBody(body),
     }, toDataCallback(callback))
   end)
 end
@@ -807,12 +364,12 @@ end
 ---@param params { bucket: string, path: string, filePath: string, contentType: string }
 ---@param callback fun(err?: DgError, data?: unknown)
 function M.upload(client, params, callback)
-  M.getSession(client, function()
-    local headers = toAuthHeaders(client)
+  authSession.getSession(client, function()
+    local headers = authSession.toAuthHeaders(client)
     headers["Content-Type"] = params.contentType
     headers["Cache-Control"] = UPLOAD_CACHE_CONTROL
     headers["x-upsert"] = "false"
-    M.request({
+    httpRequest.request({
       method = "POST",
       url = string.format(
         "%s/storage/v1/object/%s/%s",
@@ -830,8 +387,8 @@ end
 ---@param params { bucket: string, path: string }
 ---@param callback fun(err?: DgError, content?: string)
 function M.download(client, params, callback)
-  M.getSession(client, function()
-    M.request({
+  authSession.getSession(client, function()
+    httpRequest.request({
       method = "GET",
       url = string.format(
         "%s/storage/v1/object/%s/%s",
@@ -839,7 +396,7 @@ function M.download(client, params, callback)
         params.bucket,
         encodePath(params.path)
       ),
-      headers = toAuthHeaders(client),
+      headers = authSession.toAuthHeaders(client),
     }, function(err, response)
       if err then
         callback(err, nil)

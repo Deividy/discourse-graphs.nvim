@@ -7,9 +7,13 @@ local http = require("discourse-graphs.lib.http")
 local json = require("discourse-graphs.lib.json")
 local lists = require("discourse-graphs.lib.lists")
 local pluginModule = require("discourse-graphs.plugin")
+local relationsFile = require("discourse-graphs.relations.relationsFile")
+local relationsStore = require("discourse-graphs.relations.relationsStore")
+local remoteInfo = require("discourse-graphs.import.remoteInfo")
 local rid = require("discourse-graphs.sync.rid")
 local schemaMatching = require("discourse-graphs.schema.schemaMatching")
 local sourceTriple = require("discourse-graphs.import.sourceTriple")
+local storeNewRelation = require("discourse-graphs.relations.storeNewRelation")
 local tldrawColors = require("discourse-graphs.lib.tldrawColors")
 local types = require("discourse-graphs.types")
 local uuidv7 = require("discourse-graphs.lib.generateUid").uuidv7
@@ -43,9 +47,7 @@ local RELATION_INSTANCE_COLUMNS = "id, space_id, source_local_id, schema_id,"
 
 local saveSettings = function(plugin, fn)
   local result = pluginModule.saveSettings(plugin, fn)
-  if result.error then
-    error(result.error, 0)
-  end
+  errors.raiseIf(result.error)
 end
 
 local mapRelationTypeToLocal = function(params)
@@ -193,26 +195,22 @@ local toRelationKey = function(concept)
 end
 
 local readLocalNodeTypeId = function(params)
-  local relationsStore = require("discourse-graphs.relations.relationsStore")
   local file = relationsStore.resolveEndpointToFile(
     params.plugin,
     params.endpointId,
     params.importedFiles
   )
   if not file then
-    error(
-      errors.new(
-        "fileNotFound",
-        "No file in this workspace for " .. params.endpointId
-      ),
-      0
+    errors.raise(
+      "fileNotFound",
+      "No file in this workspace for " .. params.endpointId
     )
   end
   local content = workspace.read(file) or ""
   local nodeTypeId =
     frontmatterUtils.parseFrontmatter(content).frontmatter.nodeTypeId
   if type(nodeTypeId) ~= "string" then
-    error(errors.new("invalidArgument", "No nodeTypeId in " .. file.path), 0)
+    errors.raise("invalidArgument", "No nodeTypeId in " .. file.path)
   end
   return nodeTypeId
 end
@@ -252,80 +250,76 @@ local fetchSchemaMap = function(client, importable)
   return schemaMap
 end
 
+local importTriple = function(params, entry, relation)
+  local plugin, rel = params.plugin, entry.rel
+  findOrCreateTriple({
+    plugin = plugin,
+    sourceNodeTypeId = readLocalNodeTypeId({
+      plugin = plugin,
+      endpointId = entry.sourceEndpointId,
+      importedFiles = params.importedFiles,
+    }),
+    destNodeTypeId = readLocalNodeTypeId({
+      plugin = plugin,
+      endpointId = entry.destEndpointId,
+      importedFiles = params.importedFiles,
+    }),
+    relationTypeId = relation.typeId,
+    importedCreatedAt = toTimestamp(rel.created),
+    importedModifiedAt = toTimestamp(rel.last_modified),
+    importedFromRid = params.sourceTripleRids[rel.id]
+      or relation.importedFromRid,
+    authorId = rel.author_id,
+  })
+end
+
 local importRelation = function(params, entry)
   local plugin, rel = params.plugin, entry.rel
-  local relationsStore = require("discourse-graphs.relations.relationsStore")
   local sourceRelationTypeId = rel.schema_id and params.schemaMap[rel.schema_id]
   if not sourceRelationTypeId then
     return false
   end
-
   local relationSpace = params.relationSpaceInfo[rel.space_id]
-  if not relationSpace then
-    error(errors.new("unknown", "Unknown space " .. rel.space_id), 0)
-  end
-
-  local mappedTypeId = mapRelationTypeToLocal({
+    or errors.raise("unknown", "Unknown space " .. rel.space_id)
+  local relationTypeId = mapRelationTypeToLocal({
     plugin = plugin,
     client = params.client,
     sourceSpaceId = rel.space_id,
     sourceSpaceUri = relationSpace.url,
     sourceRelationTypeId = sourceRelationTypeId,
   })
-  if not values.toNonEmptyString(mappedTypeId) then
+  if not values.toNonEmptyString(relationTypeId) then
     return false
   end
 
-  local mappedSourceNodeTypeId = readLocalNodeTypeId({
-    plugin = plugin,
-    endpointId = entry.sourceEndpointId,
-    importedFiles = params.importedFiles,
-  })
-  local mappedDestNodeTypeId = readLocalNodeTypeId({
-    plugin = plugin,
-    endpointId = entry.destEndpointId,
-    importedFiles = params.importedFiles,
-  })
-
-  local relationImportedFromRid = values.toNonEmptyString(rel.source_local_id)
-    and rid.spaceUriAndLocalIdToRid(
-      relationSpace.url,
-      rel.source_local_id,
-      "relation"
-    )
-  findOrCreateTriple({
-    plugin = plugin,
-    sourceNodeTypeId = mappedSourceNodeTypeId,
-    destNodeTypeId = mappedDestNodeTypeId,
-    relationTypeId = mappedTypeId,
-    importedCreatedAt = toTimestamp(rel.created),
-    importedModifiedAt = toTimestamp(rel.last_modified),
-    importedFromRid = params.sourceTripleRids[rel.id]
-      or relationImportedFromRid,
-    authorId = rel.author_id,
-  })
+  local localId = values.toNonEmptyString(rel.source_local_id)
+  local importedFromRid = localId
+    and rid.spaceUriAndLocalIdToRid(relationSpace.url, localId, "relation")
+  importTriple(
+    params,
+    entry,
+    { typeId = relationTypeId, importedFromRid = importedFromRid }
+  )
 
   local existing = relationsStore.findRelationBySourceDestinationType(
-    relationsStore.loadRelations(plugin),
-    entry.sourceEndpointId,
-    entry.destEndpointId,
-    mappedTypeId
+    relationsFile.loadRelations(plugin),
+    {
+      source = entry.sourceEndpointId,
+      destination = entry.destEndpointId,
+      type = relationTypeId,
+    }
   )
   if existing then
     return false
   end
-
-  local addError = async.call(relationsStore.addRelationNoCheck, plugin, {
-    type = mappedTypeId,
+  async.await(storeNewRelation.addRelationNoCheck, plugin, {
+    type = relationTypeId,
     source = entry.sourceEndpointId,
     destination = entry.destEndpointId,
-    importedFromRid = relationImportedFromRid or nil,
+    importedFromRid = importedFromRid,
     tentative = false,
     authorId = rel.author_id,
   })
-  if addError then
-    error(addError, 0)
-  end
   return true
 end
 
@@ -347,9 +341,8 @@ local importRelationsForImportedNodes = function(params)
     return { imported = 0, failed = #importable }
   end
 
-  local importNodes = require("discourse-graphs.import.importNodes")
   local _, relationSpaceInfo = async.call(
-    importNodes.getSpaceInfoFromIds,
+    remoteInfo.getSpaceInfoFromIds,
     params.client,
     lists.toUniqueList(vim.tbl_map(function(entry)
       return entry.rel.space_id

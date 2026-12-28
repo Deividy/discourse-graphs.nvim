@@ -1,6 +1,5 @@
 local helpers = dofile("tests/helpers.lua")
 local QueryEngine = require("discourse-graphs.search.QueryEngine")
-local console = require("discourse-graphs.lib.console")
 local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality

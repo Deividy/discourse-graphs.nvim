@@ -2,6 +2,7 @@ local helpers = dofile("tests/helpers.lua")
 local collectGraph = require("discourse-graphs.views.collectGraph").collectGraph
 local json = require("discourse-graphs.lib.json")
 local jsonld = require("discourse-graphs.views.jsonld")
+local relationsFile = require("discourse-graphs.relations.relationsFile")
 local relationsStore = require("discourse-graphs.relations.relationsStore")
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
 
@@ -102,7 +103,7 @@ end
 
 T["json-ld: only accepted relations are exported"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  local data = relationsStore.loadRelations(plugin)
+  local data = relationsFile.loadRelations(plugin)
   local count = #collectGraph(plugin).relations
   local countExported = function(tentative)
     for id in pairs(data.relations) do

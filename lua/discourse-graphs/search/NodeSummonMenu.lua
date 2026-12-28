@@ -1,14 +1,15 @@
-local fileManager = require("discourse-graphs.host.fileManager")
-local QueryEngine = require("discourse-graphs.search.QueryEngine")
-local NodeTypeFilterMenu = require("discourse-graphs.search.NodeTypeFilterMenu")
-local SearchDropdown = require("discourse-graphs.ui.SearchDropdown")
 local editorUtils = require("discourse-graphs.host.editor")
 local errors = require("discourse-graphs.lib.errors")
+local fileManager = require("discourse-graphs.host.fileManager")
 local groupNodesForSummonMenu =
   require("discourse-graphs.search.nodeSummonResults").groupNodesForSummonMenu
+local highlights = require("discourse-graphs.ui.highlights")
 local jsString = require("discourse-graphs.lib.jsString")
 local lists = require("discourse-graphs.lib.lists")
+local NodeTypeFilterMenu = require("discourse-graphs.search.NodeTypeFilterMenu")
 local nodeTypeHighlights = require("discourse-graphs.nodes.nodeTypeHighlights")
+local QueryEngine = require("discourse-graphs.search.QueryEngine")
+local SearchDropdown = require("discourse-graphs.ui.SearchDropdown")
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
@@ -507,9 +508,7 @@ end
 ---@return NodeSummonMenu
 function M.openNodeSummonMenu(options)
   M.closeNodeSummonMenu()
-  for name, link in pairs(HIGHLIGHTS) do
-    vim.api.nvim_set_hl(0, name, { link = link, default = true })
-  end
+  highlights.setDefaults(HIGHLIGHTS)
   SearchDropdown.defineHighlights()
 
   local plugin = options.plugin

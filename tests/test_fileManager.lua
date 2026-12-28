@@ -171,9 +171,15 @@ T["generateMarkdownLink: a subpath and an alias are written"] = function()
   local generate = function(...)
     return fileManager.generateMarkdownLink(plugin, claim, ...)
   end
-  eq(generate("", "#Top", "it"), "[[" .. CLAIM_NAME .. "#Top|it]]")
-  eq(generate(CLAIM_PATH, "#Top"), "[[#Top]]")
-  eq(generate("", "", CLAIM_NAME:upper()), "[[" .. CLAIM_NAME:upper() .. "]]")
+  eq(
+    generate("", { subpath = "#Top", alias = "it" }),
+    "[[" .. CLAIM_NAME .. "#Top|it]]"
+  )
+  eq(generate(CLAIM_PATH, { subpath = "#Top" }), "[[#Top]]")
+  eq(
+    generate("", { alias = CLAIM_NAME:upper() }),
+    "[[" .. CLAIM_NAME:upper() .. "]]"
+  )
 end
 
 T["renameFile: every kind of link to the file follows the rename"] = function()

@@ -1,9 +1,10 @@
 local console = require("discourse-graphs.lib.console")
 local errors = require("discourse-graphs.lib.errors")
+local fileChangeListener = require("discourse-graphs.host.fileChangeListener")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
-local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
 local getNodeTypeById =
   require("discourse-graphs.schema.typeUtils").getNodeTypeById
+local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
 local values = require("discourse-graphs.lib.values")
 local workspace = require("discourse-graphs.host.workspace")
 
@@ -180,7 +181,6 @@ function M.initialize(plugin)
   if plugin.settings.syncModeEnabled ~= true then
     return
   end
-  local fileChangeListener = require("discourse-graphs.host.fileChangeListener")
 
   local state = {
     plugin = plugin,

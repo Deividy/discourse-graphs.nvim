@@ -1,8 +1,8 @@
 local helpers = dofile("tests/helpers.lua")
-local DiscourseContextPopover =
-  require("discourse-graphs.context.DiscourseContextPopover")
 local discourseContextBadge =
   require("discourse-graphs.context.discourseContextBadge")
+local DiscourseContextPopover =
+  require("discourse-graphs.context.DiscourseContextPopover")
 local editorUtils = require("discourse-graphs.host.editor")
 local overlayExtension =
   require("discourse-graphs.context.discourseContextOverlayExtension")
@@ -13,6 +13,7 @@ local overlayRefresh =
 local registerCommands = require("discourse-graphs.commands.registerCommands")
 local relationsIndex = require("discourse-graphs.relations.relationsIndex")
 local relationsStore = require("discourse-graphs.relations.relationsStore")
+local storeNewRelation = require("discourse-graphs.relations.storeNewRelation")
 local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
@@ -173,7 +174,7 @@ T["overlay: a new relation updates the count after the debounce"] = function()
   local plugin, bufnr = attach(helpers.makeWorkspace(), PLAIN_PATH)
   eq(overlayRefresh.REFRESH_DEBOUNCE_MS, 300)
   require("discourse-graphs.sync.supabaseContext").getWorkspaceId(plugin)
-  relationsStore.addRelationNoCheck(plugin, {
+  storeNewRelation.addRelationNoCheck(plugin, {
     type = OPPOSES,
     source = SOURCE_ID,
     destination = QUESTION_ID,
@@ -268,7 +269,7 @@ T["popover: the empty message goes away with the first relation"] = function()
     plugin,
     "DiscourseGraph/EVD - A five ounce bird cannot carry a one pound coconut.md"
   )
-  relationsStore.addRelationNoCheck(plugin, {
+  storeNewRelation.addRelationNoCheck(plugin, {
     type = OPPOSES,
     source = relationsStore.getNodeInstanceIdForFile(plugin, evidence),
     destination = QUESTION_ID,

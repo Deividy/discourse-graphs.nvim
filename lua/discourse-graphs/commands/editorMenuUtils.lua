@@ -8,7 +8,7 @@ local maskNonProse = require("discourse-graphs.lib.maskNonProse").maskNonProse
 local metadataCache = require("discourse-graphs.host.metadataCache")
 local workspace = require("discourse-graphs.host.workspace")
 
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 
 local M = {}
 

@@ -1,8 +1,8 @@
-local canvasRecords = require("discourse-graphs.canvas.utils.canvasRecords")
-local indexKey = require("discourse-graphs.canvas.utils.indexKey")
+local canvasRecords = require("discourse-graphs.canvas.document.canvasRecords")
+local indexKey = require("discourse-graphs.canvas.document.indexKey")
 local relationShape =
   require("discourse-graphs.canvas.shapes.DiscourseRelationShape")
-local relationUtils = require("discourse-graphs.canvas.utils.relationUtils")
+local relationUtils = require("discourse-graphs.canvas.shapes.relationUtils")
 
 local M = {}
 

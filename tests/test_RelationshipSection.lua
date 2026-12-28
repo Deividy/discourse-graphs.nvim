@@ -1,10 +1,10 @@
 local helpers = dofile("tests/helpers.lua")
 local addRelation = require("discourse-graphs.relations.addRelation")
-local RelationshipSection =
-  require("discourse-graphs.relations.RelationshipSection")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
 local json = require("discourse-graphs.lib.json")
-local relationsStore = require("discourse-graphs.relations.relationsStore")
+local RelationshipSection =
+  require("discourse-graphs.relations.RelationshipSection")
+local storeNewRelation = require("discourse-graphs.relations.storeNewRelation")
 local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality
@@ -241,13 +241,13 @@ end
 T["render: the info text names the author or the space alone"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
-  relationsStore.addRelationNoCheck(plugin, {
+  storeNewRelation.addRelationNoCheck(plugin, {
     type = INFORMS,
     source = SOURCE_ID,
     destination = QUESTION_ID,
     authorId = 3,
   })
-  relationsStore.addRelationNoCheck(plugin, {
+  storeNewRelation.addRelationNoCheck(plugin, {
     type = OPPOSES,
     source = SOURCE_ID,
     destination = QUESTION_ID,

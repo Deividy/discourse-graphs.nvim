@@ -1,5 +1,5 @@
 local errors = require("discourse-graphs.lib.errors")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local scratchView = require("discourse-graphs.ui.scratchView")
 local SchemaSelectionPanel =
   require("discourse-graphs.schema.SchemaSelectionPanel")

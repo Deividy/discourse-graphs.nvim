@@ -2,7 +2,7 @@ local async = require("discourse-graphs.lib.async")
 local config = require("discourse-graphs.config")
 local console = require("discourse-graphs.lib.console")
 local errors = require("discourse-graphs.lib.errors")
-local http = require("discourse-graphs.lib.http")
+local httpRequest = require("discourse-graphs.lib.httpRequest")
 local values = require("discourse-graphs.lib.values")
 local workspace = require("discourse-graphs.host.workspace")
 
@@ -49,26 +49,23 @@ local toApiError = function(err, batchNumber)
 end
 
 local fetchEmbeddingBatch = function(nextApiRoot, batch, batchNumber)
-  local err, response = async.call(http.request, {
+  local err, response = async.call(httpRequest.request, {
     method = "POST",
     url = nextApiRoot .. EMBEDDINGS_PATH,
     headers = { ["Content-Type"] = "application/json" },
-    body = http.encodeBody({ input = batch }),
+    body = httpRequest.encodeBody({ input = batch }),
   })
   if err then
     error(toApiError(err, batchNumber), 0)
   end
   local data = response.data
   if type(data) ~= "table" or not vim.islist(data.data or false) then
-    error(
-      errors.new(
-        "network",
-        string.format(
-          "Invalid API response format for batch %d. Expected 'data' array.",
-          batchNumber
-        )
-      ),
-      0
+    errors.raise(
+      "network",
+      string.format(
+        "Invalid API response format for batch %d. Expected 'data' array.",
+        batchNumber
+      )
     )
   end
   return vim.tbl_map(function(item)
@@ -94,16 +91,13 @@ local fetchEmbeddings = function(texts)
     )
   end
   if #texts ~= #allEmbeddings then
-    error(
-      errors.new(
-        "network",
-        string.format(
-          "Mismatch between nodes (%d) and embeddings (%d)",
-          #texts,
-          #allEmbeddings
-        )
-      ),
-      0
+    errors.raise(
+      "network",
+      string.format(
+        "Mismatch between nodes (%d) and embeddings (%d)",
+        #texts,
+        #allEmbeddings
+      )
     )
   end
   return allEmbeddings

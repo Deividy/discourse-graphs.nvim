@@ -3,19 +3,19 @@ local M = {}
 local EXTENSIONS = {
   "templates.templateSettingsSync",
   "nodes.nodeTypeIdPropertyWidget",
-  "sync.syncDgNodesToSupabase",
+  "sync.syncMode",
   "host.fileChangeListener",
   "relations.relationsIndex",
   "code.codeReferences",
   "context.discourseContextOverlayExtension",
   "nodes.tagNodeHandler",
   "search.nodeSummonExtension",
-  "canvas.TldrawView",
+  "canvas.view.TldrawView",
 }
 
 local DEFAULT_FAILURE = "Failed to load plugin discourse-graphs:"
 local FAILURES = {
-  ["sync.syncDgNodesToSupabase"] = "Failed to initialize Supabase sync:",
+  ["sync.syncMode"] = "Failed to initialize Supabase sync:",
   ["host.fileChangeListener"] = "Failed to initialize FileChangeListener:",
 }
 local MARKDOWN_FILETYPE = "markdown"

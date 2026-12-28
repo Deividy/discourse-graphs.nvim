@@ -2,7 +2,6 @@ local helpers = dofile("tests/helpers.lua")
 local config = require("discourse-graphs.config")
 local errors = require("discourse-graphs.lib.errors")
 local file = require("discourse-graphs.host.file")
-local json = require("discourse-graphs.lib.json")
 local workspace = require("discourse-graphs.host.workspace")
 
 local eq = MiniTest.expect.equality

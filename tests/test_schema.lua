@@ -3,7 +3,7 @@ local ExportSpecsModal = require("discourse-graphs.schema.ExportSpecsModal")
 local ImportSpecsModal = require("discourse-graphs.schema.ImportSpecsModal")
 local json = require("discourse-graphs.lib.json")
 local nativeJsonFileDialogs =
-  require("discourse-graphs.host.nativeJsonFileDialogs")
+  require("discourse-graphs.ui.nativeJsonFileDialogs")
 local SchemaConflictResolutionStep =
   require("discourse-graphs.schema.SchemaConflictResolutionStep")
 local schemaFieldDiff = require("discourse-graphs.schema.schemaFieldDiff")

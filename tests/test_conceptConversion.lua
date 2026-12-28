@@ -1,7 +1,7 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
 local conceptConversion = require("discourse-graphs.sync.conceptConversion")
-local http = require("discourse-graphs.lib.http")
+local httpRequest = require("discourse-graphs.lib.httpRequest")
 local json = require("discourse-graphs.lib.json")
 local sourceSlot = require("discourse-graphs.sync.sourceSlot")
 local typeUtils = require("discourse-graphs.schema.typeUtils")
@@ -27,7 +27,7 @@ local readExpected = function()
 end
 
 local toPlain = function(value)
-  return vim.json.decode(http.encodeBody(value))
+  return vim.json.decode(httpRequest.encodeBody(value))
 end
 
 local indexById = function(items)

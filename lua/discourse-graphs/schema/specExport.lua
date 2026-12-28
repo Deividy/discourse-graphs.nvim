@@ -3,7 +3,7 @@ local date = require("discourse-graphs.lib.date")
 local json = require("discourse-graphs.lib.json")
 local lists = require("discourse-graphs.lib.lists")
 local nativeJsonFileDialogs =
-  require("discourse-graphs.host.nativeJsonFileDialogs")
+  require("discourse-graphs.ui.nativeJsonFileDialogs")
 local specValidation = require("discourse-graphs.schema.specValidation")
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
 local templates = require("discourse-graphs.templates.templates")

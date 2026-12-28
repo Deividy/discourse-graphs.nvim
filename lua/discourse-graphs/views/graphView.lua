@@ -1,12 +1,12 @@
-local canvasHtml = require("discourse-graphs.canvas.canvasHtml")
+local canvasHtml = require("discourse-graphs.canvas.view.canvasHtml")
 local codeReferences = require("discourse-graphs.code.codeReferences")
 local collectGraph = require("discourse-graphs.views.collectGraph").collectGraph
 local errors = require("discourse-graphs.lib.errors")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local splitFrontmatter =
   require("discourse-graphs.host.frontmatter").splitFrontmatter
 local toPaletteColor =
-  require("discourse-graphs.canvas.utils.relationTypeUtils").toPaletteColor
+  require("discourse-graphs.canvas.actions.relationTypeUtils").toPaletteColor
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
@@ -24,7 +24,7 @@ local readAsset = function(extension)
   local path = vim.api.nvim_get_runtime_file(name, false)[1]
   local content = path and workspace.read(path)
   if not content then
-    error(errors.new("fileNotFound", name .. " is missing"), 0)
+    errors.raise("fileNotFound", name .. " is missing")
   end
   return content
 end
@@ -96,7 +96,7 @@ function M.write(plugin, graph)
     or vim.fn.tempname() .. "-graph.html"
   local handle, openError = io.open(path, "wb")
   if not handle then
-    error(errors.new("unreadable", tostring(openError)), 0)
+    errors.raise("unreadable", tostring(openError))
   end
   handle:write(M.render(vim.fs.basename(workspacePath), graph))
   handle:close()

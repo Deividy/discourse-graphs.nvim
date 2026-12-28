@@ -1,4 +1,6 @@
 local metadataCache = require("discourse-graphs.host.metadataCache")
+local remoteInfo = require("discourse-graphs.import.remoteInfo")
+local supabaseContext = require("discourse-graphs.sync.supabaseContext")
 
 local M = {}
 
@@ -71,13 +73,11 @@ function M.useAuthorNames(params, onChange)
     return userNames
   end
 
-  local importNodes = require("discourse-graphs.import.importNodes")
-  local supabaseContext = require("discourse-graphs.sync.supabaseContext")
   supabaseContext.getLoggedInClient(plugin, function(clientError, client)
     if clientError or not client then
       return
     end
-    importNodes.fetchUserNames(plugin, client, function(fetchError)
+    remoteInfo.fetchUserNames(plugin, client, function(fetchError)
       if not fetchError then
         onChange(plugin.settings.userNames or {})
       end

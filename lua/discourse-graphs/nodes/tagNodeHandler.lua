@@ -1,14 +1,17 @@
-local ModifyNodeModal = require("discourse-graphs.nodes.ModifyNodeModal")
-local NodeTagSuggestModal =
-  require("discourse-graphs.nodes.NodeTagSuggestModal")
+local addRelation = require("discourse-graphs.relations.addRelation")
+local codeReferences = require("discourse-graphs.code.codeReferences")
+local convertCodeToNode = require("discourse-graphs.code.convertCodeToNode")
 local createNode = require("discourse-graphs.nodes.createNode")
 local editorUtils = require("discourse-graphs.host.editor")
 local errors = require("discourse-graphs.lib.errors")
 local getNodeTagColors =
   require("discourse-graphs.lib.colorUtils").getNodeTagColors
 local jsString = require("discourse-graphs.lib.jsString")
+local ModifyNodeModal = require("discourse-graphs.nodes.ModifyNodeModal")
+local NodeTagSuggestModal =
+  require("discourse-graphs.nodes.NodeTagSuggestModal")
 local nonProseMask = require("discourse-graphs.lib.maskNonProse")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local pluginRegistry = require("discourse-graphs.plugin")
 local taggedLine = require("discourse-graphs.nodes.taggedLine")
 local workspace = require("discourse-graphs.host.workspace")
@@ -157,7 +160,6 @@ local replaceTaggedLine = function(params)
   end
 
   if params.relationshipId and params.relationshipTargetFile then
-    local addRelation = require("discourse-graphs.relations.addRelation")
     addRelation.addRelationIfRequested(params.plugin, resolved.file, {
       relationshipId = params.relationshipId,
       relationshipTargetFile = params.relationshipTargetFile,
@@ -219,9 +221,7 @@ function M.createNodeFromTagAtCursor(params)
   local lineNumber = cursor.line
   local lineText = editorUtils.getLine(editor, lineNumber)
   local nodeTypes = plugin.settings.nodeTypes
-  local codeReferences = require("discourse-graphs.code.codeReferences")
   if params.file and codeReferences.isCodeFile(params.file) then
-    local convertCodeToNode = require("discourse-graphs.code.convertCodeToNode")
     convertCodeToNode.openConvertCodeToNodeModal({
       plugin = plugin,
       editor = editor,

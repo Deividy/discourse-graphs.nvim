@@ -228,8 +228,8 @@ T["settings view: sync mode starts at once, a username is sent"] = function()
       started = started + 1
       callback(nil)
     end,
-    unload = function() end,
   })
+  helpers.standIn("sync.syncMode", { unload = function() end })
   helpers.standIn("sync.supabaseContext", {
     updateUsername = function(_, username, callback)
       table.insert(usernames, username)

@@ -1,4 +1,4 @@
-local canvasHtml = require("discourse-graphs.canvas.canvasHtml")
+local canvasHtml = require("discourse-graphs.canvas.view.canvasHtml")
 local codeReferences = require("discourse-graphs.code.codeReferences")
 local collectGraph = require("discourse-graphs.views.collectGraph").collectGraph
 local createNode = require("discourse-graphs.nodes.createNode")
@@ -9,8 +9,8 @@ local json = require("discourse-graphs.lib.json")
 local maskNonProse = require("discourse-graphs.lib.maskNonProse").maskNonProse
 local metadataCache = require("discourse-graphs.host.metadataCache")
 local nativeJsonFileDialogs =
-  require("discourse-graphs.host.nativeJsonFileDialogs")
-local notice = require("discourse-graphs.host.notice").notice
+  require("discourse-graphs.ui.nativeJsonFileDialogs")
+local notice = require("discourse-graphs.lib.notice").notice
 local rid = require("discourse-graphs.sync.rid")
 local splitFrontmatter =
   require("discourse-graphs.host.frontmatter").splitFrontmatter

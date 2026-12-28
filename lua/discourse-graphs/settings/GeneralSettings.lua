@@ -2,13 +2,19 @@ local config = require("discourse-graphs.config")
 local console = require("discourse-graphs.lib.console")
 local constants = require("discourse-graphs.constants")
 local errors = require("discourse-graphs.lib.errors")
+local fileChangeSync = require("discourse-graphs.sync.fileChangeSync")
 local jsString = require("discourse-graphs.lib.jsString")
 local nodeSearchTrigger = require("discourse-graphs.search.nodeSearchTrigger")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local picker = require("discourse-graphs.ui.picker")
+local publishGroupSelection =
+  require("discourse-graphs.sync.publishGroupSelection")
 local scratchView = require("discourse-graphs.ui.scratchView")
 local specExport = require("discourse-graphs.schema.specExport")
 local specValidation = require("discourse-graphs.schema.specValidation")
+local supabaseContext = require("discourse-graphs.sync.supabaseContext")
+local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
+local syncMode = require("discourse-graphs.sync.syncMode")
 local values = require("discourse-graphs.lib.values")
 local workspace = require("discourse-graphs.host.workspace")
 
@@ -67,9 +73,7 @@ local openExportModal = function(plugin)
 end
 
 local openGroupManagement = function(plugin)
-  require("discourse-graphs.sync.publishGroupSelection").openGroupManagement(
-    plugin
-  )
+  publishGroupSelection.openGroupManagement(plugin)
 end
 
 ---@type GeneralSetting[]
@@ -194,7 +198,6 @@ local INFO_LINKS = {
 }
 
 local initializeSyncMode = function(plugin)
-  local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
   sync.initializeSupabaseSync(plugin, function(err)
     if err then
       notice(
@@ -204,11 +207,10 @@ local initializeSyncMode = function(plugin)
     end
     notice("Sync mode initialized successfully")
   end)
-  require("discourse-graphs.sync.fileChangeSync").initialize(plugin)
+  fileChangeSync.initialize(plugin)
 end
 
 local updateUsername = function(plugin, username)
-  local supabaseContext = require("discourse-graphs.sync.supabaseContext")
   supabaseContext.updateUsername(plugin, username, function(err)
     if err then
       console.error("Failed to update username:", err)
@@ -222,7 +224,7 @@ local AFTER_SAVE = {
       initializeSyncMode(plugin)
       return
     end
-    require("discourse-graphs.sync.syncDgNodesToSupabase").unload(plugin)
+    syncMode.unload(plugin)
   end,
   username = updateUsername,
 }

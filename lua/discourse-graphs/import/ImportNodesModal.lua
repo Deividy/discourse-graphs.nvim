@@ -1,13 +1,15 @@
 local async = require("discourse-graphs.lib.async")
 local console = require("discourse-graphs.lib.console")
 local errors = require("discourse-graphs.lib.errors")
+local groups = require("discourse-graphs.sync.groups")
 local importNodes = require("discourse-graphs.import.importNodes")
 local importPreview = require("discourse-graphs.import.importPreview")
 local importSelection = require("discourse-graphs.import.importSelection")
 local json = require("discourse-graphs.lib.json")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local picker = require("discourse-graphs.ui.picker")
 local pluginModule = require("discourse-graphs.plugin")
+local remoteInfo = require("discourse-graphs.import.remoteInfo")
 local sharedNodes = require("discourse-graphs.import.sharedNodes")
 local spaceAuthorDisplay = require("discourse-graphs.import.spaceAuthorDisplay")
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
@@ -92,14 +94,13 @@ local loadImportableNodes = function(plugin)
     return closeWith("Cannot get Supabase context")
   end
 
-  local groups = require("discourse-graphs.sync.groups")
   local groupIds = async.await(groups.getAvailableGroupIds, client)
   if #groupIds == 0 then
     return closeWith("You are not a member of any groups")
   end
 
   local userNamesByLocalId =
-    async.await(importNodes.fetchUserNames, plugin, client)
+    async.await(remoteInfo.fetchUserNames, plugin, client)
   local listing = async.await(
     sharedNodes.listGroupSharedNodes,
     { client = client, currentSpaceId = context.spaceId }

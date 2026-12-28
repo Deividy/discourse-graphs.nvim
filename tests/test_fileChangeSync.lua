@@ -1,12 +1,13 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
 local fileChangeSync = require("discourse-graphs.sync.fileChangeSync")
+local orphanedNodes = require("discourse-graphs.sync.orphanedNodes")
 local pluginModule = require("discourse-graphs.plugin")
 local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
 
 local eq = MiniTest.expect.equality
 
-local MODULE_NAME = "discourse-graphs.host.fileChangeListener"
+local MODULE_NAME = "host.fileChangeListener"
 local CLAIM_PATH = "DiscourseGraph/CLM - Swallows can carry coconuts.md"
 local PLAIN_PATH = "Notes/Plain note.md"
 local IMPORTED_PATH = "import/Other Vault/CLM - Imported claim.md"
@@ -14,8 +15,7 @@ local TEST_DEBOUNCE_MS = 20
 local WAIT_MS = 2000
 local upstreamDebounceMs = fileChangeSync.DEBOUNCE_DELAY_MS
 local upstreamSync = sync.syncDiscourseNodeChanges
-local upstreamCleanup = sync.cleanupOrphanedNodes
-local realListener = package.loaded[MODULE_NAME]
+local upstreamCleanup = orphanedNodes.cleanupOrphanedNodes
 local plugins = {}
 
 local restore = function()
@@ -25,9 +25,9 @@ local restore = function()
   plugins = {}
   fileChangeSync.DEBOUNCE_DELAY_MS = upstreamDebounceMs
   sync.syncDiscourseNodeChanges = upstreamSync
-  sync.cleanupOrphanedNodes = upstreamCleanup
-  package.loaded[MODULE_NAME] = realListener
+  orphanedNodes.cleanupOrphanedNodes = upstreamCleanup
   support.cleanup()
+  helpers.cleanup()
 end
 
 local T = MiniTest.new_set({ hooks = { post_case = restore } })
@@ -46,7 +46,7 @@ local start = function(options)
   end)
 
   local harness = { plugin = plugin, synced = {}, pending = {}, cleanups = 0 }
-  package.loaded[MODULE_NAME] = {
+  helpers.standIn(MODULE_NAME, {
     LOCAL_DEBOUNCE_DELAY_MS = settings.listenerDelayMs,
     onChange = function(_, subscriber)
       harness.emit = subscriber
@@ -54,7 +54,7 @@ local start = function(options)
         harness.emit = nil
       end
     end,
-  }
+  })
   sync.syncDiscourseNodeChanges = function(_, changeTypesByPath, callback)
     table.insert(harness.synced, changeTypesByPath)
     if settings.holdUploads then
@@ -63,7 +63,7 @@ local start = function(options)
     end
     callback(nil)
   end
-  sync.cleanupOrphanedNodes = function(_, callback)
+  orphanedNodes.cleanupOrphanedNodes = function(_, callback)
     harness.cleanups = harness.cleanups + 1
     callback(nil, 0)
   end

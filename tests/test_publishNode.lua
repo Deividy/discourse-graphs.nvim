@@ -1,13 +1,20 @@
 local helpers = dofile("tests/helpers.lua")
 local support = dofile("tests/fixtures/sync/support.lua")
 local frontmatterUtils = require("discourse-graphs.host.frontmatter")
+local groupAccess = require("discourse-graphs.sync.groupAccess")
 local groups = require("discourse-graphs.sync.groups")
 local http = require("discourse-graphs.lib.http")
+local nodeAssets = require("discourse-graphs.sync.syncPublishedNodeAssets")
 local publishGroupSelection =
   require("discourse-graphs.sync.publishGroupSelection")
 local PublishGroupSuggestModal =
   require("discourse-graphs.sync.PublishGroupSuggestModal")
+local publishNewRelation = require("discourse-graphs.sync.publishNewRelation")
 local publishNode = require("discourse-graphs.sync.publishNode")
+local publishRelations = require("discourse-graphs.sync.publishRelations")
+local relationsFile = require("discourse-graphs.relations.relationsFile")
+local storeNewRelation = require("discourse-graphs.relations.storeNewRelation")
+local storeNewRelation = require("discourse-graphs.relations.storeNewRelation")
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
 local workspace = require("discourse-graphs.host.workspace")
 
@@ -97,11 +104,11 @@ end
 
 T["publish: published groups keep only strings from a list"] = function()
   eq(
-    publishNode.getPublishedToGroups({ publishedToGroups = { "a", 1, "b" } }),
+    groupAccess.getPublishedToGroups({ publishedToGroups = { "a", 1, "b" } }),
     { "a", "b" }
   )
-  eq(publishNode.getPublishedToGroups({ publishedToGroups = "a" }), {})
-  eq(publishNode.getPublishedToGroups({}), {})
+  eq(groupAccess.getPublishedToGroups({ publishedToGroups = "a" }), {})
+  eq(groupAccess.getPublishedToGroups({}), {})
 end
 
 T["publish: picker items start with publish to all groups"] = function()
@@ -212,7 +219,7 @@ T["publish: a node published to a group is granted with its type"] = function()
   eq(accessIds[frontmatter.nodeTypeId], true)
   eq(accessIds[QUESTION_ID], nil)
   eq(
-    publishNode.getPublishedToGroups(
+    groupAccess.getPublishedToGroups(
       assert(frontmatterUtils.getFrontmatter(file))
     ),
     { groupId }
@@ -270,10 +277,9 @@ T["publish: publishing both ends grants the relation between them"] = function()
     0
   )
 
-  local relationsStore = require("discourse-graphs.relations.relationsStore")
   local published = vim.tbl_filter(function(relation)
     return vim.list_contains(relation.publishedToGroupId or {}, groupId)
-  end, vim.tbl_values(relationsStore.loadRelations(plugin).relations))
+  end, vim.tbl_values(relationsFile.loadRelations(plugin).relations))
   eq(#published, 1)
   local relation = published[1]
   eq({ relation.source, relation.destination }, { CLAIM_ID, QUESTION_ID })
@@ -286,7 +292,7 @@ T["publish: publishing both ends grants the relation between them"] = function()
   local tentative = vim.tbl_extend("force", {}, relation, { tentative = false })
   eq(
     support.awaitOk(function(callback)
-      publishNode.publishNewRelation(plugin, tentative, callback)
+      publishNewRelation.publishNewRelation(plugin, tentative, callback)
     end),
     false
   )
@@ -295,7 +301,7 @@ T["publish: publishing both ends grants the relation between them"] = function()
   local requests = support.captureRequests(function()
     eq(
       support.awaitOk(function(callback)
-        publishNode.publishNewRelation(plugin, fresh, callback)
+        publishNewRelation.publishNewRelation(plugin, fresh, callback)
       end),
       true
     )
@@ -326,7 +332,6 @@ T["publish: a relation added between published nodes is granted"] = function()
   end
 
   plugin.settings.syncModeEnabled = true
-  local relationsStore = require("discourse-graphs.relations.relationsStore")
   local _, evidence = getNode(plugin, EVIDENCE_PATH)
   local params = {
     type = "relation_Ce9ZrK4tHg2VyNb7QhU1d",
@@ -334,11 +339,11 @@ T["publish: a relation added between published nodes is granted"] = function()
     destination = QUESTION_ID,
   }
   local added = support.awaitOk(function(callback)
-    relationsStore.addRelation(plugin, params, callback)
+    storeNewRelation.addRelation(plugin, params, callback)
   end)
   eq(added.alreadyExisted, false)
 
-  local stored = relationsStore.loadRelations(plugin).relations[added.id]
+  local stored = relationsFile.loadRelations(plugin).relations[added.id]
   eq(stored.publishedToGroupId, { groupId })
   local accessIds = selectAccessIds(client, groupId, context.spaceId)
   eq(accessIds[added.id], true)
@@ -356,10 +361,9 @@ end
 T["publish: groups are read for ends with no group in common"] = function()
   skipWithoutBackend()
   local plugin = makeSyncedWorkspace()
-  local relationsStore = require("discourse-graphs.relations.relationsStore")
   local relation = vim.tbl_filter(function(candidate)
     return candidate.source == CLAIM_ID and candidate.destination == QUESTION_ID
-  end, vim.tbl_values(relationsStore.loadRelations(plugin).relations))[1]
+  end, vim.tbl_values(relationsFile.loadRelations(plugin).relations))[1]
   local setGroup = function(path, groupId)
     frontmatterUtils.processFrontMatter(getNode(plugin, path), function(fm)
       fm.publishedToGroups = { groupId }
@@ -369,7 +373,7 @@ T["publish: groups are read for ends with no group in common"] = function()
     return support.captureRequests(function()
       eq(
         support.awaitOk(function(callback)
-          publishNode.publishNewRelation(plugin, relation, callback)
+          publishNewRelation.publishNewRelation(plugin, relation, callback)
         end),
         false
       )
@@ -455,7 +459,7 @@ T["publish: access, relations and assets come before the note"] = function()
   eq(writes[2].values.source_local_id, CLAIM_ID)
   eq(writes[3].values.source_local_id, frontmatter.nodeTypeId)
   local _, published = getNode(plugin, CLAIM_PATH)
-  eq(publishNode.getPublishedToGroups(published), { "group-1" })
+  eq(groupAccess.getPublishedToGroups(published), { "group-1" })
 
   answerRequests({})
   publish()
@@ -468,7 +472,7 @@ T["publish: relations that cannot be read are not granted"] = function()
   local path = workspace.getRelationsFilePath(plugin.workspacePath)
   helpers.writeFile(path, "<<<<<<< HEAD")
   local failure
-  publishNode.publishNodeRelations({
+  publishRelations.publishNodeRelations({
     plugin = plugin,
     client = {},
     nodeId = CLAIM_ID,
@@ -484,9 +488,8 @@ end
 
 T["publish: a full sync corrects groups and keeps new relations"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  local store = require("discourse-graphs.relations.relationsStore")
   local add = function(source, groupIds)
-    return store.addRelationNoCheck(plugin, {
+    return storeNewRelation.addRelationNoCheck(plugin, {
       type = "relation_Ce9ZrK4tHg2VyNb7QhU1d",
       source = source,
       destination = QUESTION_ID,
@@ -494,7 +497,7 @@ T["publish: a full sync corrects groups and keeps new relations"] = function()
     })
   end
   local missing, extra = add(CLAIM_ID), add("private", { "group-1" })
-  local data = store.loadRelations(plugin)
+  local data = relationsFile.loadRelations(plugin)
   local addedLater
   local writes = answerRequests({
     Concept = { { source_local_id = missing }, { source_local_id = extra } },
@@ -510,7 +513,7 @@ T["publish: a full sync corrects groups and keeps new relations"] = function()
 
   local shared = { publishedToGroups = { "group-1" } }
   local received = {}
-  publishNode.ensurePublishedRelationsAccuracy({
+  publishRelations.ensurePublishedRelationsAccuracy({
     client = {},
     context = { spaceId = 7 },
     plugin = plugin,
@@ -527,7 +530,7 @@ T["publish: a full sync corrects groups and keeps new relations"] = function()
   eq(received, { "ok" })
   eq(writes[1].deleted.source_local_id, http.inList({ extra }))
   eq(writes[2].values[1].source_local_id, missing)
-  local relations = store.loadRelations(plugin).relations
+  local relations = relationsFile.loadRelations(plugin).relations
   eq(relations[missing].publishedToGroupId, { "group-1" })
   eq(relations[extra].publishedToGroupId, {})
   eq(type(relations[addedLater]), "table")
@@ -543,7 +546,7 @@ T["publish: a relation kept in the backend stays shared"] = function()
     callback(nil, { "group-1" })
   end
   local received = {}
-  publishNode.ensurePublishedRelationsAccuracy({
+  publishRelations.ensurePublishedRelationsAccuracy({
     client = {},
     context = { spaceId = 7 },
     plugin = plugin,
@@ -564,7 +567,7 @@ T["publish: a note that cannot be read keeps its files"] = function()
   assert(vim.uv.fs_unlink(file.absolutePath))
   local sync = require("discourse-graphs.sync.syncDgNodesToSupabase")
   local failure
-  sync.syncPublishedNodeAssets({
+  nodeAssets.syncPublishedNodeAssets({
     plugin = plugin,
     client = {},
     nodeId = CLAIM_ID,

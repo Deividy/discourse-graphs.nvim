@@ -1,11 +1,12 @@
 local console = require("discourse-graphs.lib.console")
 local createRelationTypeModal =
-  require("discourse-graphs.canvas.CreateRelationTypeModal")
-local notice = require("discourse-graphs.host.notice").notice
+  require("discourse-graphs.canvas.overlays.CreateRelationTypeModal")
+local notice = require("discourse-graphs.lib.notice").notice
 local picker = require("discourse-graphs.ui.picker")
 local relationTypeUtils =
-  require("discourse-graphs.canvas.utils.relationTypeUtils")
-local showToast = require("discourse-graphs.canvas.utils.toastUtils").showToast
+  require("discourse-graphs.canvas.actions.relationTypeUtils")
+local showToast =
+  require("discourse-graphs.canvas.overlays.toastUtils").showToast
 local typeUtils = require("discourse-graphs.schema.typeUtils")
 
 local M = {}

@@ -74,6 +74,12 @@ function M.parseFrontmatter(content)
   }
 end
 
+---@param target TFile|string
+---@return table
+function M.parseFile(target)
+  return M.parseFrontmatter(workspace.read(target) or "").frontmatter
+end
+
 ---@param content string
 ---@return table?
 ---@return DgError?
@@ -101,6 +107,12 @@ function M.getFrontmatter(target)
     return nil, err
   end
   return M.readFrontmatter(content)
+end
+
+---@param target TFile|string
+---@return table
+function M.getProperties(target)
+  return M.getFrontmatter(target) or {}
 end
 
 local applyToSequence = function(list, fn)

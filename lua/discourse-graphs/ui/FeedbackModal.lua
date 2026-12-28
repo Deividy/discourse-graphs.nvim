@@ -1,10 +1,11 @@
 local config = require("discourse-graphs.config")
 local console = require("discourse-graphs.lib.console")
 local constants = require("discourse-graphs.constants")
-local jsString = require("discourse-graphs.lib.jsString")
+local httpRequest = require("discourse-graphs.lib.httpRequest")
 local json = require("discourse-graphs.lib.json")
+local jsString = require("discourse-graphs.lib.jsString")
 local mimeType = require("discourse-graphs.lib.mimeType")
-local notice = require("discourse-graphs.host.notice").notice
+local notice = require("discourse-graphs.lib.notice").notice
 local picker = require("discourse-graphs.ui.picker")
 
 local M = {}
@@ -175,8 +176,7 @@ function M.submit(fields, callback)
     screenshot = result
   end
 
-  local http = require("discourse-graphs.lib.http")
-  http.request({
+  httpRequest.request({
     method = "POST",
     url = endpoint,
     headers = { ["Content-Type"] = "application/json" },

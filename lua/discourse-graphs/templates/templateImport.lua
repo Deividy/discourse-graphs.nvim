@@ -2,9 +2,11 @@ local async = require("discourse-graphs.lib.async")
 local console = require("discourse-graphs.lib.console")
 local date = require("discourse-graphs.lib.date")
 local errors = require("discourse-graphs.lib.errors")
+local groups = require("discourse-graphs.sync.groups")
 local http = require("discourse-graphs.lib.http")
 local jsString = require("discourse-graphs.lib.jsString")
 local lists = require("discourse-graphs.lib.lists")
+local remoteInfo = require("discourse-graphs.import.remoteInfo")
 local supabaseContext = require("discourse-graphs.sync.supabaseContext")
 local typeUtils = require("discourse-graphs.schema.typeUtils")
 local values = require("discourse-graphs.lib.values")
@@ -61,15 +63,53 @@ end
 
 local needValue = function(err, value, message)
   if err or not value then
-    error(errors.new("network", message, err), 0)
+    errors.raise("network", message, err)
   end
   return value
 end
 
+local fetchSharedNodeTypes = function(client, name, localSpaceId)
+  local err, rows = async.call(http.select, client, "my_concepts", {
+    select = CANDIDATE_COLUMNS,
+    is_schema = "eq.true",
+    is_relation = "eq.false",
+    name = "eq." .. name,
+    space_id = "neq." .. localSpaceId,
+  })
+  if err then
+    console.error("Error fetching shared template candidates:", err)
+    errors.raise(
+      "network",
+      "Failed to fetch shared templates: " .. errors.message(err),
+      err
+    )
+  end
+  return rows or {}
+end
+
+local toCandidate = function(plugin, entry, spaceInfo)
+  local row = entry.row
+  return {
+    id = row.id,
+    sourceNodeTypeId = row.source_local_id,
+    nodeTypeName = row.name,
+    templateName = entry.templateName,
+    templateContent = entry.templateContent,
+    authorId = row.author_id,
+    authorName = row.author_id
+        and typeUtils.getUserNameById(plugin, row.author_id)
+      or nil,
+    spaceId = row.space_id,
+    spaceName = spaceInfo.name or string.format("Space %s", row.space_id),
+    spaceUri = spaceInfo.url,
+    lastModified = row.last_modified and date.toEpochMs(row.last_modified),
+  }
+end
+
 local fetchTemplateImportCandidates = function(params)
   local plugin = params.plugin
-  local trimmedNodeTypeName = jsString.trim(params.nodeTypeName)
-  if trimmedNodeTypeName == "" then
+  local nodeTypeName = jsString.trim(params.nodeTypeName)
+  if nodeTypeName == "" then
     return {}
   end
 
@@ -79,78 +119,28 @@ local fetchTemplateImportCandidates = function(params)
   local contextError, context =
     async.call(supabaseContext.getSupabaseContext, plugin)
   needValue(contextError, context, "Cannot get Supabase context")
-
-  local groups = require("discourse-graphs.sync.groups")
-  local groupsError, groupIds = async.call(groups.getAvailableGroupIds, client)
-  if groupsError then
-    error(groupsError, 0)
-  end
-  if #groupIds == 0 then
+  if #async.await(groups.getAvailableGroupIds, client) == 0 then
     return {}
   end
+  async.await(remoteInfo.fetchUserNames, plugin, client)
 
-  local importNodes = require("discourse-graphs.import.importNodes")
-  local namesError = async.call(importNodes.fetchUserNames, plugin, client)
-  if namesError then
-    error(namesError, 0)
-  end
-
-  local err, rows = async.call(http.select, client, "my_concepts", {
-    select = CANDIDATE_COLUMNS,
-    is_schema = "eq.true",
-    is_relation = "eq.false",
-    name = "eq." .. trimmedNodeTypeName,
-    space_id = "neq." .. context.spaceId,
-  })
-  if err then
-    console.error("Error fetching shared template candidates:", err)
-    error(
-      errors.new(
-        "network",
-        "Failed to fetch shared templates: " .. errors.message(err),
-        err
-      ),
-      0
-    )
-  end
-
-  local rowsWithTemplates = {}
-  local spaceIds = {}
-  for _, row in ipairs(rows or {}) do
-    local candidate = toRowWithTemplate(row)
-    if candidate then
-      table.insert(rowsWithTemplates, candidate)
+  local entries, spaceIds = {}, {}
+  local rows = fetchSharedNodeTypes(client, nodeTypeName, context.spaceId)
+  for _, row in ipairs(rows) do
+    local entry = toRowWithTemplate(row)
+    if entry then
+      table.insert(entries, entry)
       table.insert(spaceIds, row.space_id)
     end
   end
-  local spaceError, spaceInfoById = async.call(
-    importNodes.getSpaceInfoFromIds,
+  local spaceInfoById = async.await(
+    remoteInfo.getSpaceInfoFromIds,
     client,
     lists.toUniqueList(spaceIds)
   )
-  if spaceError then
-    error(spaceError, 0)
-  end
-
   local candidates = vim.tbl_map(function(entry)
-    local row = entry.row
-    local spaceInfo = spaceInfoById[row.space_id] or {}
-    return {
-      id = row.id,
-      sourceNodeTypeId = row.source_local_id,
-      nodeTypeName = row.name,
-      templateName = entry.templateName,
-      templateContent = entry.templateContent,
-      authorId = row.author_id,
-      authorName = row.author_id
-          and typeUtils.getUserNameById(plugin, row.author_id)
-        or nil,
-      spaceId = row.space_id,
-      spaceName = spaceInfo.name or string.format("Space %s", row.space_id),
-      spaceUri = spaceInfo.url,
-      lastModified = row.last_modified and date.toEpochMs(row.last_modified),
-    }
-  end, rowsWithTemplates)
+    return toCandidate(plugin, entry, spaceInfoById[entry.row.space_id] or {})
+  end, entries)
   return jsString.sortStable(candidates, function(left, right)
     return (right.lastModified or 0) - (left.lastModified or 0)
   end)

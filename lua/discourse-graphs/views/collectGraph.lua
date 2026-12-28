@@ -1,11 +1,12 @@
-local QueryEngine = require("discourse-graphs.search.QueryEngine")
 local codeReferences = require("discourse-graphs.code.codeReferences")
 local discourseLinkFrontmatter =
   require("discourse-graphs.relations.discourseLinkFrontmatter")
+local errors = require("discourse-graphs.lib.errors")
 local listRelations =
   require("discourse-graphs.relations.relationsEndpointIndex").listRelations
 local metadataCache = require("discourse-graphs.host.metadataCache")
-local relationsStore = require("discourse-graphs.relations.relationsStore")
+local QueryEngine = require("discourse-graphs.search.QueryEngine")
+local relationsFile = require("discourse-graphs.relations.relationsFile")
 local typeUtils = require("discourse-graphs.schema.typeUtils")
 local workspace = require("discourse-graphs.host.workspace")
 
@@ -57,10 +58,8 @@ end
 ---@return DiscourseGraph
 function M.collectGraph(plugin)
   local nodes, nodesByEndpointId = collectNodes(plugin)
-  local data, loadError = relationsStore.loadRelations(plugin)
-  if loadError then
-    error(loadError, 0)
-  end
+  local data, loadError = relationsFile.loadRelations(plugin)
+  errors.raiseIf(loadError)
 
   local relations = {}
   for _, relation in ipairs(listRelations(data.relations)) do

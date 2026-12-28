@@ -415,12 +415,13 @@ function M.localeCompare(a, b)
   return 0
 end
 
-local merge = function(list, buffer, compare, first, middle, last)
+local merge = function(sorting, first, middle, last)
+  local list, buffer = sorting.list, sorting.buffer
   local left = first
   local right = middle + 1
   for index = first, last do
     local takesLeft = right > last
-      or (left <= middle and compare(list[left], list[right]) <= 0)
+      or (left <= middle and sorting.compare(list[left], list[right]) <= 0)
     if takesLeft then
       buffer[index] = list[left]
       left = left + 1
@@ -439,13 +440,13 @@ end
 ---@param compare fun(a: T, b: T): number
 ---@return T[]
 function M.sortStable(list, compare)
-  local buffer = {}
+  local sorting = { list = list, buffer = {}, compare = compare }
   local width = 1
   while width < #list do
     for first = 1, #list - width, 2 * width do
       local middle = first + width - 1
       local last = math.min(first + 2 * width - 1, #list)
-      merge(list, buffer, compare, first, middle, last)
+      merge(sorting, first, middle, last)
     end
     width = 2 * width
   end

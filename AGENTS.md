@@ -19,27 +19,45 @@ stylua --check lua plugin scripts tests
 
 ## Layout
 
-- `lua/discourse-graphs/` has one folder per subject, with its views and its logic together. Files ported from upstream keep its file names; the folders, and the files a big one is split into, are ours.
-- Shared by every subject: `lib/` (text, formats, HTTP, errors), `host/` (files, buffers, notices) and `ui/` (pickers and generic views).
-- Subjects: `nodes/`, `relations/`, `context/`, `search/`, `canvas/`, `code/`, `views/`, `schema/`, `templates/`, `settings/`, `sync/`, `import/` and `commands/`.
-- A new file goes in the folder of its subject. A new folder needs more than one file, and there is no general `utils/` at the root.
-- `workspace.lua`, `metadataCache.lua`, `fileManager.lua`, `editor.lua` and `frontmatter.lua` in `host/` stand for the API of the app upstream runs in.
-- A command is in `COMMANDS` in `commands/registerCommands.lua` and in `COMMAND_IDS` in `plugin/discourse-graphs.lua`, in the same order.
+`lua/discourse-graphs/` has one folder per subject, with its views and its logic together.
+
+| Folder | What is in it | May require |
+| --- | --- | --- |
+| `lib/` | text, formats, HTTP, errors, notices | `lib/` |
+| `host/` | files, buffers, frontmatter: the API of the app upstream runs in | `lib/`, the root |
+| `ui/` | pickers and generic views | `lib/`, `host/`, the root |
+| `nodes/`, `relations/`, `context/`, `search/`, `canvas/`, `code/`, `views/`, `schema/`, `templates/`, `settings/`, `sync/`, `import/` | one subject each | all but `commands/` |
+| `commands/` | the `:DG` commands | all |
+
+- `canvas/` is split again: `document/` (the file), `shapes/`, `actions/`, `overlays/` (dialogs) and `view/`.
+- A file is about one thing and is named after it. Files ported from upstream keep its names; the folders, and the files a big one is split into, are ours.
+- No folder with a single file, and none called `utils`, `helpers` or `common`: name the subject.
+- Requires are at the top. Only entry points require inside a function, to load late: `init.lua`, `health.lua`, `plugin/`, `commands/registerCommands.lua` and callbacks that open another view. Never do it to hide a cycle: move the shared part to its own file.
 
 ## Code
 
-- No comments, only `---@` annotations. 80 columns. `tests/test_style.lua` checks both.
 - The least code that works: reuse what is in `lib/`, `host/` and `ui/` first, and no abstraction before a second caller.
-- Early returns and small functions. Flatten callbacks with `lib/async.lua`.
+- Early returns and small functions. A function that needs a closure full of helpers is a file: pass a table of state to plain functions.
 - `local M = {}`, exports as `function M.name()`, private helpers as `local name = function()`. camelCase, constants in `UPPER_SNAKE`.
-- One params table where upstream takes an object, otherwise at most three parameters, `plugin` first.
-- An expected failure returns `nil, errors.new(code, message)`. Wrap commands, autocommands, timers and callbacks in `errors.guard(context, fn)`. Never drop an error: log what failed.
+- `plugin` or `client` first, a callback last. A params table where upstream takes an object, or past four parameters.
+- An expected failure returns `nil, errors.new(code, message)`. Inside `async.run`, stop with `errors.raise(code, message)` or `errors.raiseIf(err)`, and use `async.await` for a call whose failure stops the work.
+- Wrap commands, autocommands, timers and callbacks in `errors.guard(context, fn)`. Never drop an error: log what failed.
 - Neovim 0.11 is the minimum. No dependency. No global key: only `<Plug>` and buffer-local mappings.
-- New behavior and fixed bugs have a case in `tests/test_<area>.lua`, named `T["area: sentence stating the fact"]`.
+
+The tests fail on what can be checked:
+
+- `tests/test_style.lua`: 80 columns, and no comments, only `---@` annotations.
+- `tests/test_standards.lua`: the table above, require cycles, functions over 70 lines or 4 parameters, files over 800 lines, vague or single-file folders, unused locals and undefined globals. Split the code instead of raising a limit. `lib/yamlParser.lua` is the only long file.
+
+## Recipes
+
+- Add a command: an entry in `COMMANDS` in `commands/registerCommands.lua`, its id in `COMMAND_IDS` in `plugin/discourse-graphs.lua` in the same order, the code in the folder of its subject.
+- Add a file: in the folder of its subject, required by its full path, `discourse-graphs.<folder>.<file>`.
+- Add a test: new behavior and fixed bugs have a case in `tests/test_<area>.lua`, named `T["area: sentence stating the fact"]`. Replace a function of a module with `helpers.stub`, a whole module with `helpers.standIn`.
 
 ## Same as upstream
 
-- Names, command ids, messages, behavior and file formats are those of upstream. Read the upstream source before changing ported behavior, with the `dg-parity-check` skill.
+- Names, command ids, messages, behavior and file formats are those of upstream. Read the upstream source before changing ported behavior.
 - Safety wins over parity. Report an upstream bug, don't port it.
 - `PLUGIN_VERSION` in `constants.lua` is ours. `FORMAT_VERSION` is the upstream version whose files we write.
 

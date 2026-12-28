@@ -4,8 +4,8 @@ local console = require("discourse-graphs.lib.console")
 local errors = require("discourse-graphs.lib.errors")
 local generateUid = require("discourse-graphs.lib.generateUid").generateUid
 local json = require("discourse-graphs.lib.json")
-local localStorage = require("discourse-graphs.host.localStorage")
-local notice = require("discourse-graphs.host.notice").notice
+local localStorage = require("discourse-graphs.lib.localStorage")
+local notice = require("discourse-graphs.lib.notice").notice
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}

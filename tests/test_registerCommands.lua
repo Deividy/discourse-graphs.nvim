@@ -1,5 +1,6 @@
 local helpers = dofile("tests/helpers.lua")
 local nodeForm = dofile("tests/nodeForm.lua")
+local createOrLinkNode = require("discourse-graphs.nodes.createOrLinkNode")
 local editorUtils = require("discourse-graphs.host.editor")
 local registerCommands = require("discourse-graphs.commands.registerCommands")
 
@@ -182,13 +183,13 @@ T["commands: the submit handler creates, links and relates"] = function()
   local workspacePath = helpers.makeWorkspace()
   local plugin = helpers.getPlugin(workspacePath)
   local calls = {}
-  helpers.standIn("nodes.createNode", {
+  helpers.stub("nodes.createNode", {
     createDiscourseNode = function(params)
       table.insert(calls, { "create", params.text, params.nodeType.name })
       return { path = "DiscourseGraph/CLM - New.md", basename = "CLM - New" }
     end,
   })
-  helpers.standIn("relations.addRelation", {
+  helpers.stub("relations.addRelation", {
     addRelationIfRequested = function(_, file, params)
       table.insert(calls, { "relate", file.basename, params.relationshipId })
     end,
@@ -197,8 +198,7 @@ T["commands: the submit handler creates, links and relates"] = function()
   local bufnr = helpers.editFile(workspacePath .. PLAIN_NOTE)
   local editor = editorUtils.getActiveEditor()
   editor.selection = { from = { line = 4, ch = 0 }, to = { line = 4, ch = 5 } }
-  local submit =
-    registerCommands.createModifyNodeModalSubmitHandler(plugin, editor)
+  local submit = createOrLinkNode.makeSubmitHandler(plugin, editor)
 
   submit({
     nodeType = plugin.settings.nodeTypes[2],
@@ -263,7 +263,7 @@ T["commands: a failed conversion reaches the modal"] = function()
       seen = params
     end,
   })
-  helpers.standIn("nodes.createNode", {
+  helpers.stub("nodes.createNode", {
     createDiscourseNode = function()
       error("no room", 0)
     end,
@@ -381,7 +381,8 @@ T["commands: sync commands run once sync mode is on"] = function()
   end)
   local steps = {}
   local orphans = {}
-  helpers.standIn("sync.syncDgNodesToSupabase", {
+  helpers.standIn("sync.syncMode", {})
+  helpers.standIn("sync.orphanedNodes", {
     findOrphans = function(_, callback)
       callback(nil, orphans)
     end,
@@ -389,6 +390,8 @@ T["commands: sync commands run once sync mode is on"] = function()
       table.insert(steps, "delete")
       callback(nil, 1)
     end,
+  })
+  helpers.standIn("sync.syncDgNodesToSupabase", {
     syncAllNodesAndRelations = function(_, options, callback)
       table.insert(steps, { deletesOrphans = options.deletesOrphans })
       callback(nil)
@@ -443,15 +446,12 @@ end
 T["commands: canvas and base commands reach their modules"] = function()
   local workspacePath = helpers.makeWorkspace()
   local calls = {}
-  helpers.standIn("canvas.TldrawView", {
-    isCanvasFile = function()
-      return true
-    end,
+  helpers.standIn("canvas.view.TldrawView", {
     setViewState = function(params)
       table.insert(calls, { params.type, params.file.name })
     end,
   })
-  helpers.standIn("canvas.utils.tldraw", {
+  helpers.standIn("canvas.document.createCanvas", {
     createCanvas = function(plugin)
       table.insert(
         calls,

@@ -1,4 +1,6 @@
 local errors = require("discourse-graphs.lib.errors")
+local fileContent = require("discourse-graphs.host.fileContent")
+local fileUtils = require("discourse-graphs.host.file")
 local workspace = require("discourse-graphs.host.workspace")
 
 local M = {}
@@ -101,12 +103,7 @@ local makeToken = function(path)
   if not stats or stats.type ~= "file" then
     return nil
   end
-  return workspace.makeToken(stats)
-end
-
-local isFolder = function(path)
-  local stats = vim.uv.fs_stat(path)
-  return stats ~= nil and stats.type == "directory"
+  return fileContent.makeToken(stats)
 end
 
 local dispatch = function(state, change)
@@ -276,7 +273,9 @@ local listWatchedFolders = function(state)
   local folders = listFolders(state.plugin.workspacePath, {})
   for filePath in pairs(state.specialPaths) do
     local folder = vim.fs.dirname(toAbsolutePath(state, filePath))
-    if isFolder(folder) and not vim.list_contains(folders, folder) then
+    if
+      fileUtils.isFolder(folder) and not vim.list_contains(folders, folder)
+    then
       table.insert(folders, folder)
     end
   end
@@ -342,7 +341,7 @@ local onFsEvent = function(state, folder, fileName)
   if not filePath or isIgnoredPath(state, filePath) then
     return
   end
-  if isFolder(path) or hasKnownChild(state, filePath) then
+  if fileUtils.isFolder(path) or hasKnownChild(state, filePath) then
     rescanSoon(state)
     return
   end
@@ -361,12 +360,9 @@ local watchFolder = function(state, folder, isRecursive)
     watcher:start(folder, { recursive = isRecursive }, onEvent)
   if startError then
     watcher:close()
-    error(
-      errors.new(
-        "unreadable",
-        string.format("Cannot watch %s: %s", folder, startError)
-      ),
-      0
+    errors.raise(
+      "unreadable",
+      string.format("Cannot watch %s: %s", folder, startError)
     )
   end
   state.watchers[folder] = watcher
