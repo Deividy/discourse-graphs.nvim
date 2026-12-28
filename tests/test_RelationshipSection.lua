@@ -626,14 +626,10 @@ end
 
 T["if requested: the new file is the source of a forward triple"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  addRelation.addRelationIfRequested(
-    plugin,
-    getFile(plugin, EVIDENCE_PATH),
-    {
-      relationshipId = EVIDENCE_SUPPORTS_CLAIM,
-      relationshipTargetFile = getFile(plugin, CLAIM_PATH),
-    }
-  )
+  addRelation.addRelationIfRequested(plugin, getFile(plugin, EVIDENCE_PATH), {
+    relationshipId = EVIDENCE_SUPPORTS_CLAIM,
+    relationshipTargetFile = getFile(plugin, CLAIM_PATH),
+  })
   local added = listRelationsOfType(plugin, SUPPORTS)[3]
   eq(added.source, getInstanceId(plugin, EVIDENCE_PATH))
   eq(added.destination, CLAIM_ID)
@@ -641,14 +637,10 @@ end
 
 T["if requested: the context file is the source when reversed"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  addRelation.addRelationIfRequested(
-    plugin,
-    getFile(plugin, QUESTION_PATH),
-    {
-      relationshipId = EVIDENCE_INFORMS_QUESTION,
-      relationshipTargetFile = getFile(plugin, EVIDENCE_PATH),
-    }
-  )
+  addRelation.addRelationIfRequested(plugin, getFile(plugin, QUESTION_PATH), {
+    relationshipId = EVIDENCE_INFORMS_QUESTION,
+    relationshipTargetFile = getFile(plugin, EVIDENCE_PATH),
+  })
   local added = listRelationsOfType(plugin, INFORMS)[2]
   eq(added.source, getInstanceId(plugin, EVIDENCE_PATH))
   eq(added.destination, QUESTION_ID)
@@ -656,14 +648,10 @@ end
 
 T["if requested: a same type triple keeps the new file as source"] = function()
   local plugin = helpers.getPlugin(helpers.makeWorkspace())
-  addRelation.addRelationIfRequested(
-    plugin,
-    getFile(plugin, IMPORTED_PATH),
-    {
-      relationshipId = CLAIM_CONSISTENT_WITH_CLAIM,
-      relationshipTargetFile = getFile(plugin, CLAIM_PATH),
-    }
-  )
+  addRelation.addRelationIfRequested(plugin, getFile(plugin, IMPORTED_PATH), {
+    relationshipId = CLAIM_CONSISTENT_WITH_CLAIM,
+    relationshipTargetFile = getFile(plugin, CLAIM_PATH),
+  })
   local added = listRelationsOfType(plugin, CONSISTENT_WITH)[2]
   eq(added.source, "019d7380-1f2a-7b3c-9d4e-0a1b2c3d4e5f")
   eq(added.destination, CLAIM_ID)
@@ -709,11 +697,7 @@ T["if requested: nothing is added without a matching request"] = function()
     },
   }
   for _, request in ipairs(requests) do
-    addRelation.addRelationIfRequested(
-      plugin,
-      request.file,
-      request.params
-    )
+    addRelation.addRelationIfRequested(plugin, request.file, request.params)
   end
   eq(
     helpers.readFile(

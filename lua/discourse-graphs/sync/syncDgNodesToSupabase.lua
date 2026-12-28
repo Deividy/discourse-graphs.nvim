@@ -861,8 +861,7 @@ local syncPublishedNodeAssets = function(params)
       local existingRef = existingReferencesByPath[link]
       local isStale = not existingRef
         or existingRef.source_path ~= attachmentFile.path
-        or date.toEpochMs(existingRef.last_modified)
-          < stats.mtime
+        or date.toEpochMs(existingRef.last_modified) < stats.mtime
       if isStale then
         async.await(files.addFile, {
           client = client,
